@@ -8,8 +8,9 @@ Jeremy wants a living résumé that keeps the existing five pages, nine project 
 
 | Preview | Light | Dark |
 |---|---|---|
-| Phone | [Mountains](preview/light390.jpg) | [Rainforest](preview/dark390.jpg) |
-| Desktop | [Mountains](preview/light1440.jpg) | [Rainforest](preview/dark1440.jpg) |
+| Phone · Home | [Mountains](preview/mountains.jpg) | [Rainforest paused](preview/rainforest.jpg) |
+| Phone · Work | [Expanded project](preview/light390work.jpg) | [Expanded project](preview/dark390work.jpg) |
+| Desktop · original handoff | [Mountains](preview/light1440.jpg) | [Rainforest](preview/dark1440.jpg) |
 
 - [Published inventory](published-inventory.md) records the original copy and links. [Design plan](portfolio-plan.md) explains navigation and typography.
 - [Scene review](scene-review.md) describes what is simulated and what remains unverified. The visual target was a close match to both photographs. Structural scores measure similarity, not a probability of matching.

@@ -100,13 +100,15 @@ try {
   assert(await page.$('#mural details[open]'))
   await page.click('#mural summary')
   await page.waitForSelector('#mural details:not([open])')
-  await page.evaluate(() => {
+  // Check before a slow browser round trip can outlast the animation.
+  const animating = await page.evaluate(() => {
     const summary = document.querySelector('#mural summary')
     summary.click()
     summary.click()
     summary.click()
+    return document.querySelector('#mural .project-detail-body').getAnimations().length > 0
   })
-  assert(await page.$eval('#mural .project-detail-body', e => e.getAnimations().length > 0))
+  assert(animating)
   await page.waitForFunction(() => document.querySelector('#mural details').open &&
     !document.querySelector('#mural .project-detail-body').getAnimations().length)
   for (const slug of slugs) {

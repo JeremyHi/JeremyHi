@@ -59,6 +59,7 @@ h1{font:var(--display);letter-spacing:-.075em}
 .hero h1{font-size:clamp(72px,min(10.5vw,15svh),180px)}
 [data-scene=dark] h1{letter-spacing:-.055em}
 .role{font-size:clamp(23px,2.15vw,36px);font-weight:500;letter-spacing:-.04em;margin:10px 0 15px}
+.hero p span{display:block;text-wrap:balance}
 .hero p a{font-weight:600;text-decoration-thickness:1px}
 .hero p a:hover{text-decoration-thickness:2px}
 .featured,.base{color:white}
@@ -77,10 +78,12 @@ h1{font:var(--display);letter-spacing:-.075em}
 [data-scene=dark] .featured-project svg{color:var(--accent)}
 .featured-project h3{font-size:clamp(19px,1.7vw,30px);font-weight:500;letter-spacing:-.03em}
 .featured-project p{font-size:clamp(13px,1vw,17px);opacity:.86}
-.featured-project span{margin-left:auto;font-size:20px}
+.featured-project .outbound{margin-left:auto;flex:none;color:inherit;font-size:20px}
 .base{font-size:14px;padding:clamp(12px,2vh,30px) 0;gap:10px}
 .base nav{margin-left:auto;gap:22px}
-#motion{white-space:pre}
+#motion{display:flex;align-items:center;gap:.55em;white-space:nowrap}
+#motion::before{content:"";width:.28em;height:.8em;border-inline:2px solid}
+#motion.paused::before{width:0;height:0;border:.42em solid transparent;border-left:.68em solid currentColor;border-right:0}
 .subpage{width:min(820px,92%);padding:clamp(22px,5vw,65px);background:var(--paper);margin:3vh auto 6vh;border-radius:24px;color:var(--text)}
 .subpage a,.toggle{color:var(--accent)}
 .subpage-header{margin-bottom:32px}
@@ -88,6 +91,8 @@ h1{font:var(--display);letter-spacing:-.075em}
 .page-description{max-width:56ch}
 .work-group{margin-bottom:32px}
 .section-heading{font-size:21px;margin-bottom:12px;letter-spacing:-.03em}
+.project { scroll-margin-top:12px; }
+.work-group > h2 + .project { scroll-margin-top:60px; }
 .project, .wallet { border-top:1px solid var(--line); padding:11px 0 10px; }
 .project:last-child, .wallet:last-child { border-bottom:1px solid var(--line); }
 .project:target, .project:has(details[open]) { border-color:var(--accent); }
@@ -97,7 +102,7 @@ h1{font:var(--display);letter-spacing:-.075em}
 .project-header a:hover { text-decoration:underline; }
 .project-header :is(h2,h3) a { display:inline-block; padding:11px 0; }
 .share-link { background:none; border:0; padding:0; font:12px var(--font); color:var(--muted); white-space:nowrap; cursor:pointer; min-height:44px; }
-.share-link:not([hidden]) { display:inline-flex; align-items:center; }
+.share-link:not([hidden]) { display:inline-flex; gap:5px; align-items:center; }
 .share-link:hover, .share-link:focus-visible { color:var(--accent); }
 .visually-hidden { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
 .manual-copy { width:100%; font:16px var(--font); color:var(--text); background:var(--hover); border:1px solid var(--accent); padding:10px; }
@@ -108,8 +113,8 @@ h1{font:var(--display);letter-spacing:-.075em}
 .toggle::before, .toggle::after { content:""; position:absolute; inset:6px 0 auto; height:2px; background:var(--accent); }
 .toggle::after { transform:rotate(90deg); transition:transform .2s; }
 details[open]:not(.closing) .toggle::after { transform:rotate(0); }
-.project-detail-body { overflow:hidden; border-left:2px solid var(--line); padding-left:18px; }
-.project-detail-body p { font-size:14px; line-height:1.75; max-width:72ch; padding:5px 5px 12px 0; }
+.project-detail-body { color:var(--ink); overflow:hidden; border-left:2px solid var(--accent); padding-left:clamp(12px,3vw,20px); }
+.project-detail-body p { font-size:clamp(15px,1.2vw,17px); line-height:1.65; max-width:65ch; padding:5px 5px 12px 0; }
 .page-footer { display:flex; justify-content:space-between; font-size:13px; }
 .page-footer a { padding:10px 0; }
 .directory-row { display:grid; grid-template-columns:1fr auto 1em; gap:14px; align-items:center; border-top:1px solid var(--line); text-decoration:none; padding:19px 0; transition:background-color .18s; }
@@ -146,6 +151,12 @@ details[open]:not(.closing) .toggle::after { transform:rotate(0); }
 @media(max-height:740px),(max-width:760px){
   body:has(.home-page)::after{position:absolute}
   body:has(.home-page){position:relative}
+}
+@media(max-height:740px){
+  /* Keep the text readable as the fixed ridge moves behind the page. */
+  :root:not([data-scene=dark]) body:has(.home-page)::after{
+    background:linear-gradient(#dbf4ff85,#f4faffad 36%,transparent 47%,#01142bda 58%,#01142bf5);
+  }
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 :root:not([data-scene=dark]) .hero p:last-child{position:relative}

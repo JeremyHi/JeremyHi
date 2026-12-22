@@ -42,3 +42,9 @@ The local QA run used scripts/scenes/capture.mjs and scripts/scenes/score.py wit
 | Rainforest | 0.9769 | 0.9483 |
 
 The lowest of 24 scores was 0.9224. The projected textures share source detail with the references. These numbers describe frame similarity only and cannot establish physical realism, temporal quality or user approval.
+
+## Cloud review after 9facd38
+
+Checked Home and the expanded Mural Pay project in both themes in headless Chromium at 320 × 568, 390 × 844, 844 × 390 and 1440 × 900 with reduced motion. Neither page scrolled horizontally. The narrow layout now keeps the two independent product links together. Project arrows and motion controls use CSS shapes so they remain visible without symbol fonts. See the [updated phone captures](cloud-handoff.md#current-review).
+
+At 390 × 844 with WebGL and motion paused, five alternating choices ended on the requested scene with Play still available, both with View Transitions and with the fallback fade. The automated motion test now checks rapid switching and saved mode. Physical iOS Safari and Android Chrome remain unverified.

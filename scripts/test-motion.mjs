@@ -30,6 +30,23 @@ export async function testMotion(browser,base) {
       await page.click('#motion')
     }
   }
+  // Interrupt an in-progress switch while paused. Only the final choice should persist.
+  if(webgl)await page.click('#motion')
+  await page.evaluate(async()=>{
+    for(const scene of ['light','dark','light','dark','light']){
+      document.querySelector('[data-mode='+scene+']').click()
+      await new Promise(resolve=>setTimeout(resolve,90))
+    }
+  })
+  await page.waitForSelector('[data-mode=light][aria-pressed=true]')
+  await page.evaluate(async()=>{if(document.activeViewTransition)await document.activeViewTransition.finished})
+  assert.equal(await page.evaluate(()=>localStorage.getItem('scene')),'light')
+  if(webgl){
+    assert.equal(await page.$eval('#motion',e=>e.textContent),'Play · Mountain flight')
+    await page.click('#motion')
+  }
+  await page.click('[data-mode=dark]')
+  await page.waitForSelector('[data-mode=dark][aria-pressed=true]')
   await page.goto(base+'/work/')
   await page.waitForSelector('[data-mode=dark][aria-pressed=true]')
   assert.equal(await selected(),'dark')

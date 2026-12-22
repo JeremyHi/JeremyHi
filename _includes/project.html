@@ -1,7 +1,7 @@
 <article class="project" id="{{ include.project.slug | escape }}">
   <div class="project-header">
     <h3><a href="{{ include.project.url | escape }}" target="_blank" rel="noopener noreferrer">{{ include.project.name | escape }} <span class="outbound" aria-hidden="true"></span></a></h3>
-    <a class="share-link" href="/work/{{ include.project.slug | escape }}/" data-copy-link aria-label="project link for {{ include.project.name | escape }}">link ↗</a>
+    <a class="share-link" href="/work/{{ include.project.slug | escape }}/" data-copy-link aria-label="project link for {{ include.project.name | escape }}">link <span class="outbound" aria-hidden="true"></span></a>
   </div>
   <details class="project-details" data-project-details>
     <summary><span>{{ include.project.summary | escape }}</span><span class="toggle" aria-hidden="true"></span></summary>

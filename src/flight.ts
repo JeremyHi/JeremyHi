@@ -146,7 +146,8 @@ let version=0,frame=0,last=0,time=0,slow=0
 let target=root.dataset.scene||'light'
 function label(){
   motion.hidden=!draw||reduced.matches
-  motion.textContent=(paused?'▶  Play':'Ⅱ  Pause')+' · '+(root.dataset.scene==='dark'?'Rainforest':'Mountain flight')
+  motion.classList.toggle('paused',paused)
+  motion.textContent=(paused?'Play':'Pause')+' · '+(root.dataset.scene==='dark'?'Rainforest':'Mountain flight')
 }
 function tick(now:number){
   if(reduced.matches){select(target);return}
