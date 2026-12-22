@@ -1,4 +1,8 @@
-export {}
+import { geometry, windOffsets } from './geometry'
+import { vertex, fragment } from './materials'
+import { sceneDrag } from './scene-drag'
+const band = document.querySelector<HTMLElement>('.scene-drag')
+const drag = band ? sceneDrag(band) : undefined
 const canvas = document.querySelector<HTMLCanvasElement>('#flight')!
 const root = document.documentElement
 const modes = document.querySelectorAll<HTMLButtonElement>('[data-mode]')
@@ -9,8 +13,6 @@ try { paused = localStorage.getItem('paused') === 'true' } catch {}
 function remember(key:string, value:string) {
   try { localStorage.setItem(key,value) } catch {}
 }
-import { geometry, windOffsets } from './geometry'
-import { vertex, fragment } from './materials'
 
 function createRenderer(gl:WebGL2RenderingContext){
   const program=gl.createProgram()!
@@ -27,7 +29,7 @@ function createRenderer(gl:WebGL2RenderingContext){
   }
   gl.useProgram(program)
   const uniform=(name:string)=>gl.getUniformLocation(program,name)
-  const clock=uniform('time'), scale=uniform('scale'), pass=uniform('pass'), sway=uniform('sway')
+  const parallax=uniform('parallax'), clock=uniform('time'), scale=uniform('scale'), pass=uniform('pass'), sway=uniform('sway')
   // Software WebGL shares CPU time with input and layout. Start with
   // the lighter mesh and a smaller buffer on these renderers.
   const debug=gl.getExtension('WEBGL_debug_renderer_info')
@@ -102,7 +104,7 @@ function createRenderer(gl:WebGL2RenderingContext){
     const maps=await Promise.all(names.map((filename,i)=>filename?texture(filename,i):null))
     if(!meshes.has(dark))meshes.set(dark,upload(dark))
     const mesh=meshes.get(dark)!
-    return (time:number,dt:number)=>{
+    return (time:number,dt:number,offset=0)=>{
       const w=innerWidth,h=innerHeight
       const ratio=Math.min(devicePixelRatio,resolution,Math.sqrt(pixelBudget/(w*h)))
       if(canvas.width!==Math.round(w*ratio)||canvas.height!==Math.round(h*ratio)){
@@ -118,6 +120,10 @@ function createRenderer(gl:WebGL2RenderingContext){
       const aspect=(dark?3887/2591:3556/2423)*h/w
       const margin=dark?1.012:1.045
       gl.uniform2f(scale,margin*Math.max(1,aspect),margin*Math.max(1,1/aspect))
+      // Horizontal translation in projected units. Use CSS pixels so
+      // changing the drawing buffer resolution never moves the camera.
+      const gain=dark?Math.min(29, w*.049):Math.min(39, w*.060)
+      gl.uniform1f(parallax,2*gain*offset/w)
       gl.uniform1f(clock,time)
       gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
       if(dark){
@@ -152,7 +158,7 @@ function createRenderer(gl:WebGL2RenderingContext){
   return {prepare,lowerResolution}
 }
 let renderer:ReturnType<typeof createRenderer>|undefined
-let draw:((t:number,dt:number)=>void)|undefined
+let draw:((t:number,dt:number,offset?:number)=>void)|undefined
 let version=0,frame=0,last=0,time=0,slow=0
 let target=root.dataset.scene||'light'
 function label(){
@@ -167,14 +173,19 @@ function tick(now:number){
   if(delta>=31){
     const dt=Math.min(.066,delta/1000)
     time+=dt
-    draw(time,dt)
+    draw(time,dt,drag?.sample(now))
     last=now
     slow=delta>54?slow+1:Math.max(0,slow-1)
     if(slow>12){renderer?.lowerResolution();slow=0}
   }
   frame=requestAnimationFrame(tick)
 }
+let switching=false
+function syncDrag(){
+  drag?.setEnabled(!!draw&&!switching&&!paused&&!reduced.matches&&!document.hidden)
+}
 function play(){
+  syncDrag()
   cancelAnimationFrame(frame)
   last=performance.now()
   if(!paused&&draw&&!reduced.matches&&!document.hidden)frame=requestAnimationFrame(tick)
@@ -182,6 +193,8 @@ function play(){
 let transition:ViewTransition|undefined
 async function select(scene:string,animate=false){
   const ticket=++version
+  switching=true
+  syncDrag()
   target=scene
   if(!animate)modes.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===scene)))
   const dark=scene==='dark'
@@ -200,15 +213,23 @@ async function select(scene:string,animate=false){
     label()
     play()
   }
+  // Clear a held offset before the outgoing scene is captured.
+  if(animate&&drag&&!paused)draw?.(time,0)
   transition?.skipTransition()
-  if(!animate||reduced.matches){apply();return}
-  if(document.startViewTransition){
+  if(!animate||reduced.matches){
+    apply()
+  }else if(document.startViewTransition){
     transition=document.startViewTransition(apply)
+    await transition.finished
   }else{
     await document.body.animate([{opacity:1},{opacity:.15}],{duration:180,fill:'forwards'}).finished.then(a=>a.cancel())
     if(ticket!==version)return
     apply()
-    document.body.animate([{opacity:.15},{opacity:1}],{duration:240})
+    await document.body.animate([{opacity:.15},{opacity:1}],{duration:240}).finished
+  }
+  if(ticket===version){
+    switching=false
+    syncDrag()
   }
 }
 function init(){
@@ -225,7 +246,13 @@ modes.forEach(b=>b.onclick=()=>{
   if(scene!==target){remember('scene',scene);select(scene,true)}
 })
 document.querySelector<HTMLElement>('.modes')!.hidden=false
-motion.onclick=()=>{paused=!paused;remember('paused',String(paused));label();play()}
+motion.onclick=()=>{
+  paused=!paused
+  remember('paused',String(paused))
+  label()
+  play()
+  if(paused&&drag)draw?.(time,0)
+}
 reduced.addEventListener('change',()=>select(target))
 document.addEventListener('visibilitychange',play)
 window.addEventListener('resize',()=>{if(paused)draw?.(time,0)})

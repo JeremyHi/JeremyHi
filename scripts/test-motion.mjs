@@ -19,11 +19,13 @@ export async function testMotion(browser,base) {
     }
     if(webgl){
       await page.waitForSelector('#flight:not([hidden])')
+      await testPerspective(page)
       const frame=()=>page.screenshot({clip:{x:50,y:230,width:320,height:200}})
       const original=await frame()
       await new Promise(resolve=>setTimeout(resolve,400))
       assert.notDeepEqual(await frame(),original)
       await page.click('#motion')
+      assert(await page.$('.scene-drag[hidden]'))
       const still=await frame()
       await new Promise(resolve=>setTimeout(resolve,200))
       assert.deepEqual(await frame(),still)
@@ -48,6 +50,7 @@ export async function testMotion(browser,base) {
   await page.click('[data-mode=dark]')
   await page.waitForSelector('[data-mode=dark][aria-pressed=true]')
   await page.goto(base+'/work/')
+  assert.equal(await page.$('.scene-drag'),null)
   await page.waitForSelector('[data-mode=dark][aria-pressed=true]')
   assert.equal(await selected(),'dark')
   if(webgl)await page.waitForSelector("#motion:not([hidden])")
@@ -58,8 +61,95 @@ export async function testMotion(browser,base) {
   await page.evaluateOnNewDocument(()=>{HTMLCanvasElement.prototype.getContext=()=>null})
   await page.goto(base+'/')
   assert(await page.$('#flight[hidden]'))
+  assert(await page.$('.scene-drag[hidden]'))
   await page.click('[data-mode=light]')
   await page.waitForSelector('[data-mode=light][aria-pressed=true]')
   assert.equal(await selected(),'light')
   await context.close()
+  if(webgl)await testTouch(browser,base)
+}
+
+async function testPerspective(page) {
+  const selector='.scene-drag:not([hidden]) button'
+  const handle=await page.waitForSelector(selector,{visible:true})
+  const {x,y}=await handle.clickablePoint()
+  const shift=async (min,max)=>page.waitForFunction((min,max)=>{
+    const transform=getComputedStyle(document.querySelector('.scene-drag button')).transform
+    const dx=transform==='none'?0:new DOMMatrixReadOnly(transform).m41
+    return dx>=min&&dx<=max
+  },{timeout:5000},min,max)
+  const layout=()=>page.$$eval('.hero,.featured,.base',elements=>elements.map(e=>e.getBoundingClientRect().top))
+  const before=await layout()
+  await page.mouse.move(x,y)
+  await page.mouse.down()
+  await page.mouse.move(x+220,y)
+  await shift(31,32)
+  // Pulling back from a saturated drag must immediately change the angle.
+  await page.mouse.move(x+150,y)
+  await shift(10,25)
+  await page.mouse.move(x-200,y)
+  await shift(-32,-31)
+  await page.mouse.up()
+  // Re-grab the band before return completes, then cancel with Escape.
+  await page.mouse.down()
+  await page.mouse.move(x+40,y)
+  await shift(1,32)
+  await page.keyboard.press('Escape')
+  await page.mouse.up()
+  await shift(0,0)
+  await page.focus(selector)
+  await page.keyboard.press('ArrowRight')
+  await shift(10,32)
+  await page.keyboard.press('Escape')
+  await shift(0,0)
+  await page.keyboard.press('Enter')
+  await shift(-32,-5)
+  await page.keyboard.press('Escape')
+  await shift(0,0)
+  await page.mouse.move(x,y)
+  await page.mouse.down()
+  await page.mouse.move(x+90,y)
+  await shift(5,32)
+  await page.evaluate(()=>window.dispatchEvent(new Event('blur')))
+  await page.mouse.up()
+  await shift(0,0)
+  assert.deepEqual(await layout(),before)
+}
+
+async function testTouch(browser,base) {
+  const p=await browser.newPage()
+  await p.setViewport({width:390,height:844,isMobile:true,hasTouch:true,deviceScaleFactor:3})
+  await p.goto(base+'/')
+  const selector='.scene-drag:not([hidden]) button'
+  const waitShift=async active=>p.waitForFunction(active=>{
+    const b=document.querySelector('.scene-drag button')
+    return !!b.style.transform===active
+  },{timeout:5000},active)
+  for(const mode of ['light','dark']){
+    await p.tap('[data-mode='+mode+']')
+    await p.waitForSelector('html[data-scene='+mode+'] '+selector)
+    const {x,y}=await (await p.$(selector)).clickablePoint()
+    await p.touchscreen.tap(x,y)
+    await waitShift(true)
+    await waitShift(false)
+    await p.touchscreen.touchStart(x,y)
+    await p.touchscreen.touchMove(x+110,y+3)
+    await waitShift(true)
+    assert.equal(await p.evaluate(()=>scrollY),0)
+    await p.touchscreen.touchEnd()
+    await waitShift(false)
+    assert.equal(await p.evaluate(()=>document.querySelector('#flight').getContext('webgl2').getError()),0)
+  }
+  // Short phones need a real vertical scroll starting on the control.
+  await p.setViewport({width:320,height:568,isMobile:true,hasTouch:true})
+  const {x,y}=await (await p.waitForSelector(selector)).clickablePoint()
+  await p.touchscreen.touchStart(x,y)
+  await p.touchscreen.touchMove(x,y-50)
+  await p.touchscreen.touchMove(x,y-150)
+  await p.touchscreen.touchEnd()
+  await p.waitForFunction(()=>scrollY>10)
+  await waitShift(false)
+  await p.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}])
+  await p.waitForSelector('.scene-drag[hidden]')
+  await p.close()
 }
