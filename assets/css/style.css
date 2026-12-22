@@ -53,7 +53,7 @@ nav a,#motion{padding:10px 0}
 .modes button[aria-pressed=true]{background:var(--paper);box-shadow:0 2px 8px #08254020}
 svg{fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;width:17px;height:17px}
 .main-content{flex:1;display:flex;flex-direction:column;outline:none}
-.home-page{flex:1;display:flex;flex-direction:column;justify-content:space-between;gap:max(115px,15svh)}
+.home-page{flex:1;display:flex;flex-direction:column;justify-content:space-between;--scene-space:max(115px,15svh);gap:var(--scene-space)}
 .hero{isolation:isolate;text-align:center;padding-top:clamp(18px,4.5svh,88px);font-size:clamp(16px,1.35vw,22px);line-height:1.55;letter-spacing:-.018em}
 h1{font:var(--display);letter-spacing:-.075em}
 .hero h1{font-size:clamp(72px,min(10.5vw,15svh),180px)}
@@ -148,7 +148,7 @@ details[open]:not(.closing) .toggle::after { transform:rotate(0); }
   .hero{padding-top:4svh;font-size:clamp(14px,3.85vw,18px)}
   .hero h1{font-size:clamp(56px,17vw,95px)}
   .role{margin:6px 0 12px;font-size:clamp(20px,5.5vw,26px)}
-  .home-page{gap:105px}
+  .home-page{--scene-space:105px}
   .featured-list{grid-template-columns:1fr;margin-top:8px}
   .featured-project{padding:12px 0;gap:16px}
   .featured-project+.featured-project{border-top:1px solid #ffffff38}
@@ -200,3 +200,12 @@ details[open]:not(.closing) .toggle::after { transform:rotate(0); }
   :root{--photo:url(/assets/scenes/light-small.webp)}
   :root[data-scene=dark]{--photo:url(/assets/scenes/dark-small.webp)}
 }
+
+/* Use the existing opening between the introduction and the project links. */
+.home-page:has(.scene-drag:not([hidden])){gap:0}
+.scene-drag{display:grid;flex:1 0 var(--scene-space);margin-inline:auto;width:min(100%,100vw - 48px);user-select:none;-webkit-user-select:none}
+.scene-drag,.scene-drag button{touch-action:pan-y pinch-zoom;cursor:grab;-webkit-tap-highlight-color:transparent}
+.scene-drag.dragging,.scene-drag.dragging button{cursor:grabbing}
+.scene-drag button{display:grid;place-items:center;outline:none}
+.scene-drag button span{display:none}
+.scene-drag button:focus-visible span{display:block;background:#071e2de6;color:white;border-radius:20px;padding:5px 12px;outline:2px solid white;font-size:14px}

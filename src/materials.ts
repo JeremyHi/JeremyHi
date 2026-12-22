@@ -5,7 +5,7 @@ layout(location=0) in vec4 data;
 uniform int pass;
 uniform sampler2D field;
 uniform vec2 scale, sway[10];
-uniform float time;
+uniform float time, parallax;
 out vec2 uv;
 out vec3 pos;
 out float strength;
@@ -34,6 +34,12 @@ void main(){
     float lens=(focus-camera.z)/focus;
     vec2 aim=camera.xy*vec2(.40,.55)/(focus-camera.z);
     gl_Position=vec4((eye.xy+eye.z*aim)*lens*scale,eye.z-2.,eye.z);
+    // Reserve the automatic flight's travel before shifting the eye.
+    // The closest possible terrain is 5.6 / (0.18 + 4*.45 + 1.3 + .19).
+    float nearZ=1.61-camera.z;
+    float room=scale.x*lens*((1.-abs(camera.x)/nearZ)+abs(aim.x))-1.002;
+    float limit=max(0.,room)/(1./nearZ-.2);
+    gl_Position.x+=clamp(parallax,-limit,limit)*(1.-eye.z*.2);
   }else if(pass==1){
     // Local curvature across the fingers and the blade midrib.
     float z=id==0?5.:3.8-1.75*f.g-.16*f.b+.12*data.w*data.w;
@@ -59,6 +65,9 @@ void main(){
     gl_Position=vec4(x*z,y*z,z-2.,z);
     strength=(1.-tip)*(.10+.21*hash(6.+i));
   }
+  // Both rain endpoints and the leaves use the same view translation.
+  // Perspective division yields parallax * (1/depth - 1/5), fixing the canopy.
+  if(pass!=0)gl_Position.x+=parallax*(1.-gl_Position.w*.2);
 }`
 export const fragment=`#version 300 es
 precision highp float;
