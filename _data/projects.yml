@@ -18,13 +18,6 @@ products:
   details:
   - "I built Propheseer so developers can compare prediction markets without writing a separate integration for each exchange. One key gives access to more than 2,400 markets in a common format."
   - "An Express.js backend serves REST requests and streams live prices over WebSockets. The Next.js app highlights price differences across platforms and offers tiered API plans."
-- slug: crema
-  name: Crema
-  category: espresso shot tracker
-  summary: An espresso journal that remembers the last recipe that worked.
-  details:
-  - "I built a mobile app to track dose, grind, yield and extraction time. Pick a coffee and Crema fills in the last successful settings. A timer and brew ratio help you decide what to adjust on the next shot."
-  - "Crema runs on Next.js, React and SQLite with Drizzle. Google sign-in keeps journals private, and Stripe handles the one-time purchase."
 - slug: propheseer-marketing
   name: Propheseer marketing
   category: analytics & automation

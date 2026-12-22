@@ -5,9 +5,9 @@ http://jeremyhi.us, http://www.jeremyhi.us, https://www.jeremyhi.us {
 (site) {
     root * /srv/jeremyhi.us/current
     encode zstd gzip
-    @clean path_regexp clean ^/(contact|work|crypto|socials|work/(bcg-dappathon|crema|cryptosym|edmunds|gemini|jhipro|mural|propheseer|propheseer-marketing))$
+    @clean path_regexp clean ^/(contact|work|crypto|socials|work/(bcg-dappathon|cryptosym|edmunds|gemini|jhipro|mural|propheseer|propheseer-marketing))$
     @withQuery {
-        path_regexp querypath ^/(contact|work|crypto|socials|work/(bcg-dappathon|crema|cryptosym|edmunds|gemini|jhipro|mural|propheseer|propheseer-marketing))$
+        path_regexp querypath ^/(contact|work|crypto|socials|work/(bcg-dappathon|cryptosym|edmunds|gemini|jhipro|mural|propheseer|propheseer-marketing))$
         expression `{http.request.uri.query} != ""`
     }
     redir @withQuery https://jeremyhi.us{path}/?{query} 301

@@ -57,6 +57,6 @@ Compared background frames in Chromium at 390 × 844 and 1440 × 900 with the re
 
 ## Release checks
 
-Compare the [prior homepage](preview/prior.jpg) with the [mountain](preview/mountains.jpg) and [forest](preview/rainforest.jpg) layouts. The scene note follows the first screen so the text stays aligned with the shading. The [Work entry](preview/light390work.jpg) describes both engineering and management.
+Compare the [mountain](preview/mountains.jpg) and [forest](preview/rainforest.jpg) layouts. The scene note follows the first screen so the text stays aligned with the shading. The [Work entry](preview/light390work.jpg) describes both engineering and management.
 
 Headless Chromium on a CPU-only Cloud computer used SwiftShader. Three-second samples after warmup measured 20–21 mountain and 24 forest updates per second at 1440 × 900, and 27–28 mountain and 29 forest updates per second at an emulated 390 × 844 with DPR 3. The software path limits the buffer to 250,000 pixels, uses two cloud samples, and skips per-pixel mist and refraction. Accelerated browsers retain their previous effects. These measurements do not establish performance on a physical phone.
