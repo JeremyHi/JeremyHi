@@ -6,16 +6,16 @@
   {% assign description = page.og_description | default: site.description %}
   <title>{{ page.title | escape }}</title>
   <meta name="description" content="{{ description | escape }}">
-  <link rel="canonical" href="{{ page.url | absolute_url }}">
+  <link rel="canonical" href="{{ page.url | prepend: site.url }}">
   <meta name="theme-color" content="#111111">
   <meta property="og:title" content="{{ page.og_title | default: page.title | escape }}">
   <meta property="og:description" content="{{ description | escape }}">
-  <meta property="og:url" content="{{ page.url | absolute_url }}">
+  <meta property="og:url" content="{{ page.url | prepend: site.url }}">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Jeremy Hi">
   <meta property="og:locale" content="en_US">
   {% if page.og_image %}
-  <meta property="og:image" content="{{ page.og_image | absolute_url }}">
+  <meta property="og:image" content="{{ page.og_image | prepend: site.url }}">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   {% endif %}
@@ -24,8 +24,8 @@
   <meta name="twitter:creator" content="@Ruh_R0">
   <meta name="twitter:title" content="{{ page.og_title | default: page.title | escape }}">
   <meta name="twitter:description" content="{{ description | escape }}">
-  {% if page.og_image %}<meta name="twitter:image" content="{{ page.og_image | absolute_url }}">{% endif %}
-  <link rel="stylesheet" href="{{ '/assets/css/style.css' | relative_url }}">
+  {% if page.og_image %}<meta name="twitter:image" content="{{ page.og_image | prepend: site.url }}">{% endif %}
+  <link rel="stylesheet" href="/assets/css/style.css">
   {% include favicons.html %}
   {% if page.url == '/' %}
   <script type="application/ld+json">
@@ -38,6 +38,6 @@
   <main id="main" class="main-content" tabindex="-1">
     {{ content }}
   </main>
-  <script type="module" src="{{ '/assets/js/dist/momentum-bg.js' | relative_url }}"></script>
+  <script type="module" src="/assets/js/dist/momentum-bg.js"></script>
 </body>
 </html>

@@ -23,9 +23,13 @@ jobs:
           cache: npm
       - name: Native canvas prerequisites
         run: sudo apt-get update && sudo apt-get install -y libcairo2-dev libpango1.0-dev libjpeg-dev libgif-dev librsvg2-dev
-      - uses: ruby/setup-ruby@v1
+      - name: Cache Rust build dependencies
+        uses: actions/cache@v6.1.0
         with:
-          bundler-cache: true
+          path: |
+            ~/.cargo/registry
+            _generator/target
+          key: site-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('_generator/Cargo.lock', '_generator/Cargo.toml') }}
       - name: Record checkout and PR head
         env:
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
@@ -36,7 +40,6 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run build
-      - run: JEKYLL_ENV=production bundle exec jekyll build
       - run: npm test
       - name: Upload review evidence and compiled assets
         if: always()
