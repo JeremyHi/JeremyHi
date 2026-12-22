@@ -20,8 +20,8 @@
   <meta property="og:image:height" content="630">
   {% endif %}
   <meta name="twitter:card" content="{% if page.og_image %}summary_large_image{% else %}summary{% endif %}">
-  <meta name="twitter:site" content="@ruhroh">
-  <meta name="twitter:creator" content="@ruhroh">
+  <meta name="twitter:site" content="@Ruh_R0">
+  <meta name="twitter:creator" content="@Ruh_R0">
   <meta name="twitter:title" content="{{ page.og_title | default: page.title | escape }}">
   <meta name="twitter:description" content="{{ description | escape }}">
   {% if page.og_image %}<meta name="twitter:image" content="{{ page.og_image | absolute_url }}">{% endif %}
@@ -29,7 +29,7 @@
   {% include favicons.html %}
   {% if page.url == '/' %}
   <script type="application/ld+json">
-  {"@context":"https://schema.org","@type":"Person","name":"Jeremy Hi","url":{{ site.url | jsonify }},"jobTitle":"Software Engineer","worksFor":{"@type":"Organization","name":"Mural Pay","url":"https://muralpay.com/"},"sameAs":["https://github.com/JeremyHi","https://x.com/ruhroh"]}
+  {"@context":"https://schema.org","@type":"Person","name":"Jeremy Hi","url":{{ site.url | jsonify }},"jobTitle":"Software Engineer","worksFor":{"@type":"Organization","name":"Mural Pay","url":"https://muralpay.com/"},"sameAs":["https://github.com/JeremyHi","https://x.com/Ruh_R0"]}
   </script>
   {% endif %}
 </head>
