@@ -203,16 +203,9 @@ details[open]:not(.closing) .toggle::after { transform:rotate(0); }
 
 /* Use the existing opening between the introduction and the project links. */
 .home-page:has(.scene-drag:not([hidden])){gap:0}
-.explore-tip{display:none}
-.landing:has(.scene-drag:not([hidden])) + .scene-note .explore-tip{display:inline}
-.scene-drag{position:relative;flex:1 0 var(--scene-space);margin-inline:auto;width:min(100%,100vw - 48px);display:grid;place-items:center;user-select:none;-webkit-user-select:none}
-.scene-drag,.scene-drag button{touch-action:pan-y pinch-zoom;cursor:grab}
-.scene-drag button{position:relative;display:grid;place-items:center;width:48px;height:48px;color:white;border-radius:50%}
-.scene-drag svg{width:32px;height:32px;background:#08254080;border:1px solid #ffffffbd;border-radius:50%;box-shadow:0 2px 9px #00122340;pointer-events:none}
-[data-scene=dark] .scene-drag svg{background:#09271e99}
-.scene-drag button span{position:absolute;top:100%;background:#071e2de6;border-radius:20px;white-space:nowrap;padding:3px 10px;font-size:13px;pointer-events:none;opacity:0}
-@media(hover:hover){.scene-drag button:hover span{opacity:1}}
-.scene-drag button:focus-visible{outline-color:white;box-shadow:0 0 0 6px #082540aa}
-.scene-drag button:focus-visible span{opacity:1}
+.scene-drag{display:grid;flex:1 0 var(--scene-space);margin-inline:auto;width:min(100%,100vw - 48px);user-select:none;-webkit-user-select:none}
+.scene-drag,.scene-drag button{touch-action:pan-y pinch-zoom;cursor:grab;-webkit-tap-highlight-color:transparent}
 .scene-drag.dragging,.scene-drag.dragging button{cursor:grabbing}
-.scene-drag.dragging button span{opacity:0}
+.scene-drag button{display:grid;place-items:center;outline:none}
+.scene-drag button span{display:none}
+.scene-drag button:focus-visible span{display:block;background:#071e2de6;color:white;border-radius:20px;padding:5px 12px;outline:2px solid white;font-size:14px}

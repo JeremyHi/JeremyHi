@@ -6,7 +6,7 @@ export function sceneDrag(band: HTMLElement) {
   let pointer: number | null = null
   let startX = 0, startY = 0, threshold = 0, range = 0
   let dragging = false, suppressClick = false
-  let offset = 0, painted = 0, direction = 1
+  let offset = 0, direction = 1
   let animation: { start: number, from: number, target: number } | null = null
 
   function sample(now: number) {
@@ -41,8 +41,7 @@ export function sceneDrag(band: HTMLElement) {
     if (pointer !== null) suppressClick = true
     finish()
     animation = null
-    offset = painted = 0
-    button.style.removeProperty('transform')
+    offset = 0
   }
 
   function move(e: PointerEvent) {
@@ -129,14 +128,7 @@ export function sceneDrag(band: HTMLElement) {
   }, { signal })
 
   return {
-    sample(now: number) {
-      const value = sample(now)
-      if (painted !== value) {
-        button.style.transform = value ? `translateX(${32 * value}px)` : ''
-        painted = value
-      }
-      return value
-    },
+    sample,
     setEnabled(enabled: boolean) {
       if (enabled === !band.hidden) return
       if (!enabled) {
