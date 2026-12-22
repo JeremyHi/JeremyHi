@@ -44,11 +44,11 @@ ls -lh assets/og/*.png
 
 ---
 
-## Phase 2: Staging Validation (Post-Deploy to Branch)
+## Phase 2: Branch Validation
 
-### 2.1 Deploy to Feature Branch
+### 2.1 Validate Feature Branch
 ```bash
-# Push feature branch - GitHub Pages will deploy to preview
+# Push the branch and open a PR for validation. Preview _site locally.
 git push origin feature/og-images
 ```
 
@@ -59,13 +59,13 @@ Visit each redirect page directly and verify:
 - [ ] Image URL is accessible (paste in browser)
 
 **URLs to test:**
-- https://jeremyhi.com/work/gemini/
-- https://jeremyhi.com/work/propheseer/
-- https://jeremyhi.com/work/propheseer-marketing/
-- https://jeremyhi.com/work/jhipro/
-- https://jeremyhi.com/work/edmunds/
-- https://jeremyhi.com/work/cryptosym/
-- https://jeremyhi.com/work/bcg-dappathon/
+- https://jeremyhi.us/work/gemini/
+- https://jeremyhi.us/work/propheseer/
+- https://jeremyhi.us/work/propheseer-marketing/
+- https://jeremyhi.us/work/jhipro/
+- https://jeremyhi.us/work/edmunds/
+- https://jeremyhi.us/work/cryptosym/
+- https://jeremyhi.us/work/bcg-dappathon/
 
 ---
 

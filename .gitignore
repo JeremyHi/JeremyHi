@@ -24,7 +24,7 @@ Thumbs.db
 .vscode/
 .idea/
 
-# Don't ignore built assets - needed for GitHub Pages
+# CI verifies committed browser bundles
 # !assets/js/dist/
 
 # Local review evidence

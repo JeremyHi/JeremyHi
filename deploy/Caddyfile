@@ -1,0 +1,28 @@
+http://jeremyhi.us, http://www.jeremyhi.us, https://www.jeremyhi.us {
+    redir https://jeremyhi.us{uri} 301
+}
+
+(site) {
+    root * /srv/jeremyhi.us/current
+    encode zstd gzip
+    @clean path_regexp clean ^/(contact|work|crypto|socials|work/(bcg-dappathon|crema|cryptosym|edmunds|gemini|jhipro|mural|propheseer|propheseer-marketing))$
+    @withQuery {
+        path_regexp querypath ^/(contact|work|crypto|socials|work/(bcg-dappathon|crema|cryptosym|edmunds|gemini|jhipro|mural|propheseer|propheseer-marketing))$
+        expression `{http.request.uri.query} != ""`
+    }
+    redir @withQuery https://jeremyhi.us{path}/?{query} 301
+    redir @clean https://jeremyhi.us{path}/ 301
+    @assets path /assets/*
+    header @assets Cache-Control "public, max-age=300, must-revalidate"
+    log
+    file_server
+}
+
+https://jeremyhi.us {
+    import site
+}
+
+http://127.0.0.1:8087 {
+    bind 127.0.0.1
+    import site
+}

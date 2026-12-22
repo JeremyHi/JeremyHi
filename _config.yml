@@ -16,6 +16,9 @@ plugins:
 # NOTE: setting `exclude` overrides Jekyll's built-in defaults, so the standard
 # entries (Gemfile, vendor/, node_modules, caches) are re-listed below.
 exclude:
+  - deploy/
+  - docs/
+  - CNAME
   # Internal docs — defense-in-depth (dir is removed from the repo)
   - Documentation/
   # Source & build tooling (shipped output lives in assets/js/dist/)
