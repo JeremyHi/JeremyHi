@@ -7,6 +7,12 @@ const blades=[
   [0,0,268,188,0,24], [745,19,1023,208,1017,102], [622,254,1023,682,1003,393]
 ]
 
+// Wind travels from right to left with the rain. Sample it at each
+// blade's center so neighboring leaves feel the gust together.
+export const windOffsets=blades.map(([x0,y0,x1,y1])=>
+  (x0+x1)/(2*1024)*2.4-(y0+y1)/(2*683)*.5
+)
+
 // Silhouettes in increasing order of proximity. Separate the saddle, the
 // middle ridge and the near snow line so the camera can see over the crest.
 const crests=[

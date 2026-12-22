@@ -9,7 +9,7 @@ try { paused = localStorage.getItem('paused') === 'true' } catch {}
 function remember(key:string, value:string) {
   try { localStorage.setItem(key,value) } catch {}
 }
-import { geometry } from './geometry'
+import { geometry, windOffsets } from './geometry'
 import { vertex, fragment } from './materials'
 
 function createRenderer(gl:WebGL2RenderingContext){
@@ -27,7 +27,7 @@ function createRenderer(gl:WebGL2RenderingContext){
   }
   gl.useProgram(program)
   const uniform=(name:string)=>gl.getUniformLocation(program,name)
-  const framing=uniform('framing'), clock=uniform('time'), scale=uniform('scale'), pass=uniform('pass'), sway=uniform('sway')
+  const clock=uniform('time'), scale=uniform('scale'), pass=uniform('pass'), sway=uniform('sway')
   const small=innerWidth<800||matchMedia('(pointer: coarse)').matches
   const cache=new Map<string,Promise<WebGLTexture>>()
   const units=['albedo','field','flow','vapor']
@@ -110,17 +110,22 @@ function createRenderer(gl:WebGL2RenderingContext){
         gl.bindTexture(i>=2?gl.TEXTURE_3D:gl.TEXTURE_2D,tex)
       })
       const aspect=(dark?3887/2591:3556/2423)*h/w
-      const margin=dark?1.012:1.022
-      gl.uniform1f(framing,Math.min(1,w/h))
+      const margin=dark?1.012:1.045
       gl.uniform2f(scale,margin*Math.max(1,aspect),margin*Math.max(1,1/aspect))
       gl.uniform1f(clock,time)
       gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
       if(dark){
         // Per-blade damped oscillators under a common traveling gust.
-        for(let step=0;step<3;step++)for(let i=2;i<20;i++){
-          const gust=.014*Math.sin(time*1.11+i*.63)+.006*Math.sin(time*2.7+i*3.1)
-          velocity[i]+=(gust-(4+i%4)*bend[i]-2.4*velocity[i])*dt/3
-          bend[i]+=velocity[i]*dt/3
+        for(let id=1;id<=windOffsets.length;id++){
+          const phase=time*1.35+windOffsets[id-1]
+          const gust=.060*Math.sin(phase)+.024*Math.sin(time*2.3+id*.63)
+          const lift=.025*Math.cos(phase)+.014*Math.sin(time*2.8+id*1.7)
+          for(let step=0;step<3;step++)for(let axis=0;axis<2;axis++){
+            const i=2*id+axis
+            const force=axis===0?gust:lift
+            velocity[i]+=(force-(4+id%4)*bend[i]-2.4*velocity[i])*dt/3
+            bend[i]+=velocity[i]*dt/3
+          }
         }
         gl.uniform2fv(sway,bend)
       }

@@ -6,8 +6,8 @@ professional:
   url: https://muralpay.com/
   featured_name: Mural Pay
   details:
-  - "At Mural Pay, I work on the systems businesses use to send money across borders. A single API call can start a payout over stablecoin infrastructure."
-  - "My work spans the API, the ledger that records each transaction and the services that keep payouts reliable as volume grows."
+  - "At Mural, I've been developing the platform experience alongside of developer infrastructure and core API and product offerings, balancing the hat of lead engineer and Manager."
+  - "This has led to Mural going past its Series A round and developing a world-class platform experience, to build a financial infrastructure platform and compliance system of record for a world of agent payments."
 products:
 - slug: propheseer
   name: Propheseer

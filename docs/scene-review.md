@@ -48,3 +48,9 @@ The lowest of 24 scores was 0.9224. The projected textures share source detail w
 Checked Home and the expanded Mural Pay project in both themes in headless Chromium at 320 × 568, 390 × 844, 844 × 390 and 1440 × 900 with reduced motion. Neither page scrolled horizontally. The narrow layout now keeps the two independent product links together. Project arrows and motion controls use CSS shapes so they remain visible without symbol fonts. See the [updated phone captures](cloud-handoff.md#current-review).
 
 At 390 × 844 with WebGL and motion paused, five alternating choices ended on the requested scene with Play still available, both with View Transitions and with the fallback fade. The automated motion test now checks rapid switching and saved mode. Physical iOS Safari and Android Chrome remain unverified.
+
+## Motion pass after 25d3cba
+
+The mountain camera now follows only part of the traverse so the near slopes move faster than the skyline. A 4.5% projection margin covers the camera travel. The rainforest camera remains fixed. Gust timing follows blade position, with a separate vertical response and extra flex near the tips.
+
+Compared background frames in Chromium at 390 × 844 and 1440 × 900 with the renderer stepped at 30 Hz. In the phone crop, estimated median movement of textured patches across the first four one-second intervals rose from below pixel resolution to about 1 pixel per interval in light mode and 1.4 in dark mode. These estimates include weather and use integer-pixel patch matching. They measure visible change, not frame rate or physical accuracy. Ten sampled frames per scene and viewport through 30 seconds showed no exposed black side edges or WebGL errors. The original SSIM and hardware timings above predate this pass.
