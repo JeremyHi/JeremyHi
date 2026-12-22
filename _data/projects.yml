@@ -4,7 +4,7 @@ professional:
   category: global payments infrastructure
   summary: building APIs, ledgers and reliable cross-border payment systems.
   url: https://muralpay.com/
-  featured: true
+  featured_name: Mural Pay
   details:
   - i am an engineer at <a href="https://muralpay.com" target="_blank" rel="noopener noreferrer">mural pay</a>,
     building the rails that move money across borders - helping businesses pay anyone, anywhere, on stablecoin
@@ -18,7 +18,7 @@ products:
   category: prediction market API
   summary: one normalized API across major prediction market platforms.
   url: https://propheseer.com/
-  featured: true
+  featured_name: PropheSeeR
   details:
   - a unified rest api that aggregates prediction market data from polymarket, kalshi, and gemini into a single,
     normalized format. one api key provides access to 2,400+ markets across all major prediction platforms.
@@ -31,7 +31,6 @@ products:
   category: espresso shot tracker
   summary: a mobile-first espresso journal and dial-in coach.
   url: https://trycrema.io/
-  featured: true
   details:
   - a pretty, mobile-first webapp for logging espresso shots and learning what dials in each coffee. log dose,
     grind, yield, and shot time with a tap-to-time stopwatch; shot time is color-graded against the ideal window
@@ -45,7 +44,6 @@ products:
   category: analytics & automation
   summary: a feedback-driven engagement system with automated analytics.
   url: https://x.com/getpropheseer
-  featured: false
   details:
   - an autonomous system that grows propheseer's twitter presence by engaging with the prediction market community.
     the system monitors twitter for relevant conversations about polymarket, kalshi, and trading strategies,
@@ -62,7 +60,6 @@ products:
   category: climbing gym occupancy
   summary: real-time occupancy and historical trends for vital brooklyn.
   url: https://jhipro.com/
-  featured: false
   details:
   - a real-time occupancy tracking dashboard for vital climbing gym in brooklyn. built with a python backend
     and data visualization using plotly, the site displays current gym capacity and historical trends to help
@@ -76,7 +73,7 @@ previous:
   category: cryptocurrency exchange
   summary: led an event-driven KYC redesign and built identity infrastructure at scale.
   url: https://gemini.com/
-  featured: false
+  featured_name: Gemini
   details:
   - i produced many pieces of work while at <a href="https://www.gemini.com" target="_blank" rel="noopener
     noreferrer">gemini</a>. from smaller migrations to new services, to large scale implementations of data
@@ -94,7 +91,6 @@ previous:
   category: automotive APIs
   summary: matching algorithms and scalable microservice APIs.
   url: https://edmunds.com/
-  featured: false
   details:
   - internal work for <a href="https://www.edmunds.com" target="_blank" rel="noopener noreferrer">edmunds</a>
     involving matching and distance algorithms, developing and supporting the api platform which augments and
@@ -104,7 +100,6 @@ previous:
   category: crypto trading simulator
   summary: a risk-free simulation for learning about cryptocurrency markets.
   url: https://www.youtube.com/watch?v=kk6F14bAUmY
-  featured: false
   details:
   - ceo of cryptosym, a website that aimed to provide a safe environment for people to practice trading cryptocurrencies
     on an exchange in real-time. users can begin by trading with any amount of money, ranging from $1 to $100,000.
@@ -117,7 +112,6 @@ previous:
   category: 48-hour hackathon
   summary: a blockchain-based hotel payment system.
   url: https://pollen.bcgdv.com/spotlight-digital-ventures-first-dappathon
-  featured: false
   details:
   - participation in <a href="https://pollen.bcgdv.com/spotlight-digital-ventures-first-dappathon" target="_blank"
     rel="noopener noreferrer">bcg digital ventures first dappathon</a> where over the course of 48 hours, developers

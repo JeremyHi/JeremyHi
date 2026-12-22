@@ -25,11 +25,9 @@ og_image: /assets/og/home.png
       <a class="quiet-link" href="/work/">all work →</a>
     </div>
     <div class="featured-list">
-      {% for project in site.data.projects.professional %}
-        {% if project.featured %}{% include featured-project.html project=project %}{% endif %}
-      {% endfor %}
-      {% for project in site.data.projects.products %}
-        {% if project.featured %}{% include featured-project.html project=project %}{% endif %}
+      {% assign projects = site.data.projects.professional | concat: site.data.projects.products | concat: site.data.projects.previous %}
+      {% for project in projects %}
+        {% if project.featured_name %}{% include featured-project.html project=project %}{% endif %}
       {% endfor %}
     </div>
   </section>
