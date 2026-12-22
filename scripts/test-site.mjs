@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs';
 import { resolve, extname, sep } from 'node:path';
 import assert from 'node:assert/strict';
 import puppeteer from 'puppeteer-core';
+import { testMotion } from './test-motion.mjs';
 
 const root = resolve('_site');
 const report = resolve('test-results');
@@ -27,6 +28,7 @@ let browser;
 try {
   assert.ok(executablePath,'Set CHROME_BIN to a working Chrome/Chromium executable');
   browser=await puppeteer.launch({executablePath,headless:true,args:process.env.CI ? ['--no-sandbox','--disable-dev-shm-usage'] : []});
+  await testMotion(browser, base);
   const pages=['/','/work/','/contact/','/socials/','/crypto/'];
   const origin = 'https://jeremyhi.us';
   const output = name => readFile(resolve(root, name), 'utf8');
