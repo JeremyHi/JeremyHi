@@ -1,0 +1,5 @@
+<a class="featured-project" href="/work/{{ include.project.slug | escape }}/">
+  <div class="feature-text"><h3>{{ include.project.name | escape }}</h3><p>{{ include.project.summary | escape }}</p></div>
+  <span class="project-label">{{ include.project.category | escape }}</span>
+  <span class="feature-arrow" aria-hidden="true">→</span>
+</a>

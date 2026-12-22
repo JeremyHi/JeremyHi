@@ -1,0 +1,18 @@
+<article class="project" id="{{ include.project.slug | escape }}">
+  <div class="project-header">
+    <div>
+      <h3><a href="{{ include.project.url | escape }}" target="_blank" rel="noopener noreferrer">{{ include.project.name | escape }} <span class="external-arrow" aria-hidden="true">↗</span></a></h3>
+      <p class="project-category">{{ include.project.category | escape }}</p>
+    </div>
+    <a class="share-link" href="/work/{{ include.project.slug | escape }}/" data-copy-link aria-label="share {{ include.project.name | escape }}" title="copy project link">share <span aria-hidden="true">⤴</span></a>
+  </div>
+  <p class="project-summary">{{ include.project.summary | escape }}</p>
+  <details class="project-details" data-project-details>
+    <summary>more about {{ include.project.name | escape }}</summary>
+    <div class="project-detail-body">
+      {% for paragraph in include.project.details %}
+      <p>{{ paragraph }}</p>
+      {% endfor %}
+    </div>
+  </details>
+</article>

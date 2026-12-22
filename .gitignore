@@ -26,3 +26,6 @@ Thumbs.db
 
 # Don't ignore built assets - needed for GitHub Pages
 # !assets/js/dist/
+
+# Local review evidence
+test-results/

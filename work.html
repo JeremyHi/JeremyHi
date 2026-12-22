@@ -1,280 +1,38 @@
 ---
 layout: home
-title: Work - Jeremy
+title: work | jeremy hi
 permalink: /work/
 og_title: Work - Jeremy
-og_description: Projects including Mural Pay (global payments), Propheseer (prediction markets), Crema (espresso tracking), and past ventures.
+og_description: Global payments infrastructure, independent products and prior engineering projects.
 og_image: /assets/og/work.png
 ---
-<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
-<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
-<link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
-<link rel="manifest" href="/site.webmanifest">
-<link rel="shortcut icon" href="/favicon.ico">
+<div class="container subpage">
+  <a href="/" class="back-link">← home</a>
+  <header class="subpage-header">
+    <p class="eyebrow"><span class="status-dot"></span> portfolio / 01</p>
+    <h1 class="page-title">work<span class="accent">.</span></h1>
+    <p class="page-description">distributed systems, developer tools, and things i build because i want them to exist.</p>
+  </header>
 
-<style>
-  /* Copy link button styles */
-  .copy-link-btn {
-    background: none;
-    border: none;
-    cursor: pointer;
-    opacity: 0.4;
-    padding: 6px;
-    margin-left: 8px;
-    vertical-align: middle;
-    transition: opacity 0.2s, color 0.2s;
-    color: #aaa;
-    position: relative;
-    top: -1px;
-  }
-  .copy-link-btn:hover {
-    opacity: 1;
-    color: #55aaff;
-  }
-  .copy-link-btn:focus {
-    outline: 2px solid #55aaff;
-    outline-offset: 2px;
-  }
-  .copy-link-btn svg {
-    width: 16px;
-    height: 16px;
-    display: block;
-  }
-  /* Copied state */
-  .copy-link-btn.copied {
-    opacity: 1;
-    color: #4caf50;
-  }
-  /* Mobile: always more visible */
-  @media (max-width: 768px) {
-    .copy-link-btn {
-      opacity: 0.6;
-      padding: 8px;
-    }
-  }
-  /* Smooth scroll for anchor navigation */
-  html {
-    scroll-behavior: smooth;
-  }
-  /* Offset for anchor links */
-  .work-item[id] {
-    scroll-margin-top: 20px;
-  }
-</style>
-
-<section class="main-content">
-  <div class="container">
-    <a href="/" class="back-link">← back</a>
-
-    <h1 class="page-title">works - current</h1>
-
-    <div class="work-content" data-accordion>
-
-      <div class="work-item" id="mural">
-        <h3>
-          <a href="https://muralpay.com/" target="_blank">mural pay</a> - global payments infrastructure
-          <button class="copy-link-btn" data-section="mural" aria-label="Copy link to this section" title="Copy link">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
-              <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
-            </svg>
-          </button>
-        </h3>
-        <p>
-          i am an engineer at <a href="https://muralpay.com" target="_blank">mural pay</a>, building the rails that move money across borders - helping businesses pay anyone, anywhere, on stablecoin infrastructure.
-        </p>
-        <p>
-          my work spans the payments stack: apis, ledgering, and the systems that keep global payouts fast, compliant, and reliable as volume scales. it's a fast-moving problem space, and the goal is to make sending money internationally feel as simple as a single api call.
-        </p>
-      </div>
-
-      <div class="work-item" id="propheseer">
-        <h3>
-          <a href="https://propheseer.com/" target="_blank">propheseer</a> - unified prediction market api
-          <button class="copy-link-btn" data-section="propheseer" aria-label="Copy link to this section" title="Copy link">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
-              <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
-            </svg>
-          </button>
-        </h3>
-        <p>
-          a unified rest api that aggregates prediction market data from polymarket, kalshi, and gemini into a single, normalized format. one api key provides access to 2,400+ markets across all major prediction platforms.
-        </p>
-        <p>
-          built with an express.js backend and next.js frontend, the platform offers real-time market data via rest api and websockets, cross-platform arbitrage detection, and tiered api plans for different usage levels. designed to reduce integration time from hours to minutes for developers building trading bots, research tools, or media applications.
-        </p>
-      </div>
-
-      <div class="work-item" id="propheseer-marketing">
-        <h3>
-          <a href="https://x.com/getpropheseer" target="_blank">propheseer marketing automation</a> - self-improving twitter engagement
-          <button class="copy-link-btn" data-section="propheseer-marketing" aria-label="Copy link to this section" title="Copy link">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
-              <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
-            </svg>
-          </button>
-        </h3>
-        <p>
-          an autonomous system that grows propheseer's twitter presence by engaging with the prediction market community. the system monitors twitter for relevant conversations about polymarket, kalshi, and trading strategies, then responds with targeted marketing messages designed to drive site engagement and api signups.
-        </p>
-        <p>
-          the architecture follows a learn-and-adapt loop: scheduled posting windows throughout the day generate structured logs capturing every interaction - target account, message template, engagement metrics. a daily analytics job fetches results and creates performance reports. weekly, an ai model analyzes patterns across accounts, timing, and content styles to identify what drives the most engagement.
-        </p>
-        <p>
-          what makes it interesting is the closed feedback loop. the system proposes strategy changes, validates them with dry-runs to prevent config breaks, then auto-applies updates to template weights and target priorities. it literally teaches itself better marketing over time, with full transparency through documented learnings.
-        </p>
-      </div>
-
-      <div class="work-item" id="jhipro">
-        <h3>
-          <a href="https://jhipro.com/" target="_blank">jhipro.com</a> - vital climbing gym occupancy tracker
-          <button class="copy-link-btn" data-section="jhipro" aria-label="Copy link to this section" title="Copy link">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
-              <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
-            </svg>
-          </button>
-        </h3>
-        <p>
-          a real-time occupancy tracking dashboard for vital climbing gym in brooklyn. built with a python backend and data visualization using plotly, the site displays current gym capacity and historical trends to help climbers plan their visits.
-        </p>
-        <p>
-          the application provides live occupancy data with historical patterns over multiple time periods (7/30/90 days, yearly) in a clean dark mode interface. it helps the climbing community avoid peak hours and find the best times to visit based on actual usage data.
-        </p>
-      </div>
-
-      <div class="work-item" id="crema">
-        <h3>
-          <a href="https://trycrema.io/" target="_blank">trycrema.io</a> - espresso shot tracker &amp; dial-in coach
-          <button class="copy-link-btn" data-section="crema" aria-label="Copy link to this section" title="Copy link">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
-              <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
-            </svg>
-          </button>
-        </h3>
-        <p>
-          a pretty, mobile-first webapp for logging espresso shots and learning what dials in each coffee. log dose, grind, yield, and shot time with a tap-to-time stopwatch; shot time is color-graded against the ideal window with tap-for-a-tip coaching, and brew ratio and days-off-roast compute automatically. picking a coffee prefills your last good settings, so you can re-find a recipe fast.
-        </p>
-        <p>
-          built with next.js 16 (app router, server actions), react 19, tailwind v4, and sqlite via drizzle. google sign-in, private per-user journals, installable as a home-screen app, and shipped publicly behind a one-time stripe paywall, served through a cloudflare tunnel.
-        </p>
-      </div>
-
-      <h1>past</h1>
-      <br>
-
-      <div class="work-item" id="gemini">
-        <h3>
-          <a href="https://gemini.com/" target="_blank">gemini</a> - cryptocurrency exchange
-          <button class="copy-link-btn" data-section="gemini" aria-label="Copy link to this section" title="Copy link">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
-              <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
-            </svg>
-          </button>
-        </h3>
-        <p>
-          i produced many pieces of work while at <a href="https://www.gemini.com" target="_blank">gemini</a>. from smaller migrations to new services, to large scale implementations of data pipelines, compliance management tools, and highly distributed systems.
-        </p>
-        <p>
-          my day to day was on the identity team, a key component of gemini's product operations. i worked with stakeholders across the entire organization to ensure proper user behavior, regulatory compliance, and operational excellence.
-        </p>
-        <p>
-          i led projects to ensure the identity service could always handle the massive scale of traffic, especially in a highly volatile environment such as a cryptocurrency exchange.
-        </p>
-        <p>
-          one of my more notable projects was an overhaul of user kyc systems,
-          moving from state-based to event-based architecture, giving users real-time updates system wide.
-          this was a major undertaking, changing a large legacy system to a more manageable and scalable one.
-          i wore both the hat of lead engineer and product manager for this project.
-        </p>
-      </div>
-
-      <div class="work-item" id="edmunds">
-        <h3>
-          edmunds
-          <button class="copy-link-btn" data-section="edmunds" aria-label="Copy link to this section" title="Copy link">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
-              <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
-            </svg>
-          </button>
-        </h3>
-        <p>
-          internal work for <a href="https://www.edmunds.com" target="_blank">edmunds</a> involving matching and distance algorithms, developing and supporting the api platform which augments and accelerates developing fast, scalable and resilient microservice apis.
-        </p>
-      </div>
-
-      <div class="work-item" id="cryptosym">
-        <h3>
-          <a href="https://www.youtube.com/watch?v=kk6F14bAUmY" target="_blank">cryptosym</a>
-          <button class="copy-link-btn" data-section="cryptosym" aria-label="Copy link to this section" title="Copy link">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
-              <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
-            </svg>
-          </button>
-        </h3>
-        <p>
-          ceo of cryptosym, a website that aimed to provide a safe environment for people to practice trading cryptocurrencies on an exchange in real-time. users can begin by trading with any amount of money, ranging from $1 to $100,000. the website was aimed to be a learning tool for people who are unfamiliar with the cryptocurrency markets and want to practice with fake money. cryptosym offered an initial tutorial on the real-world process of transferring money from your bank account to the exchange, creating a risk-free and informative environment for the users.
-        </p>
-      </div>
-
-      <div class="work-item" id="bcg-dappathon">
-        <h3>
-          bcg digital ventures dappathon
-          <button class="copy-link-btn" data-section="bcg-dappathon" aria-label="Copy link to this section" title="Copy link">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
-              <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
-            </svg>
-          </button>
-        </h3>
-        <p>
-          participation in <a href="https://pollen.bcgdv.com/spotlight-digital-ventures-first-dappathon" target="_blank">bcg digital ventures first dappathon</a> where over the course of 48 hours, developers broke into 20 teams, building the best decentralized apps (dapps) using blockchain technology. with prizes totaling $10k and bragging rights of industry recognition. our project was to build a complete financial system for hotels to utilize the anonymity of the blockchain network in order to provide guests with a faceless transaction and stay at hotels.
-        </p>
-      </div>
-    </div>
-  </div>
-</section>
-
-<script>
-  // Copy link functionality
-  document.querySelectorAll('.copy-link-btn').forEach(btn => {
-    btn.addEventListener('click', async (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      
-      const section = btn.dataset.section;
-      const url = `${window.location.origin}/work/${section}/`;
-      
-      try {
-        await navigator.clipboard.writeText(url);
-        btn.classList.add('copied');
-        setTimeout(() => btn.classList.remove('copied'), 1500);
-      } catch (err) {
-        // Fallback for older browsers / iOS
-        const textarea = document.createElement('textarea');
-        textarea.value = url;
-        textarea.style.position = 'fixed';
-        textarea.style.opacity = '0';
-        document.body.appendChild(textarea);
-        textarea.focus();
-        textarea.select();
-        try {
-          document.execCommand('copy');
-          btn.classList.add('copied');
-          setTimeout(() => btn.classList.remove('copied'), 1500);
-        } catch (e) {
-          console.error('Copy failed:', e);
-        }
-        document.body.removeChild(textarea);
-      }
-    });
-  });
-</script>
-
+  <section class="work-group" aria-labelledby="professional-heading">
+    <h2 id="professional-heading" class="section-heading">01 / currently</h2>
+    {% for project in site.data.projects.professional %}
+      {% include project.html project=project %}
+    {% endfor %}
+  </section>
+  <section class="work-group" aria-labelledby="products-heading">
+    <h2 id="products-heading" class="section-heading">02 / independent products</h2>
+    {% for project in site.data.projects.products %}
+      {% include project.html project=project %}
+    {% endfor %}
+  </section>
+  <section class="work-group" aria-labelledby="previous-heading">
+    <h2 id="previous-heading" class="section-heading">03 / previous work</h2>
+    {% for project in site.data.projects.previous %}
+      {% include project.html project=project %}
+    {% endfor %}
+  </section>
+  <p class="copy-status" role="status" aria-live="polite"></p>
+  <footer class="page-footer"><a href="/">← home</a><a href="/contact/">get in touch ↗</a></footer>
+</div>
 <script type="module" src="/assets/js/dist/accordion.js"></script>

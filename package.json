@@ -6,7 +6,10 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "node scripts/test-site.mjs",
+    "og:generate": "node scripts/generate-og-image.cjs"
   },
   "repository": {
     "type": "git",

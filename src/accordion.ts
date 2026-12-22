@@ -1,184 +1,41 @@
-import { prepare, layout } from '@chenglou/pretext'
-
-interface AccordionConfig {
-  selector: string
-  itemSelector?: string
-  initialExpanded?: number[] | 'all' | 'none'
-  duration?: number
+// Native details/summary supplies the disclosure interaction without JS.
+// This module only enhances deep links and share actions.
+function targetFromHash(): HTMLElement | null {
+  if (!window.location.hash) return null
+  let id: string
+  try { id = decodeURIComponent(window.location.hash.slice(1)) } catch { return null }
+  const target = document.getElementById(id)
+  return target?.classList.contains('project') ? target : null
 }
 
-export function initAccordion(config: AccordionConfig) {
-  const {
-    selector,
-    itemSelector = '.work-item',
-    initialExpanded = 'none',
-    duration = 250
-  } = config
+function revealTarget(): void {
+  const target = targetFromHash()
+  if (!target) return
+  const disclosure = target.querySelector<HTMLDetailsElement>('details[data-project-details]')
+  if (disclosure) disclosure.open = true
+  requestAnimationFrame(() => target.scrollIntoView({block: 'start', behavior: 'auto'}))
+}
 
-  const container = document.querySelector(selector)
-  if (!container) return
-
-  // Inject accordion styles
-  const style = document.createElement('style')
-  style.textContent = `
-    .accordion-item .accordion-header {
-      cursor: pointer;
-      user-select: none;
-    }
-    .accordion-item .accordion-header:hover h3 {
-      opacity: 0.85;
-    }
-    .accordion-toggle-icon {
-      display: inline-block;
-      width: 0;
-      height: 0;
-      border-top: 5px solid transparent;
-      border-bottom: 5px solid transparent;
-      border-left: 7px solid #55aaff;
-      margin-right: 10px;
-      transition: transform ${duration}ms ease;
-      vertical-align: middle;
-    }
-    .accordion-expanded .accordion-toggle-icon {
-      transform: rotate(90deg);
-    }
-    .accordion-body {
-      overflow: hidden;
-      transition: height ${duration}ms ease;
-    }
-    .accordion-body p {
-      margin-bottom: 10px;
-    }
-    /* Ensure copy buttons don't trigger accordion */
-    .copy-link-btn {
-      position: relative;
-      z-index: 10;
-    }
-  `
-  document.head.appendChild(style)
-
-  const itemElements = container.querySelectorAll(itemSelector)
-
-  itemElements.forEach((itemEl, index) => {
-    const element = itemEl as HTMLElement
-    element.classList.add('accordion-item')
-    
-    const h3 = element.querySelector('h3')
-    if (!h3) return
-
-    // Create header wrapper
-    const header = document.createElement('div')
-    header.className = 'accordion-header'
-    
-    // Add toggle icon
-    const toggleIcon = document.createElement('span')
-    toggleIcon.className = 'accordion-toggle-icon'
-    
-    // Wrap h3 in header
-    h3.parentNode?.insertBefore(header, h3)
-    header.appendChild(toggleIcon)
-    header.appendChild(h3)
-
-    // Wrap paragraphs in body
-    const body = document.createElement('div')
-    body.className = 'accordion-body'
-    
-    const paragraphs = Array.from(element.querySelectorAll('p'))
-    if (paragraphs.length > 0) {
-      header.parentNode?.insertBefore(body, paragraphs[0])
-      paragraphs.forEach(p => body.appendChild(p))
-    }
-
-    // Measure content height using Pretext
-    const computedStyle = paragraphs[0] ? getComputedStyle(paragraphs[0]) : null
-    const font = computedStyle?.font || '16px monospace'
-    const lineHeight = parseFloat(computedStyle?.lineHeight || '24')
-    const contentWidth = element.clientWidth - 40
-
-    let measuredHeight = 0
-    paragraphs.forEach(p => {
-      const text = p.textContent || ''
-      if (text.trim()) {
-        try {
-          const prepared = prepare(text, font)
-          const { height } = layout(prepared, contentWidth, lineHeight)
-          measuredHeight += height + 15
-        } catch {
-          measuredHeight += p.scrollHeight + 15
-        }
-      }
-    })
-
-    let isExpanded = false
-
-    function expand(animate: boolean) {
-      isExpanded = true
-      element.classList.add('accordion-expanded')
-      
-      if (animate) {
-        body.style.height = '0px'
-        const targetHeight = body.scrollHeight || measuredHeight
-        requestAnimationFrame(() => {
-          body.style.height = targetHeight + 'px'
-        })
-        setTimeout(() => {
-          body.style.height = 'auto'
-        }, duration)
-      } else {
-        body.style.height = 'auto'
-      }
-    }
-
-    function collapse(animate: boolean) {
-      isExpanded = false
-      element.classList.remove('accordion-expanded')
-      
-      if (animate) {
-        body.style.height = body.scrollHeight + 'px'
-        requestAnimationFrame(() => {
-          body.style.height = '0px'
-        })
-      } else {
-        body.style.height = '0px'
-      }
-    }
-
-    // Initial state
-    const shouldExpand = 
-      initialExpanded === 'all' ||
-      (Array.isArray(initialExpanded) && initialExpanded.includes(index))
-    
-    if (shouldExpand) {
-      expand(false)
-    } else {
-      collapse(false)
-    }
-
-    // Click handler - exclude copy buttons
-    header.addEventListener('click', (e) => {
-      const target = e.target as HTMLElement
-      if (target.closest('.copy-link-btn')) {
-        return // Don't toggle when clicking copy button
-      }
-      
-      if (isExpanded) {
-        collapse(true)
-      } else {
-        expand(true)
+function init(): void {
+  revealTarget()
+  window.addEventListener('hashchange', revealTarget)
+  document.querySelectorAll<HTMLAnchorElement>('[data-copy-link]').forEach(link => {
+    link.addEventListener('click', async (event: MouseEvent) => {
+      // Modifier clicks keep standard link navigation. No clipboard means
+      // fall back to ordinary navigation to the shareable redirect page.
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || !navigator.clipboard) return
+      event.preventDefault()
+      const status = document.querySelector<HTMLElement>('.copy-status')
+      try {
+        await navigator.clipboard.writeText(link.href)
+        link.classList.add('copied')
+        if (status) status.textContent = 'project link copied.'
+        setTimeout(() => link.classList.remove('copied'), 1500)
+      } catch {
+        window.location.assign(link.href)
       }
     })
   })
 }
-
-// Auto-init
-document.addEventListener('DOMContentLoaded', () => {
-  const accordionContainer = document.querySelector('[data-accordion]')
-  if (accordionContainer) {
-    initAccordion({
-      selector: '[data-accordion]',
-      itemSelector: accordionContainer.getAttribute('data-accordion-items') || '.work-item',
-      initialExpanded: 'none',
-      duration: 250
-    })
-  }
-})
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, {once: true})
+else init()

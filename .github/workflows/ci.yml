@@ -1,0 +1,54 @@
+name: Validate site
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: validate-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build-and-preview:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - name: Native canvas prerequisites
+        run: sudo apt-get update && sudo apt-get install -y libcairo2-dev libpango1.0-dev libjpeg-dev libgif-dev librsvg2-dev
+      - uses: ruby/setup-ruby@v1
+        with:
+          bundler-cache: true
+      - name: Record checkout and PR head
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          mkdir -p test-results
+          git rev-parse HEAD > test-results/checkout-sha.txt
+          printf '%s\n' "$PR_HEAD" > test-results/pr-head-sha.txt
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - run: JEKYLL_ENV=production bundle exec jekyll build
+      - run: npm test
+      - name: Upload review evidence and compiled assets
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: site-review-${{ github.run_id }}
+          path: |
+            _site/
+            test-results/
+            assets/js/dist/
+          if-no-files-found: warn
+      - name: Check committed generated bundles
+        run: |
+          git diff --exit-code -- assets/js/dist
+          test -z "$(git ls-files --others --exclude-standard -- assets/js/dist)"

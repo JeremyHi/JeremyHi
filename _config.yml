@@ -1,6 +1,6 @@
 title: jeremy
 name: jeremy
-description: Personal website of jeremy (@ruhroh)
+description: Jeremy Hi — software engineer building distributed systems, global payment infrastructure, and independent products.
 baseurl: ""
 url: "https://jeremyhi.us"
 
@@ -22,6 +22,10 @@ exclude:
   - src/
   - scripts/
   - vite.config.js
+  - tsconfig.json
+  - .node-version
+  - .github/
+  - test-results/
   - package.json
   - package-lock.json
   - node_modules/
