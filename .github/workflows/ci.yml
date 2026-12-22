@@ -21,8 +21,6 @@ jobs:
         with:
           node-version-file: .node-version
           cache: npm
-      - name: Native canvas prerequisites
-        run: sudo apt-get update && sudo apt-get install -y libcairo2-dev libpango1.0-dev libjpeg-dev libgif-dev librsvg2-dev
       - name: Cache Rust build dependencies
         uses: actions/cache@v6.1.0
         with:
@@ -37,7 +35,8 @@ jobs:
           mkdir -p test-results
           git rev-parse HEAD > test-results/checkout-sha.txt
           printf '%s\n' "$PR_HEAD" > test-results/pr-head-sha.txt
-      - run: npm ci
+      # Only the local OG image generator uses native canvas. CI ships committed PNGs.
+      - run: npm ci --ignore-scripts
       - run: npm run typecheck
       - run: npm run build
       - run: npm test
