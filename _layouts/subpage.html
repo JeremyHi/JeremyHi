@@ -2,16 +2,8 @@
 layout: home
 ---
 <div class="container subpage">
-  <nav class="subnav" aria-label="site">
-    <a href="/">← home</a>
-    {% assign sections = 'work,contact,socials,crypto' | split: ',' %}
-    {% for item in sections %}
-      {% assign path = '/' | append: item | append: '/' %}
-      <a href="{{ path }}"{% if page.url == path %} aria-current="page"{% endif %}>{{ item }}</a>
-    {% endfor %}
-  </nav>
   <header class="subpage-header">
-    <h1 class="page-title">{{ page.heading }}<span class="accent">.</span></h1>
+    <h1 class="page-title">{{ page.heading }}</h1>
     <p class="page-description">{{ page.intro | escape }}</p>
   </header>
   {{ content }}

@@ -1,121 +1,75 @@
 professional:
 - slug: mural
-  name: mural pay
-  category: global payments infrastructure
-  summary: building APIs, ledgers and reliable cross-border payment systems.
+  name: Mural Pay
+  category: Global payments
+  summary: I build APIs and ledgers for cross-border payments.
   url: https://muralpay.com/
   featured_name: Mural Pay
   details:
-  - i am an engineer at <a href="https://muralpay.com" target="_blank" rel="noopener noreferrer">mural pay</a>,
-    building the rails that move money across borders - helping businesses pay anyone, anywhere, on stablecoin
-    infrastructure.
-  - 'my work spans the payments stack: apis, ledgering, and the systems that keep global payouts fast, compliant,
-    and reliable as volume scales. it''s a fast-moving problem space, and the goal is to make sending money
-    internationally feel as simple as a single api call.'
+  - "At Mural Pay, I work on the systems businesses use to send money across borders. A single API call can start a payout over stablecoin infrastructure."
+  - "My work spans the API, the ledger that records each transaction and the services that keep payouts reliable as volume grows."
 products:
 - slug: propheseer
-  name: propheseer
-  category: prediction market API
-  summary: one normalized API across major prediction market platforms.
+  name: Propheseer
+  category: Prediction market API
+  summary: One API for comparing markets across Polymarket, Kalshi and Gemini.
   url: https://propheseer.com/
-  featured_name: PropheSeeR
+  featured_name: Propheseer
   details:
-  - a unified rest api that aggregates prediction market data from polymarket, kalshi, and gemini into a single,
-    normalized format. one api key provides access to 2,400+ markets across all major prediction platforms.
-  - built with an express.js backend and next.js frontend, the platform offers real-time market data via rest
-    api and websockets, cross-platform arbitrage detection, and tiered api plans for different usage levels.
-    designed to reduce integration time from hours to minutes for developers building trading bots, research
-    tools, or media applications.
+  - "I built Propheseer so developers can compare prediction markets without writing a separate integration for each exchange. One key gives access to more than 2,400 markets in a common format."
+  - "An Express.js backend serves REST requests and streams live prices over WebSockets. The Next.js app highlights price differences across platforms and offers tiered API plans."
 - slug: crema
-  name: crema
+  name: Crema
   category: espresso shot tracker
-  summary: a mobile-first espresso journal and dial-in coach.
+  summary: An espresso journal that remembers the last recipe that worked.
   url: https://trycrema.io/
   details:
-  - a pretty, mobile-first webapp for logging espresso shots and learning what dials in each coffee. log dose,
-    grind, yield, and shot time with a tap-to-time stopwatch; shot time is color-graded against the ideal window
-    with tap-for-a-tip coaching, and brew ratio and days-off-roast compute automatically. picking a coffee
-    prefills your last good settings, so you can re-find a recipe fast.
-  - built with next.js 16 (app router, server actions), react 19, tailwind v4, and sqlite via drizzle. google
-    sign-in, private per-user journals, installable as a home-screen app, and shipped publicly behind a one-time
-    stripe paywall, served through a cloudflare tunnel.
+  - "I built a mobile app to track dose, grind, yield and extraction time. Pick a coffee and Crema fills in the last successful settings. A timer and brew ratio help you decide what to adjust on the next shot."
+  - "Crema runs on Next.js, React and SQLite with Drizzle. Google sign-in keeps journals private, and Stripe handles the one-time purchase."
 - slug: propheseer-marketing
-  name: propheseer marketing
+  name: Propheseer marketing
   category: analytics & automation
-  summary: a feedback-driven engagement system with automated analytics.
+  summary: A tool that uses engagement data to schedule posts and test changes.
   url: https://x.com/getpropheseer
   details:
-  - an autonomous system that grows propheseer's twitter presence by engaging with the prediction market community.
-    the system monitors twitter for relevant conversations about polymarket, kalshi, and trading strategies,
-    then responds with targeted marketing messages designed to drive site engagement and api signups.
-  - 'the architecture follows a learn-and-adapt loop: scheduled posting windows throughout the day generate
-    structured logs capturing every interaction - target account, message template, engagement metrics. a daily
-    analytics job fetches results and creates performance reports. weekly, an ai model analyzes patterns across
-    accounts, timing, and content styles to identify what drives the most engagement.'
-  - what makes it interesting is the closed feedback loop. the system proposes strategy changes, validates
-    them with dry-runs to prevent config breaks, then auto-applies updates to template weights and target priorities.
-    it literally teaches itself better marketing over time, with full transparency through documented learnings.
+  - "I built a system that identifies conversations about prediction markets on X and schedules replies. It logs the account, message template and engagement for each interaction."
+  - "A daily report feeds a weekly analysis of timing, copy and audience. The system tests proposed changes in a dry run before updating template weights and account priorities."
 - slug: jhipro
   name: jhipro.com
   category: climbing gym occupancy
-  summary: real-time occupancy and historical trends for vital brooklyn.
+  summary: Live and historical occupancy for VITAL Brooklyn.
   url: https://jhipro.com/
   details:
-  - a real-time occupancy tracking dashboard for vital climbing gym in brooklyn. built with a python backend
-    and data visualization using plotly, the site displays current gym capacity and historical trends to help
-    climbers plan their visits.
-  - the application provides live occupancy data with historical patterns over multiple time periods (7/30/90
-    days, yearly) in a clean dark mode interface. it helps the climbing community avoid peak hours and find
-    the best times to visit based on actual usage data.
+  - "I built a dashboard to help climbers decide when to visit the gym. It pairs current occupancy with patterns over the past week, month, quarter and year."
+  - "A Python backend supplies the data for interactive Plotly charts."
 previous:
 - slug: gemini
-  name: gemini
-  category: cryptocurrency exchange
-  summary: led an event-driven KYC redesign and built identity infrastructure at scale.
+  name: Gemini
+  category: Identity verification
+  summary: I led the shift to event-driven identity verification.
   url: https://gemini.com/
   featured_name: Gemini
   details:
-  - i produced many pieces of work while at <a href="https://www.gemini.com" target="_blank" rel="noopener
-    noreferrer">gemini</a>. from smaller migrations to new services, to large scale implementations of data
-    pipelines, compliance management tools, and highly distributed systems.
-  - my day to day was on the identity team, a key component of gemini's product operations. i worked with stakeholders
-    across the entire organization to ensure proper user behavior, regulatory compliance, and operational excellence.
-  - i led projects to ensure the identity service could always handle the massive scale of traffic, especially
-    in a highly volatile environment such as a cryptocurrency exchange.
-  - one of my more notable projects was an overhaul of user kyc systems, moving from state-based to event-based
-    architecture, giving users real-time updates system wide. this was a major undertaking, changing a large
-    legacy system to a more manageable and scalable one. i wore both the hat of lead engineer and product manager
-    for this project.
+  - "As lead engineer and product manager for the redesign, I moved customer verification from a state-based system to an event-driven one. That let other services receive verification updates in real time."
+  - "On the identity team I also built data pipelines and compliance tools, migrated services and prepared the identity service for sudden spikes in exchange traffic."
 - slug: edmunds
-  name: edmunds
+  name: Edmunds
   category: automotive APIs
-  summary: matching algorithms and scalable microservice APIs.
+  summary: Matching algorithms and a shared API platform for automotive services.
   url: https://edmunds.com/
   details:
-  - internal work for <a href="https://www.edmunds.com" target="_blank" rel="noopener noreferrer">edmunds</a>
-    involving matching and distance algorithms, developing and supporting the api platform which augments and
-    accelerates developing fast, scalable and resilient microservice apis.
+  - "I worked on matching and distance calculations and helped maintain the platform other engineers used to build and scale microservice APIs."
 - slug: cryptosym
-  name: cryptosym
+  name: CryptoSym
   category: crypto trading simulator
-  summary: a risk-free simulation for learning about cryptocurrency markets.
+  summary: A simulator for practicing cryptocurrency trades with virtual funds.
   url: https://www.youtube.com/watch?v=kk6F14bAUmY
   details:
-  - ceo of cryptosym, a website that aimed to provide a safe environment for people to practice trading cryptocurrencies
-    on an exchange in real-time. users can begin by trading with any amount of money, ranging from $1 to $100,000.
-    the website was aimed to be a learning tool for people who are unfamiliar with the cryptocurrency markets
-    and want to practice with fake money. cryptosym offered an initial tutorial on the real-world process of
-    transferring money from your bank account to the exchange, creating a risk-free and informative environment
-    for the users.
+  - "As CEO of CryptoSym, I helped beginners learn how an exchange works. They could practice a bank transfer in a guided tutorial and then trade in real time with a simulated balance of $1 to $100,000."
 - slug: bcg-dappathon
-  name: bcg digital ventures dappathon
+  name: BCG Digital Ventures Dappathon
   category: 48-hour hackathon
-  summary: a blockchain-based hotel payment system.
+  summary: A hotel payment prototype built during a 48-hour hackathon.
   url: https://pollen.bcgdv.com/spotlight-digital-ventures-first-dappathon
   details:
-  - participation in <a href="https://pollen.bcgdv.com/spotlight-digital-ventures-first-dappathon" target="_blank"
-    rel="noopener noreferrer">bcg digital ventures first dappathon</a> where over the course of 48 hours, developers
-    broke into 20 teams, building the best decentralized apps (dapps) using blockchain technology. with prizes
-    totaling $10k and bragging rights of industry recognition. our project was to build a complete financial
-    system for hotels to utilize the anonymity of the blockchain network in order to provide guests with a
-    faceless transaction and stay at hotels.
+  - "Our team was one of 20 at the first BCG Digital Ventures Dappathon. We designed a blockchain payment system so guests could pay for a hotel stay anonymously."

@@ -11,7 +11,7 @@ export default defineConfig({
         typing: 'src/typing-effect.ts',
         copy: 'src/copy.ts',
         accordion: 'src/accordion.ts',
-        'momentum-bg': 'src/momentum-bg.ts'
+        flight: 'src/flight.ts'
       },
       output: {
         entryFileNames: '[name].js',

@@ -25,6 +25,9 @@
   <meta name="twitter:title" content="{{ page.og_title | default: page.title | escape }}">
   <meta name="twitter:description" content="{{ description | escape }}">
   {% if page.og_image %}<meta name="twitter:image" content="{{ page.og_image | prepend: site.url }}">{% endif %}
+  <script>
+    try { if (localStorage.getItem('scene') === 'dark') document.documentElement.dataset.scene = 'dark' } catch {}
+  </script>
   <link rel="stylesheet" href="/assets/css/style.css">
   {% include favicons.html %}
   {% if page.url == '/' %}
@@ -35,9 +38,26 @@
 </head>
 <body>
   <a class="skip-link" href="#main">skip to content</a>
+  <canvas hidden id="flight" aria-hidden="true"></canvas>
+  <header class="mast">
+    <a class="mark" href="/" aria-label="Jeremy Hi home">jh.</a>
+    <nav class="primary-nav" aria-label="Main">
+      <a href="/work/"{% if page.url == '/work/' %} aria-current="page"{% endif %}>Work</a>
+      <a href="https://github.com/JeremyHi" target="_blank" rel="noopener noreferrer">GitHub <span class="outbound" aria-hidden="true"></span></a>
+      <a href="/contact/"{% if page.url == '/contact/' %} aria-current="page"{% endif %}>Contact</a>
+    </nav>
+    <div class="modes" role="group" aria-label="Appearance" hidden>
+      <button data-mode="light"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>Light</button>
+      <button data-mode="dark"><svg viewBox="0 0 24 24"><path d="M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z"/></svg>Dark</button>
+    </div>
+  </header>
   <main id="main" class="main-content" tabindex="-1">
     {{ content }}
   </main>
-  <script type="module" src="/assets/js/dist/momentum-bg.js"></script>
+  <footer class="base">
+    <button id="motion" hidden></button>
+    <nav aria-label="Elsewhere"><a href="/socials/"{% if page.url == '/socials/' %} aria-current="page"{% endif %}>Socials</a><a href="/crypto/"{% if page.url == '/crypto/' %} aria-current="page"{% endif %}>Crypto addresses</a></nav>
+  </footer>
+  <script type="module" src="/assets/js/dist/flight.js"></script>
 </body>
 </html>
