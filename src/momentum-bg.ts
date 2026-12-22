@@ -6,7 +6,7 @@
  * gentle vertical wander, wrapping seamlessly for continuous flow.
  *
  * Built to be light and soothing: canvas + requestAnimationFrame with
- * delta-time, rounded coordinates, the loop pauses when the tab is hidden, and
+ * delta-time and subpixel motion. The loop pauses when the tab is hidden and
  * it fully respects prefers-reduced-motion (renders a single static field).
  */
 
@@ -84,22 +84,32 @@ function initMomentumBg() {
     ctx!.setTransform(dpr, 0, 0, dpr, 0, 0)
   }
 
-  function draw(alphaScale: number, t: number) {
+  function draw(t: number, still = false) {
     ctx!.clearRect(0, 0, width, height)
+    ctx!.fillStyle = `rgb(${ACCENT})`
     for (const p of particles) {
       const breathe = 0.78 + 0.22 * Math.sin(t * p.twinkle + p.phase)
-      const a = p.baseAlpha * breathe * alphaScale
-      if (a <= 0.001) continue
-      ctx!.fillStyle = `rgba(${ACCENT}, ${a})`
-      ctx!.fillRect(Math.floor(p.x + p.ox), Math.floor(p.y + p.oy), p.size, p.size)
+      const alpha = p.baseAlpha * breathe
+      // At 120 Hz the slowest particles move only 0.067 CSS pixels per frame.
+      // Snap only the static field, so moving edges blend between device pixels.
+      const x = p.x + p.ox
+      const y = p.y + p.oy
+      if (still) {
+        ctx!.fillStyle = `rgba(${ACCENT}, ${alpha})`
+        ctx!.fillRect(Math.floor(x), Math.floor(y), p.size, p.size)
+      } else {
+        ctx!.globalAlpha = alpha
+        ctx!.fillRect(x, y, p.size, p.size)
+      }
     }
+    ctx!.globalAlpha = 1
   }
 
   // ---- Animated field or static reduced-motion view. ----
   resize()
   buildParticles()
 
-  let last = 0
+  let last: number | undefined
   let elapsed = 0
   let running = false
   let rafId = 0
@@ -114,16 +124,13 @@ function initMomentumBg() {
 
   function frame(now: number) {
     if (!running) return
-    // Limit the ambient canvas to ~30fps, including high-refresh displays.
-    if (last && now - last < 32) {
-      rafId = window.requestAnimationFrame(frame)
-      return
-    }
-    if (!last) last = now
-    // Cap dt so returning to a hidden tab doesn't cause a jump.
-    const dt = Math.min((now - last) / 1000, 0.05)
+    // Paint once per display tick. Bound the step after a stall or resume.
+    const dt = Math.min((now - (last ?? now)) / 1000, 0.05)
     last = now
     elapsed += dt
+    // Integrate the spring over elapsed time, independent of refresh rate.
+    const decay = Math.exp(-RELAX * dt)
+    const push = REPEL_ACCEL * (1 - decay) / RELAX
 
     for (const p of particles) {
       p.x += p.vx * dt
@@ -140,29 +147,29 @@ function initMomentumBg() {
       // Cursor repel: ease the displacement back toward rest, then push away
       // from the pointer when within range. The balance settles particles into
       // a soft parting around the cursor and relaxes them when it leaves.
-      p.ox += (0 - p.ox) * Math.min(RELAX * dt, 1)
-      p.oy += (0 - p.oy) * Math.min(RELAX * dt, 1)
+      p.ox *= decay
+      p.oy *= decay
       const dx = p.x + p.ox - pointerX
       const dy = p.y + p.oy - pointerY
       const d2 = dx * dx + dy * dy
       if (d2 < REPEL_RADIUS * REPEL_RADIUS) {
         const d = Math.sqrt(d2) || 0.0001
         const f = 1 - d / REPEL_RADIUS
-        p.ox += (dx / d) * f * REPEL_ACCEL * dt
-        p.oy += (dy / d) * f * REPEL_ACCEL * dt
+        p.ox += (dx / d) * f * push
+        p.oy += (dy / d) * f * push
         p.ox = Math.max(-MAX_OFFSET, Math.min(MAX_OFFSET, p.ox))
         p.oy = Math.max(-MAX_OFFSET, Math.min(MAX_OFFSET, p.oy))
       }
     }
 
-    draw(1, elapsed)
+    draw(elapsed)
     rafId = window.requestAnimationFrame(frame)
   }
 
   function start() {
     if (running) return
     running = true
-    last = 0
+    last = undefined
     rafId = window.requestAnimationFrame(frame)
   }
 
@@ -175,7 +182,7 @@ function initMomentumBg() {
   function syncMotion() {
     if (REDUCED.matches || document.hidden) {
       stop()
-      if (REDUCED.matches) draw(1, 0)
+      if (REDUCED.matches) draw(0, true)
     } else start()
   }
   canvas.classList.add('is-visible')
@@ -205,7 +212,7 @@ function initMomentumBg() {
     resizeTimer = window.setTimeout(() => {
       resize()
       buildParticles()
-      if (REDUCED.matches) draw(1, 0)
+      if (REDUCED.matches) draw(0, true)
     }, 150)
   })
 }
