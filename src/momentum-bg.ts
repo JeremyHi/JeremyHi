@@ -95,27 +95,13 @@ function initMomentumBg() {
     }
   }
 
-  // ---- Reduced motion: one static, motion-free field. ----
-  if (REDUCED.matches) {
-    resize()
-    buildParticles()
-    draw(1, 0)
-    canvas.classList.add('is-visible')
-    window.addEventListener('resize', () => {
-      resize()
-      buildParticles()
-      draw(1, 0)
-    })
-    return
-  }
-
-  // ---- Animated field. ----
+  // ---- Animated field or static reduced-motion view. ----
   resize()
   buildParticles()
 
   let last = 0
   let elapsed = 0
-  let running = true
+  let running = false
   let rafId = 0
 
   // Cursor repel: pixels near the pointer drift away, then ease back to rest.
@@ -180,9 +166,16 @@ function initMomentumBg() {
     if (rafId) window.cancelAnimationFrame(rafId)
   }
 
-  // Clean fade-in once the first frame is on screen.
-  requestAnimationFrame(() => canvas.classList.add('is-visible'))
-  rafId = window.requestAnimationFrame(frame)
+  // Never animate if the user asks for reduced motion or the tab is hidden.
+  function syncMotion() {
+    if (REDUCED.matches || document.hidden) {
+      stop()
+      if (REDUCED.matches) draw(1, 0)
+    } else start()
+  }
+  canvas.classList.add('is-visible')
+  syncMotion()
+  REDUCED.addEventListener('change', syncMotion)
 
   // Track the cursor (canvas is fixed/inset:0, so clientX/Y are canvas coords).
   // mousemove (not pointer/touch) means hover-less touch devices never trigger it.
@@ -198,10 +191,7 @@ function initMomentumBg() {
   window.addEventListener('blur', clearPointer)
 
   // Pause work while the tab is hidden.
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) stop()
-    else start()
-  })
+  document.addEventListener('visibilitychange', syncMotion)
 
   // Debounced resize.
   let resizeTimer = 0
@@ -210,6 +200,7 @@ function initMomentumBg() {
     resizeTimer = window.setTimeout(() => {
       resize()
       buildParticles()
+      if (REDUCED.matches) draw(1, 0)
     }, 150)
   })
 }

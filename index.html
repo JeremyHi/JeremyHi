@@ -1,48 +1,41 @@
 ---
 layout: home
-title: jeremy
+title: jeremy hi | engineer & builder
 og_title: Jeremy Hi
-og_description: Engineer at Mural Pay building global payments infrastructure. Also building Propheseer (prediction markets) and Crema (espresso tracking).
+og_description: Engineer building distributed systems, global payments infrastructure, and independent products including Propheseer and Crema.
 og_image: /assets/og/home.png
 ---
-<!-- Gate the links rise-in animation so non-JS users still see links, with no flash -->
-<script>document.documentElement.classList.add('js-anim');</script>
+<div class="container home-page">
+  <header class="hero">
+    <p class="eyebrow"><span class="status-dot"></span> engineer / builder</p>
+    <h1>hi, i'm jeremy<span class="accent">.</span><span class="cursor" aria-hidden="true"></span></h1>
+    <p class="hero-lead">i build distributed systems and small products that solve real problems.</p>
+    <p class="hero-description">currently building global payments infrastructure in a world-class platform experience at <a href="https://muralpay.com/" target="_blank" rel="noopener noreferrer">mural pay</a>, and independently building <a href="https://propheseer.com/" target="_blank" rel="noopener noreferrer">propheseer</a> and <a href="https://trycrema.io/" target="_blank" rel="noopener noreferrer">crema</a>.</p>
+    <nav class="primary-nav" aria-label="main navigation">
+      <a href="/work/">work <span aria-hidden="true">↗</span></a>
+      <a href="https://github.com/JeremyHi" target="_blank" rel="noopener noreferrer">github <span aria-hidden="true">↗</span></a>
+      <a href="https://blog.jhipro.com/" target="_blank" rel="noopener noreferrer">blog <span aria-hidden="true">↗</span></a>
+      <a href="/contact/">contact <span aria-hidden="true">↗</span></a>
+    </nav>
+  </header>
 
-<!-- Add favicon links -->
-<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
-<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
-<link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
-<link rel="manifest" href="/site.webmanifest">
-<link rel="shortcut icon" href="/favicon.ico">
-
-<section class="main-content">
-  <div class="container">
-    <div class="intro-text" data-typing-effect data-typing-speed="27" data-typing-delay="400">
-      <p>hi, im jeremy.</p>
-      <p>i am a developer capable of building complex enterprise systems and mvp's for any vision.</p>
-      <p>i like building things that people like to use, having a niche for understanding what people actually _want_ to do.</p>
-      <p>currently, i am an engineer at <a href="https://muralpay.com" target="_blank">mural pay</a> building the rails for global business payments, and managing <a href="https://propheseer.com/" target="_blank">propheseer</a> to make prediction markets easier. recently shipped <a href="https://trycrema.io/" target="_blank">crema</a>, a coffee tracker for dialing in espresso.</p>
+  <section class="featured" aria-labelledby="featured-heading">
+    <div class="section-header">
+      <h2 class="section-heading" id="featured-heading">01 / selected work</h2>
+      <a class="quiet-link" href="/work/">all work →</a>
     </div>
-
-    <div class="links-section">
-      <p class="links-heading">here's some links to stuff:</p>
-      <div class="link-item">
-        <span class="link-description"><a href="/work">work</a> - see what i've been working on</span>
-      </div>
-      <div class="link-item">
-        <span class="link-description"><a href="/socials">socials</a> - follow me on x</span>
-      </div>
-      <div class="link-item">
-        <span class="link-description"><a href="/crypto">crypto addresses</a> - my main crypto addresses are here</span>
-      </div>
-      <div class="link-item">
-        <span class="link-description"><a href="/contact">contact</a> - get in touch</span>
-      </div>
-      <div class="link-item">
-        <span class="link-description"><a href="https://blog.jhipro.com/" target="_blank">blog</a> - where i capture interesting things</span>
-      </div>
+    <div class="featured-list">
+      {% for project in site.data.projects.professional %}
+        {% if project.featured %}{% include featured-project.html project=project %}{% endif %}
+      {% endfor %}
+      {% for project in site.data.projects.products %}
+        {% if project.featured %}{% include featured-project.html project=project %}{% endif %}
+      {% endfor %}
     </div>
-  </div>
-</section>
+  </section>
 
-<script type="module" src="/assets/js/dist/typing.js"></script>
+  <footer class="home-footer">
+    <div><span class="section-heading">02 / elsewhere</span><p>other corners of the internet.</p></div>
+    <nav aria-label="elsewhere"><a href="/socials/">socials</a><a href="/crypto/">crypto addresses</a></nav>
+  </footer>
+</div>

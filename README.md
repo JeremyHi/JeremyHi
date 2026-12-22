@@ -1,72 +1,55 @@
-# Jeremy's Personal Website
+# Jeremy's personal website
 
-This is my personal website built with Jekyll and hosted on GitHub Pages. The site showcases my professional experience, skills, and interests in a clean, modern interface.
+A deliberately minimal Jekyll site, with TypeScript/Vite progressive enhancement, hosted on GitHub Pages at [jeremyhi.us](https://jeremyhi.us).
 
-## 🚀 Quick Start
+## Development
 
-### Prerequisites
+- Node version: `.node-version` (Vite 8 requires Node 22.12+ or 20.19+).
+- Ruby version: `.ruby-version`; install Bundler matching `Gemfile.lock`.
+- Native canvas dependencies may be required by `npm ci` or OG generation (Cairo, Pango and image headers).
 
-- Ruby (2.6.0 or higher)
-- RubyGems
-- Bundler
-
-### Local Development Setup
-
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/JeremyHi/JeremyHi.git
-   cd JeremyHi
-   ```
-
-2. Install dependencies:
-   ```bash
-   bundle install --path vendor/bundle
-   ```
-
-3. Start the local development server:
-   ```bash
-   bundle exec jekyll serve
-   ```
-
-4. View the site at: `http://localhost:4000`
-
-The site will automatically refresh when you make changes to the source files.
-
-## 📁 Project Structure
-
-```
-.
-├── _layouts/          # Jekyll layout templates
-├── assets/           
-│   └── css/          # Stylesheets
-├── Files/            # Resume and other documents
-├── _config.yml       # Jekyll configuration
-├── Gemfile          # Ruby dependencies
-├── index.html       # Main content
-└── CNAME            # Custom domain configuration
+```bash
+npm ci
+bundle config set --local path vendor/bundle
+bundle install
+npm run typecheck
+npm run build
+bundle exec jekyll serve
+# Open http://localhost:4000/
 ```
 
-## 🛠 Development
+`npm run build` writes browser-ready output into `assets/js/dist/`. Commit generated bundles together with the TypeScript source so GitHub Pages can serve them. Never edit minified output by hand.
 
-- The site uses Jekyll, a static site generator
-- Styles are written in CSS with a dark theme
-- The layout is responsive and card-based
-- Interactive elements include hover effects and dynamic gradients
+## Content and structure
 
-## 🚀 Deployment
+- `index.html`: headline, intro and selected-work links
+- `_data/projects.yml`: visible project summaries, links, groups and detailed descriptions
+- `_includes/`: project card, featured-work card, shared favicon paths
+- `_layouts/`: shared metadata and project share/redirect layout
+- `work/<slug>/index.html`: stable OG share URLs; retain all existing slug/anchor IDs
+- `assets/css/style.css`: dark monospace design, focus, contrast, responsive layout
+- `src/`: native disclosure/share enhancement and optional ambient background
+- `assets/favicon/`, `site.webmanifest`, `assets/og/`: actual served assets
+- `scripts/generate-og-image.cjs`: after changing OG card copy, run `npm run og:generate`, inspect updated PNGs (1200×630, <100 KB), and commit them.
 
-The site is automatically deployed to GitHub Pages when changes are pushed to the main branch. The live site can be viewed at: [jeremyhi.us](https://jeremyhi.us)
+Private `Documentation/`, credentials, dependencies, bundles' build cache and `_site/` stay excluded.
 
-## 📝 Content Updates
+## Verify in a clean checkout
 
-To update the site content:
+```bash
+npm run typecheck
+npm run build
+JEKYLL_ENV=production bundle exec jekyll build
+CHROME_BIN=/path/to/chrome npm test
+git diff --check
+```
 
-1. Edit `index.html` for main content changes
-2. Update styles in `assets/css/style.css`
-3. Add new files to the `Files/` directory as needed
-4. Test changes locally using `bundle exec jekyll serve`
-5. Commit and push changes to deploy
+Browser tests exercise the built site, internal links, project share metadata, initial/hash-change deep links, mobile/desktop layout, keyboard, no-JS and blocked-module behavior. Screen captures are in `test-results/` (gitignored). Test real clipboard behavior and social share previews manually.
 
-## 📄 License
+## Pull requests and deployment
 
-This project is open source and available under the MIT License. 
+Use a topic branch from `master`. Open a draft PR against `master`; attach test results and before/after screenshots, record the PR head and actual CI checkout SHA, complete an independent diff audit, and review the result before approval. Validation CI builds Jekyll and Vite and checks that the committed browser bundles match. It never deploys pull requests.
+
+Current automatic GitHub Pages publishing is from the configured source branch; confirm Settings → Pages before merge. The repository's default branch is `master`; keep existing CNAME/domain/TLS. After an approved merge verify the Pages build/deploy, deployed SHA, and live routes/assets. Record the previous known-good commit and revert the merge with a reviewed rollback PR if needed. Rerunning a historic branch-publishing workflow may rebuild the current branch, so it is not a rollback.
+
+MIT license.

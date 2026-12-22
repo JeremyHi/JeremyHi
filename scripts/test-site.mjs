@@ -1,0 +1,81 @@
+import { createServer } from 'node:http';
+import { readFile, stat, mkdir } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { resolve, extname, sep } from 'node:path';
+import assert from 'node:assert/strict';
+import puppeteer from 'puppeteer-core';
+
+const root = resolve('_site');
+const report = resolve('test-results');
+const slugs=['mural','propheseer','propheseer-marketing','jhipro','crema','gemini','edmunds','cryptosym','bcg-dappathon'];
+const mime={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.png':'image/png','.ico':'image/x-icon','.webmanifest':'application/manifest+json','.xml':'application/xml'};
+const server = createServer(async(req,res)=>{
+  try {
+    const path=decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
+    let file=resolve(root,'.'+path);
+    if (file!==root&&!file.startsWith(root+sep)) {res.writeHead(403).end(); return}
+    if ((await stat(file)).isDirectory()) file=resolve(file,'index.html')
+    const bytes=await readFile(file);
+    res.writeHead(200,{'Content-Type':mime[extname(file)]||'application/octet-stream'}).end(bytes)
+  } catch {res.writeHead(404).end('not found')}
+});
+await mkdir(report,{recursive:true});
+await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+const base='http://127.0.0.1:'+server.address().port;
+const executablePath=[process.env.CHROME_BIN,'/usr/bin/google-chrome','/usr/bin/chromium','/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].filter(Boolean).find(existsSync);
+let browser;
+try {
+  assert.ok(executablePath,'Set CHROME_BIN to a working Chrome/Chromium executable');
+  browser=await puppeteer.launch({executablePath,headless:true,args:process.env.CI ? ['--no-sandbox','--disable-dev-shm-usage'] : []});
+  const pages=['/','/work/','/contact/','/socials/','/crypto/'];
+  // Check share metadata before following redirect, and exact stable targets.
+  for (const slug of slugs) {
+    const r=await fetch(base+'/work/'+slug+'/');assert.equal(r.status,200);
+    const html=await r.text(); assert.ok(html.includes('og:image')&&html.includes('/assets/og/'+slug+'.png'),slug+' OG');
+    assert.ok(html.includes('/work/#'+slug),slug+' target')
+  }
+  for (const [name,width,height] of [['desktop',1440,1000],['mobile',390,844]]) {
+    const context=await browser.createBrowserContext();
+    const p=await context.newPage();
+    const errors=[];p.on('pageerror',e=>errors.push(e.message));
+    await p.setViewport({width,height,isMobile:name==='mobile',hasTouch:name==='mobile'});
+    await p.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}]);
+    for (const path of pages) {
+      const response=await p.goto(base+path,{waitUntil:'networkidle0'});
+      assert.equal(response?.status(),200,path);
+      assert.ok(await p.$eval('main',e=>!!e.textContent?.trim()),'missing main content');
+      assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'overflow at '+name+' '+path);
+      const locals=await p.$$eval('[href],[src]',els=>els.map(e=>e.getAttribute('href')||e.getAttribute('src')).filter(x=>x?.startsWith('/')));
+      for (const url of new Set(locals)) assert.ok((await fetch(base+url)).ok,'missing local path '+url);
+      if(path==='/'||path==='/work/') await p.screenshot({path:resolve(report,(path==='/'?'home':'work')+'-'+name+'.png'),fullPage:true});
+    }
+    await p.goto(base+'/work/#gemini',{waitUntil:'networkidle0'});
+    assert.equal(await p.$eval('#gemini details',e=>e.open),true,'deep link did not open');
+    await p.evaluate(()=>{location.hash='crema'});
+    await p.waitForFunction(()=>document.querySelector('#crema details').open);
+    await p.goto(base+'/work/crema/',{waitUntil:'networkidle0'});
+    await p.waitForFunction(()=>location.pathname==='/work/'&&location.hash==='#crema'&&document.querySelector('#crema details')?.open);
+    await p.focus('#mural summary');await p.keyboard.press('Enter');
+    assert.equal(await p.$eval('#mural details',e=>e.open),true,'keyboard disclosure failed');
+    assert.deepEqual(errors,[]);
+    await context.close();
+  }
+  // No JavaScript: native details are still usable and hero/nav remain visible.
+  const noJS=await browser.createBrowserContext();const p=await noJS.newPage();
+  await p.setJavaScriptEnabled(false);await p.goto(base+'/');
+  assert.ok(await p.$('h1'));assert.ok(await p.$('.primary-nav a'));
+  await p.goto(base+'/work/');await p.click('#mural summary');assert.ok(await p.$('#mural details[open]'));
+  await noJS.close();
+  // JS module unavailable: no persistent inline CSS visibility gate.
+  const blocked=await browser.createBrowserContext();const q=await blocked.newPage();
+  await q.setRequestInterception(true);
+  q.on('request',r=>r.url().includes('/assets/js/dist/')?r.abort():r.continue());
+  await q.goto(base+'/',{waitUntil:'networkidle0'});
+  assert.equal(await q.$eval('.primary-nav',e=>getComputedStyle(e).opacity),'1');
+  assert.ok(await q.$eval('h1',e=>e.textContent.includes("hi, i'm jeremy")));
+  await blocked.close();
+  console.log('PASS: local links, share metadata, desktop/mobile layout, deep links, keyboard, no-JS and blocked-module navigation');
+} finally {
+  if(browser) await browser.close()
+  await new Promise(resolve=>server.close(resolve))
+}
