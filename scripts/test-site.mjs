@@ -9,7 +9,7 @@ import { testMotion } from './test-motion.mjs';
 const root = resolve('_site');
 const report = resolve('test-results');
 const slugs=['mural','propheseer','propheseer-marketing','jhipro','crema','gemini','edmunds','cryptosym','bcg-dappathon'];
-const mime={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.png':'image/png','.ico':'image/x-icon','.webmanifest':'application/manifest+json','.xml':'application/xml'};
+const mime={'.webp':'image/webp','.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.png':'image/png','.ico':'image/x-icon','.webmanifest':'application/manifest+json','.xml':'application/xml'};
 const server = createServer(async(req,res)=>{
   try {
     const path=decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
@@ -66,7 +66,7 @@ try {
       assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'overflow at '+name+' '+path);
       const locals=await p.$$eval('[href],[src]',els=>els.map(e=>e.getAttribute('href')||e.getAttribute('src')).filter(x=>x?.startsWith('/')));
       for (const url of new Set(locals)) assert.ok((await fetch(base+url)).ok,'missing local path '+url);
-      if(path==='/') assert.equal(await p.$eval('.cursor', e=>getComputedStyle(e).animationName),'none')
+      if(path==='/') assert.equal(await p.$eval('#flight', e=>e.hidden),true)
       if(path!=='/') assert.equal(await p.$eval('[aria-current="page"]',e=>e.pathname),path)
       if(path==='/'||path==='/work/') await p.screenshot({path:resolve(report,(path==='/'?'home':'work')+'-'+name+'.png'),fullPage:true});
     }
@@ -94,19 +94,21 @@ try {
     } })
   })
   await page.goto(base + '/')
-  assert.equal(await page.$eval('.cursor', e => getComputedStyle(e).animationIterationCount), 'infinite')
+  assert.equal(await page.$eval('[data-mode=light]', e => e.getAttribute('aria-pressed')), 'true')
   await Promise.all([page.waitForNavigation(), page.click('.featured-project')])
   assert.equal(page.url(), base + '/work/#mural')
   assert(await page.$('#mural details[open]'))
   await page.click('#mural summary')
   await page.waitForSelector('#mural details:not([open])')
-  await page.evaluate(() => {
+  // Check before a slow browser round trip can outlast the animation.
+  const animating = await page.evaluate(() => {
     const summary = document.querySelector('#mural summary')
     summary.click()
     summary.click()
     summary.click()
+    return document.querySelector('#mural .project-detail-body').getAnimations().length > 0
   })
-  assert(await page.$eval('#mural .project-detail-body', e => e.getAnimations().length > 0))
+  assert(animating)
   await page.waitForFunction(() => document.querySelector('#mural details').open &&
     !document.querySelector('#mural .project-detail-body').getAnimations().length)
   for (const slug of slugs) {
@@ -150,7 +152,7 @@ try {
   q.on('request',r=>r.url().includes('/assets/js/dist/')?r.abort():r.continue());
   await q.goto(base+'/',{waitUntil:'networkidle0'});
   assert.equal(await q.$eval('.primary-nav',e=>getComputedStyle(e).opacity),'1');
-  assert.ok(await q.$eval('h1',e=>e.textContent.includes("hi, i'm jeremy")));
+  assert.ok(await q.$eval('h1',e=>e.textContent.includes("Jeremy Hi")));
   await blocked.close();
   console.log('PASS: local links, share metadata, desktop/mobile layout, deep links, keyboard, no-JS and blocked-module navigation');
 } finally {
