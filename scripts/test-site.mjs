@@ -9,7 +9,7 @@ import { testMotion } from './test-motion.mjs';
 const root = resolve('_site');
 const report = resolve('test-results');
 const slugs=['mural','propheseer','propheseer-marketing','jhipro','crema','gemini','edmunds','cryptosym','bcg-dappathon'];
-const mime={'.webp':'image/webp','.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.png':'image/png','.ico':'image/x-icon','.webmanifest':'application/manifest+json','.xml':'application/xml'};
+const mime={'.jpg':'image/jpeg','.webp':'image/webp','.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.png':'image/png','.ico':'image/x-icon','.webmanifest':'application/manifest+json','.xml':'application/xml'};
 const server = createServer(async(req,res)=>{
   try {
     const path=decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
@@ -39,18 +39,35 @@ try {
   const feed = await output('feed.xml');
   assert.ok(feed.includes('<id>' + origin + '/feed.xml</id>'));
   assert.ok(Number.isFinite(Date.parse(feed.match(/<updated>(.*?)<\/updated>/)?.[1])));
+  const images = new Set()
+  const imagePage = await browser.newPage()
   for (const path of [...pages, ...slugs.map(slug => '/work/' + slug + '/')]) {
     const html = await output(path.slice(1) + 'index.html');
     assert.ok(html.includes('<link rel="canonical" href="' + origin + path + '">'), path);
     assert.ok(!html.includes('{%') && !html.includes('{{'), 'unrendered Liquid in ' + path);
+    const imagePath = '/assets/og/' + (path.split('/').at(-2) || 'home') + '.jpg'
+    assert.ok(html.includes('property="og:image" content="' + origin + imagePath + '"'),path)
+    assert.ok(html.includes('name="twitter:image" content="' + origin + imagePath + '"'),path)
+    const bytes = await readFile(resolve(root, imagePath.slice(1)))
+    assert.ok(bytes.length < 100000, imagePath + ' exceeds 100 KB')
+    images.add(bytes.toString('base64'))
+    const dimensions = await imagePage.evaluate(async url => {
+      const img = new Image()
+      img.src = url
+      await img.decode()
+      return [img.naturalWidth, img.naturalHeight]
+    }, base + imagePath)
+    assert.deepEqual(dimensions, [1200, 630], imagePath)
   }
+  await imagePage.close()
+  assert.equal(images.size, pages.length + slugs.length, 'duplicate preview image')
   for (const name of ['_config.yml', 'CNAME', 'package.json', 'deploy', 'scripts', 'docs', '_generator']) {
     assert.ok(!existsSync(resolve(root, name)), 'private build input published: ' + name);
   }
   // Check share metadata before following redirect, and exact stable targets.
   for (const slug of slugs) {
     const r=await fetch(base+'/work/'+slug+'/');assert.equal(r.status,200);
-    const html=await r.text(); assert.ok(html.includes('og:image')&&html.includes('/assets/og/'+slug+'.png'),slug+' OG');
+    const html=await r.text();
     assert.ok(html.includes('/work/#'+slug),slug+' target')
   }
   for (const [name,width,height] of [['desktop',1440,1000],['mobile',390,844]]) {
@@ -66,7 +83,18 @@ try {
       assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'overflow at '+name+' '+path);
       const locals=await p.$$eval('[href],[src]',els=>els.map(e=>e.getAttribute('href')||e.getAttribute('src')).filter(x=>x?.startsWith('/')));
       for (const url of new Set(locals)) assert.ok((await fetch(base+url)).ok,'missing local path '+url);
-      if(path==='/') assert.equal(await p.$eval('#flight', e=>e.hidden),true)
+      if(path==='/') {
+        assert.equal(await p.$eval('#flight', e=>e.hidden),true)
+        const summary = '.scene-note summary'
+        assert.equal(await p.$eval(summary,e=>e.textContent),'cool site, huh?')
+        assert.equal(await p.$eval('.scene-note',e=>e.open),false)
+        await p.focus(summary)
+        await p.keyboard.press('Enter')
+        await p.waitForSelector('.scene-note[open] p',{visible:true})
+        await p.keyboard.press('Space')
+        await p.waitForSelector('.scene-note:not([open])')
+        await p.evaluate(()=>window.scrollTo(0,0))
+      }
       if(path!=='/') assert.equal(await p.$eval('[aria-current="page"]',e=>e.pathname),path)
       if(path==='/'||path==='/work/') await p.screenshot({path:resolve(report,(path==='/'?'home':'work')+'-'+name+'.png'),fullPage:true});
     }
@@ -144,6 +172,8 @@ try {
   const noJS=await browser.createBrowserContext();const p=await noJS.newPage();
   await p.setJavaScriptEnabled(false);await p.goto(base+'/');
   assert.ok(await p.$('h1'));assert.ok(await p.$('.primary-nav a'));
+  await p.click('.scene-note summary')
+  assert.ok(await p.$('.scene-note[open]'))
   await p.goto(base+'/work/');await p.click('#mural summary');assert.ok(await p.$('#mural details[open]'));
   await noJS.close();
   // JS module unavailable: no persistent inline CSS visibility gate.

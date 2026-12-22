@@ -80,11 +80,18 @@ h1{font:var(--display);letter-spacing:-.075em}
 .featured-project p{font-size:clamp(13px,1vw,17px);opacity:.86}
 .featured-project .outbound{margin-left:auto;flex:none;color:inherit;font-size:20px}
 .base{font-size:14px;padding:clamp(12px,2vh,30px) 0;gap:10px}
-.landing{position:relative;display:flex;flex-direction:column;min-height:100svh}
+.landing{position:relative;display:flex;flex-direction:column;min-height:calc(100svh - 44px)}
 body:has(.landing)::after{display:none}
 .landing::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:var(--shade)}
-.scene-note{padding:24px max(6%,(100% - 66ch)/2) 32px;border-top:1px solid #ffffff38;color:#ffffffd9;text-align:center;text-wrap:pretty;font-size:14px;line-height:1.6;background:#021529ed}
+.scene-note{color:#ffffffdf;text-align:center;font-size:14px;line-height:1.6;background:#021529f5}
 [data-scene=dark] .scene-note{background:#00120bed}
+.scene-note summary{
+  width:fit-content;margin:auto;list-style:none;cursor:pointer;
+  padding:10px 12px;line-height:24px;text-decoration:underline;text-underline-offset:4px;
+}
+.scene-note summary::-webkit-details-marker{display:none}
+.scene-note summary:hover,.scene-note[open] summary{color:white;text-decoration-thickness:2px}
+.scene-note p{max-width:min(88%,62ch);margin:auto;padding:12px 0 30px;text-wrap:pretty}
 .scene-note strong{display:block;color:white;font-size:16px;margin-bottom:4px}
 .base nav{margin-left:auto;gap:22px}
 #motion{display:flex;align-items:center;gap:.55em;white-space:nowrap}

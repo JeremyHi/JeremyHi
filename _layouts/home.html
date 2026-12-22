@@ -7,7 +7,7 @@
   <title>{{ page.title | escape }}</title>
   <meta name="description" content="{{ description | escape }}">
   <link rel="canonical" href="{{ page.url | prepend: site.url }}">
-  <meta name="theme-color" content="#111111">
+  <meta name="theme-color" content="#d6efff">
   <meta property="og:title" content="{{ page.og_title | default: page.title | escape }}">
   <meta property="og:description" content="{{ description | escape }}">
   <meta property="og:url" content="{{ page.url | prepend: site.url }}">
@@ -16,6 +16,8 @@
   <meta property="og:locale" content="en_US">
   {% if page.og_image %}
   <meta property="og:image" content="{{ page.og_image | prepend: site.url }}">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:alt" content="{{ page.og_title | default: page.title | escape }}">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   {% endif %}
@@ -61,10 +63,13 @@
   </footer>
   {% if page.url == '/' %}
   </div>
-  <aside class="scene-note" aria-label="Behind the scenes">
+  <details class="scene-note">
+    <summary>cool site, huh?</summary>
+    <p>
       <strong>Even the weather runs on code.</strong>
       I mapped two photos onto 3D models that your browser renders in real time. In Light mode, watch the nearest ridge glide by. In Dark mode, look for nine leaves catching the same gust.
-  </aside>
+    </p>
+  </details>
   {% endif %}
   <script type="module" src="/assets/js/dist/flight.js"></script>
 </body>
