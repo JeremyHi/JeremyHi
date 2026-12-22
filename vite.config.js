@@ -8,6 +8,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         typing: 'src/typing-effect.ts',
+        copy: 'src/copy.ts',
         accordion: 'src/accordion.ts',
         'momentum-bg': 'src/momentum-bg.ts'
       },

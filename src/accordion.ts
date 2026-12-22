@@ -1,5 +1,5 @@
 // Native details/summary supplies the disclosure interaction without JS.
-// This module only enhances deep links and share actions.
+// This module only enhances deep links and motion.
 function targetFromHash(): HTMLElement | null {
   if (!window.location.hash) return null
   let id: string
@@ -12,30 +12,45 @@ function revealTarget(): void {
   const target = targetFromHash()
   if (!target) return
   const disclosure = target.querySelector<HTMLDetailsElement>('details[data-project-details]')
-  if (disclosure) disclosure.open = true
+  if (disclosure) setOpen(disclosure, true, false)
   requestAnimationFrame(() => target.scrollIntoView({block: 'start', behavior: 'auto'}))
 }
 
-function init(): void {
-  revealTarget()
-  window.addEventListener('hashchange', revealTarget)
-  document.querySelectorAll<HTMLAnchorElement>('[data-copy-link]').forEach(link => {
-    link.addEventListener('click', async (event: MouseEvent) => {
-      // Modifier clicks keep standard link navigation. No clipboard means
-      // fall back to ordinary navigation to the shareable redirect page.
-      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || !navigator.clipboard) return
-      event.preventDefault()
-      const status = document.querySelector<HTMLElement>('.copy-status')
-      try {
-        await navigator.clipboard.writeText(link.href)
-        link.classList.add('copied')
-        if (status) status.textContent = 'project link copied.'
-        setTimeout(() => link.classList.remove('copied'), 1500)
-      } catch {
-        window.location.assign(link.href)
-      }
-    })
+const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+const running = new Map<HTMLDetailsElement, Animation>()
+
+// Measure the current frame before cancelling so rapid taps reverse smoothly.
+function setOpen(details: HTMLDetailsElement, open: boolean, animate = true) {
+  const body = details.querySelector<HTMLElement>('.project-detail-body')!
+  const height = details.open ? body.getBoundingClientRect().height : 0
+  const opacity = details.open ? getComputedStyle(body).opacity : '0'
+  running.get(details)?.cancel()
+  running.delete(details)
+  details.classList.remove('closing')
+  if (!animate || reduced.matches || !body.animate) {
+    details.open = open
+    return
+  }
+  details.open = true
+  details.classList.toggle('closing', !open)
+  const motion = body.animate([
+    { height: height + 'px', opacity },
+    { height: (open ? body.scrollHeight : 0) + 'px', opacity: Number(open) }
+  ], { duration: open ? 260 : 190, easing: 'cubic-bezier(.22,.7,.25,1)' })
+  running.set(details, motion)
+  motion.onfinish = () => {
+    if (running.get(details) !== motion) return
+    running.delete(details)
+    details.open = open
+    details.classList.remove('closing')
+  }
+}
+
+for (const details of document.querySelectorAll<HTMLDetailsElement>('details[data-project-details]')) {
+  details.querySelector('summary')!.addEventListener('click', event => {
+    event.preventDefault()
+    setOpen(details, !details.open || details.classList.contains('closing'))
   })
 }
-if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, {once: true})
-else init()
+revealTarget()
+window.addEventListener('hashchange', revealTarget)

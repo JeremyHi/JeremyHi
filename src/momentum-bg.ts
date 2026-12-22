@@ -1,7 +1,7 @@
 /**
  * momentum-bg
  *
- * A calm, homepage-only ambient background: small accent-blue "cursor block"
+ * A calm, site-wide ambient background: small accent-blue "cursor block"
  * pixels (echoing the typewriter's █) drift very slowly left -> right with a
  * gentle vertical wander, wrapping seamlessly for continuous flow.
  *
@@ -114,6 +114,11 @@ function initMomentumBg() {
 
   function frame(now: number) {
     if (!running) return
+    // Limit the ambient canvas to ~30fps, including high-refresh displays.
+    if (last && now - last < 32) {
+      rafId = window.requestAnimationFrame(frame)
+      return
+    }
     if (!last) last = now
     // Cap dt so returning to a hidden tab doesn't cause a jump.
     const dt = Math.min((now - last) / 1000, 0.05)
