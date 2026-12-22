@@ -230,3 +230,9 @@ reduced.addEventListener('change',()=>select(target))
 document.addEventListener('visibilitychange',play)
 window.addEventListener('resize',()=>{if(paused)draw?.(time,0)})
 init()
+
+// Opening the disclosure at the bottom should reveal its text in one tap.
+const note=document.querySelector<HTMLDetailsElement>('.scene-note')
+note?.addEventListener('toggle',()=>{
+  if(note.open)note.scrollIntoView({block:'nearest',behavior:reduced.matches?'instant':'smooth'})
+})

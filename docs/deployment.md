@@ -2,7 +2,7 @@
 
 The Validate site workflow type-checks with TypeScript 7.1, bundles with Vite, generates static files with the locked Rust build, and runs browser tests and bundle checks. PRs only validate. A push to master or manual run on current master sends the tested site archive to IONOS. Check the deploy job and compare https://jeremyhi.us/release.txt with the full commit SHA. Check /work/, project share pages, /socials/, /contact/, /crypto/, sitemap.xml and the www redirect.
 
-CI skips npm install scripts because the native canvas module is only used for local OG image generation. Regenerate and commit changed PNGs before merging.
+CI ships committed social cards and icons. Regenerate them with `npm run og:generate` and commit the updated assets before merging.
 
 ## Server
 
