@@ -1,6 +1,6 @@
 # Jeremy's personal website
 
-A deliberately minimal Jekyll site, with TypeScript/Vite progressive enhancement, hosted on GitHub Pages at [jeremyhi.us](https://jeremyhi.us).
+A deliberately minimal Jekyll site, with TypeScript/Vite progressive enhancement, served by Caddy on IONOS at [jeremyhi.us](https://jeremyhi.us).
 
 ## Development
 
@@ -18,7 +18,7 @@ bundle exec jekyll serve
 # Open http://localhost:4000/
 ```
 
-`npm run build` writes browser-ready output into `assets/js/dist/`. Commit generated bundles together with the TypeScript source so GitHub Pages can serve them. Never edit minified output by hand.
+`npm run build` writes browser-ready output into `assets/js/dist/`. Commit generated bundles together with the TypeScript source so CI can verify them. Never edit minified output by hand.
 
 ## Content and structure
 
@@ -50,6 +50,6 @@ Browser tests exercise the built site, internal links, project share metadata, i
 
 Use a topic branch from `master`. Open a draft PR against `master`; attach test results and before/after screenshots, record the PR head and actual CI checkout SHA, complete an independent diff audit, and review the result before approval. Validation CI builds Jekyll and Vite and checks that the committed browser bundles match. It never deploys pull requests.
 
-Current automatic GitHub Pages publishing is from the configured source branch; confirm Settings → Pages before merge. The repository's default branch is `master`; keep existing CNAME/domain/TLS. After an approved merge verify the Pages build/deploy, deployed SHA, and live routes/assets. Record the previous known-good commit and revert the merge with a reviewed rollback PR if needed. Rerunning a historic branch-publishing workflow may rebuild the current branch, so it is not a rollback.
+After validation, pushes to master automatically publish the tested _site to IONOS. See [deployment and rollback](docs/deployment.md) for configuration, verification and recovery.
 
 MIT license.

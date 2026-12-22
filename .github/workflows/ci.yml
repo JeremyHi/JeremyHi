@@ -9,7 +9,7 @@ permissions:
   contents: read
 concurrency:
   group: validate-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   build-and-preview:
     runs-on: ubuntu-24.04
@@ -52,3 +52,45 @@ jobs:
         run: |
           git diff --exit-code -- assets/js/dist
           test -z "$(git ls-files --others --exclude-standard -- assets/js/dist)"
+      - name: Package validated site
+        if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+        run: tar -czf "$RUNNER_TEMP/site.tar.gz" -C _site .
+      - uses: actions/upload-artifact@v6
+        if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+        with:
+          name: production-site
+          overwrite: true
+          path: ${{ runner.temp }}/site.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  deploy:
+    needs: build-and-preview
+    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+    environment:
+      name: production
+      url: https://jeremyhi.us/
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: production-site
+      - name: Publish tested release
+        env:
+          DEPLOY_KEY: ${{ secrets.IONOS_DEPLOY_KEY }}
+          HOST_KEYS: ${{ secrets.IONOS_KNOWN_HOSTS }}
+          HOST: ${{ vars.IONOS_HOST }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/master" --jq .sha)" = "$GITHUB_SHA"
+          umask 077
+          key="$RUNNER_TEMP/identity"
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" > "$key"
+          printf '%s\n' "$HOST_KEYS" > "$RUNNER_TEMP/hosts"
+          unset DEPLOY_KEY
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes \
+            -o UserKnownHostsFile="$RUNNER_TEMP/hosts" -i "$key" \
+            "site-deploy@$HOST" "publish $GITHUB_SHA" < site.tar.gz
