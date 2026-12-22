@@ -4,17 +4,16 @@
 
 ## Current reading order
 
-- / opens with a status square, role, greeting and blinking cursor, engineering focus, Mural Pay, Propheseer and Crema links, then Work, GitHub and Contact. Selected work opens Mural Pay, Propheseer or Gemini in place on Work. All work leads to the index. Elsewhere links to Socials and Crypto.
+- / opens with a status square, role, greeting and blinking cursor, engineering focus, Mural Pay and Propheseer links, then Work, GitHub and Contact. Selected work opens Mural Pay, Propheseer or Gemini in place on Work. All work leads to the index. Elsewhere links to Socials and Crypto.
 - All four subpages link back home and to one another, underline the current page and introduce a single column.
-- /work/ groups current payments engineering, four independent builds and four older projects. Titles go offsite, summaries expand, share controls copy a URL. The footer returns to the top or Contact.
+- /work/ groups current payments engineering, three independent builds and four older projects. Titles go offsite, summaries expand, share controls copy a URL. The footer returns to the top or Contact.
 - /contact/ offers email first, X second and a response estimate. /socials/ lists GitHub, X and Indie Hackers. /crypto/ contains a network warning, ENS and three wallet links with address copy buttons.
-- Each /work/slug/ has its own share metadata and redirects to /work/#slug. These nine noindex pages sit outside the five-page sitemap. The feed, robots file and sitemap are supporting resources.
+- Each /work/slug/ has its own share metadata and redirects to /work/#slug. These eight noindex pages sit outside the five-page sitemap. The feed, robots file and sitemap are supporting resources.
 
 | Slug | Work to surface | Destination |
 |---|---|---|
 | mural | Cross-border payouts, APIs and ledgers | Mural Pay |
 | propheseer | Normalized prediction data, REST and WebSockets | Propheseer |
-| crema | Timed espresso journal and recipe coaching | Crema |
 | propheseer-marketing | Engagement analysis and scheduling | Product X account |
 | jhipro | Brooklyn climbing gym capacity trends | jhipro.com |
 | gemini | Led event-driven identity verification redesign | Gemini |

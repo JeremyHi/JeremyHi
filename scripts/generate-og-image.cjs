@@ -12,7 +12,6 @@ const cards = {
   crypto: ['light', 'Crypto addresses', 'Bitcoin, Ethereum & Solana'],
   mural: ['light', 'Mural Pay', 'Engineering & leadership in global payments'],
   propheseer: ['dark', 'Propheseer', 'One API for prediction markets'],
-  crema: ['dark', 'Crema', 'An espresso journal & dial-in coach'],
   'propheseer-marketing': ['light', 'Propheseer marketing', 'Engagement analytics & scheduling'],
   jhipro: ['light', 'jhipro.com', 'Tracking the crowds at VITAL Brooklyn'],
   gemini: ['dark', 'Gemini', 'Event-driven identity verification'],

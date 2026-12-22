@@ -1,6 +1,6 @@
 # Published portfolio inventory
 
-Release 6178fce · Rendered text, including collapsed disclosures, followed by links in source order. Relative links resolve on jeremyhi.us.
+Selected content from release 6178fce · Rendered text, including collapsed disclosures, followed by links in source order. Relative links resolve on jeremyhi.us.
 
 ## /
 
@@ -8,7 +8,7 @@ Release 6178fce · Rendered text, including collapsed disclosures, followed by l
 engineer / builder
 hi, i'm jeremy.
 i build distributed systems and small products that solve real problems.
-currently building global payments infrastructure in a world-class platform experience at mural pay, and independently building propheseer and crema.
+currently building global payments infrastructure in a world-class platform experience at mural pay, and independently building propheseer.
 work ↗
 github ↗
 contact ↗
@@ -32,7 +32,6 @@ crypto addresses
 - `#main`
 - `https://muralpay.com/`
 - `https://propheseer.com/`
-- `https://trycrema.io/`
 - `/work/`
 - `https://github.com/JeremyHi`
 - `/contact/`
@@ -65,11 +64,6 @@ copy link
 one normalized API across major prediction market platforms.
 a unified rest api that aggregates prediction market data from polymarket, kalshi, and gemini into a single, normalized format. one api key provides access to 2,400+ markets across all major prediction platforms.
 built with an express.js backend and next.js frontend, the platform offers real-time market data via rest api and websockets, cross-platform arbitrage detection, and tiered api plans for different usage levels. designed to reduce integration time from hours to minutes for developers building trading bots, research tools, or media applications.
-crema
-copy link
-a mobile-first espresso journal and dial-in coach.
-a pretty, mobile-first webapp for logging espresso shots and learning what dials in each coffee. log dose, grind, yield, and shot time with a tap-to-time stopwatch; shot time is color-graded against the ideal window with tap-for-a-tip coaching, and brew ratio and days-off-roast compute automatically. picking a coffee prefills your last good settings, so you can re-find a recipe fast.
-built with next.js 16 (app router, server actions), react 19, tailwind v4, and sqlite via drizzle. google sign-in, private per-user journals, installable as a home-screen app, and shipped publicly behind a one-time stripe paywall, served through a cloudflare tunnel.
 propheseer marketing
 copy link
 a feedback-driven engagement system with automated analytics.
@@ -116,8 +110,6 @@ get in touch →
 - `https://muralpay.com`
 - `https://propheseer.com/`
 - `/work/propheseer/`
-- `https://trycrema.io/`
-- `/work/crema/`
 - `https://x.com/getpropheseer`
 - `/work/propheseer-marketing/`
 - `https://jhipro.com/`

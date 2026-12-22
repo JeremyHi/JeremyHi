@@ -8,7 +8,7 @@ import { testMotion } from './test-motion.mjs';
 
 const root = resolve('_site');
 const report = resolve('test-results');
-const slugs=['mural','propheseer','propheseer-marketing','jhipro','crema','gemini','edmunds','cryptosym','bcg-dappathon'];
+const slugs=['mural','propheseer','propheseer-marketing','jhipro','gemini','edmunds','cryptosym','bcg-dappathon'];
 const mime={'.jpg':'image/jpeg','.webp':'image/webp','.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.png':'image/png','.ico':'image/x-icon','.webmanifest':'application/manifest+json','.xml':'application/xml'};
 const server = createServer(async(req,res)=>{
   try {
@@ -100,10 +100,10 @@ try {
     }
     await p.goto(base+'/work/#gemini',{waitUntil:'networkidle0'});
     assert.equal(await p.$eval('#gemini details',e=>e.open),true,'deep link did not open');
-    await p.evaluate(()=>{location.hash='crema'});
-    await p.waitForFunction(()=>document.querySelector('#crema details').open);
-    await p.goto(base+'/work/crema/',{waitUntil:'networkidle0'});
-    await p.waitForFunction(()=>location.pathname==='/work/'&&location.hash==='#crema'&&document.querySelector('#crema details')?.open);
+    await p.evaluate(()=>{location.hash='jhipro'});
+    await p.waitForFunction(()=>document.querySelector('#jhipro details').open);
+    await p.goto(base+'/work/jhipro/',{waitUntil:'networkidle0'});
+    await p.waitForFunction(()=>location.pathname==='/work/'&&location.hash==='#jhipro'&&document.querySelector('#jhipro details')?.open);
     await p.focus('#mural summary');await p.keyboard.press('Enter');
     assert.equal(await p.$eval('#mural details',e=>e.open),true,'keyboard disclosure failed');
     assert.deepEqual(errors,[]);
