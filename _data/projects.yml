@@ -22,7 +22,6 @@ products:
   name: Crema
   category: espresso shot tracker
   summary: An espresso journal that remembers the last recipe that worked.
-  url: https://trycrema.io/
   details:
   - "I built a mobile app to track dose, grind, yield and extraction time. Pick a coffee and Crema fills in the last successful settings. A timer and brew ratio help you decide what to adjust on the next shot."
   - "Crema runs on Next.js, React and SQLite with Drizzle. Google sign-in keeps journals private, and Stripe handles the one-time purchase."
