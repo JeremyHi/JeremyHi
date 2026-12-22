@@ -1,47 +1,33 @@
 ---
-layout: home
+layout: subpage
+heading: crypto
+intro: "tips are optional. only send what you can afford. check the network and address in your wallet before sending."
+copy_controls: true
+wallets:
+  - name: bitcoin / btc
+    scheme: bitcoin
+    address: "bc1qzppkc7d7kfxznmvr5e86jcvamhd95yjpx63pdlp7mak92uaucxfse954ud"
+  - name: ethereum / eth
+    scheme: ethereum
+    address: "0x67101F8e65eBccBE388F5492A8bE8E62903c6F5a"
+  - name: solana / sol
+    scheme: solana
+    address: "E4CvbJxL28fA73pj73QCiM1PRsDb8s1zVHBPCfrVuXxV"
 title: Crypto - Jeremy
 permalink: /crypto/
 og_title: Crypto - Jeremy
 og_description: Crypto addresses for tips and donations - ETH, BTC, SOL.
 og_image: /assets/og/crypto.png
 ---
-<div>
-  <div class="container subpage">
-    <a href="/" class="back-link">← home</a>
-
-    <h1 class="page-title">crypto stuff</h1>
-
-    <p class="page-description">this is here in case you feel generous in any way, if you are interested in doing so, please do so with caution and only if you are financially stable.</p>
-
-    <p>addresses:</p>
-
-    <div class="crypto-content">
-      <div class="crypto-item">
-        <h3><a href="https://app.ens.domains/jeremyhi.eth">jeremyhi.eth</a></h3>
-        <p>for my mains :)</p>
-      </div>
-
-      <div class="crypto-item">
-        <h3><a href="bitcoin:bc1qzppkc7d7kfxznmvr5e86jcvamhd95yjpx63pdlp7mak92uaucxfse954ud">bitcoin / btc</a></h3>
-        <p>click/tap to open ur wallet or just copy the address below</p>
-        <br>
-        <code class="crypto-address">bc1qzppkc7d7kfxznmvr5e86jcvamhd95yjpx63pdlp7mak92uaucxfse954ud</code>
-      </div>
-
-      <div class="crypto-item">
-        <h3><a href="ethereum:0x67101F8e65eBccBE388F5492A8bE8E62903c6F5a">ethereum / eth</a></h3>
-        <p>click/tap to open ur wallet or just copy the address below</p>
-        <br>
-        <code class="crypto-address">0x67101F8e65eBccBE388F5492A8bE8E62903c6F5a</code>
-      </div>
-
-      <div class="crypto-item">
-        <h3><a href="solana:E4CvbJxL28fA73pj73QCiM1PRsDb8s1zVHBPCfrVuXxV">solana / sol</a></h3>
-        <p>click/tap to open ur wallet or just copy the address below</p>
-        <br>
-        <code class="crypto-address">E4CvbJxL28fA73pj73QCiM1PRsDb8s1zVHBPCfrVuXxV</code>
-      </div>
-    </div>
-  </div>
+<div class="directory">
+  <a class="directory-row" href="https://app.ens.domains/jeremyhi.eth" target="_blank" rel="noopener noreferrer"><span>ens</span><span>jeremyhi.eth</span><span class="outbound" aria-hidden="true"></span></a>
 </div>
+{% for wallet in page.wallets %}
+<section class="wallet">
+  <div class="project-header">
+    <h2><a href="{{ wallet.scheme }}:{{ wallet.address }}">{{ wallet.name }} <span class="outbound" aria-hidden="true"></span></a></h2>
+    <button class="share-link" type="button" hidden data-copy-address="{{ wallet.address }}">copy</button>
+  </div>
+  <code class="crypto-address">{{ wallet.address }}</code>
+</section>
+{% endfor %}

@@ -47,6 +47,8 @@ try {
       assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'overflow at '+name+' '+path);
       const locals=await p.$$eval('[href],[src]',els=>els.map(e=>e.getAttribute('href')||e.getAttribute('src')).filter(x=>x?.startsWith('/')));
       for (const url of new Set(locals)) assert.ok((await fetch(base+url)).ok,'missing local path '+url);
+      if(path==='/') assert.equal(await p.$eval('.cursor', e=>getComputedStyle(e).animationName),'none')
+      if(path!=='/') assert.equal(await p.$eval('[aria-current="page"]',e=>e.pathname),path)
       if(path==='/'||path==='/work/') await p.screenshot({path:resolve(report,(path==='/'?'home':'work')+'-'+name+'.png'),fullPage:true});
     }
     await p.goto(base+'/work/#gemini',{waitUntil:'networkidle0'});
@@ -60,6 +62,63 @@ try {
     assert.deepEqual(errors,[]);
     await context.close();
   }
+  // Exercise the normal-motion path separately from the reduced-motion matrix.
+  // Stub clipboard writes to avoid modifying a developer's system clipboard.
+  const interaction = await browser.createBrowserContext()
+  const page = await interaction.newPage()
+  await page.evaluateOnNewDocument(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: {
+      writeText: async value => {
+        if (window.denyCopy) throw new Error('permission denied')
+        window.copiedValue = value
+      }
+    } })
+  })
+  await page.goto(base + '/')
+  assert.equal(await page.$eval('.cursor', e => getComputedStyle(e).animationIterationCount), 'infinite')
+  await Promise.all([page.waitForNavigation(), page.click('.featured-project')])
+  assert.equal(page.url(), base + '/work/#mural')
+  assert(await page.$('#mural details[open]'))
+  await page.click('#mural summary')
+  await page.waitForSelector('#mural details:not([open])')
+  await page.evaluate(() => {
+    const summary = document.querySelector('#mural summary')
+    summary.click()
+    summary.click()
+    summary.click()
+  })
+  assert(await page.$eval('#mural .project-detail-body', e => e.getAnimations().length > 0))
+  await page.waitForFunction(() => document.querySelector('#mural details').open &&
+    !document.querySelector('#mural .project-detail-body').getAnimations().length)
+  for (const slug of slugs) {
+    const selector = '#' + slug + ' [data-copy-link]'
+    await page.click(selector)
+    assert.equal(await page.evaluate(() => window.copiedValue), base + '/work/' + slug + '/')
+    assert.equal(await page.$eval(selector, e => e.textContent), 'copied ✓')
+  }
+  await page.evaluate(() => { window.denyCopy = true })
+  await page.click('#mural [data-copy-link]')
+  const field = await page.waitForSelector('#mural .manual-copy')
+  assert.equal(await field.evaluate(e => e.value.slice(e.selectionStart,e.selectionEnd)),base + '/work/mural/')
+  assert.equal(page.url(), base + '/work/#mural')
+  await page.keyboard.press('Escape')
+  assert.equal(await page.$('.manual-copy'), null)
+  for (const slug of slugs) {
+    await page.goto(base + '/work/' + slug + '/', {waitUntil:'domcontentloaded'})
+    await page.waitForFunction(id => location.pathname === '/work/' && location.hash === '#' + id &&
+      document.getElementById(id)?.querySelector('details')?.open, {}, slug)
+  }
+  await page.goto(base + '/crypto/')
+  const wallets = await page.$$('.wallet')
+  assert.equal(wallets.length, 3)
+  for (const wallet of wallets) {
+    const address = await wallet.$eval('code', e => e.textContent)
+    assert.equal(await wallet.$eval('a', e => e.getAttribute('href').split(':')[1]), address)
+    await (await wallet.$('button')).click()
+    assert.equal(await page.evaluate(() => window.copiedValue), address)
+  }
+  await interaction.close()
+
   // No JavaScript: native details are still usable and hero/nav remain visible.
   const noJS=await browser.createBrowserContext();const p=await noJS.newPage();
   await p.setJavaScriptEnabled(false);await p.goto(base+'/');
