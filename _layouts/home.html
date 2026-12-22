@@ -39,6 +39,7 @@
 <body>
   <a class="skip-link" href="#main">skip to content</a>
   <canvas hidden id="flight" aria-hidden="true"></canvas>
+  {% if page.url == '/' %}<div class="landing">{% endif %}
   <header class="mast">
     <a class="mark" href="/" aria-label="Jeremy Hi home">jh.</a>
     <nav class="primary-nav" aria-label="Main">
@@ -58,6 +59,13 @@
     <button id="motion" hidden></button>
     <nav aria-label="Elsewhere"><a href="/socials/"{% if page.url == '/socials/' %} aria-current="page"{% endif %}>Socials</a><a href="/crypto/"{% if page.url == '/crypto/' %} aria-current="page"{% endif %}>Crypto addresses</a></nav>
   </footer>
+  {% if page.url == '/' %}
+  </div>
+  <aside class="scene-note" aria-label="Behind the scenes">
+      <strong>Even the weather runs on code.</strong>
+      I mapped two photos onto 3D models that your browser renders in real time. In Light mode, watch the nearest ridge glide by. In Dark mode, look for nine leaves catching the same gust.
+  </aside>
+  {% endif %}
   <script type="module" src="/assets/js/dist/flight.js"></script>
 </body>
 </html>

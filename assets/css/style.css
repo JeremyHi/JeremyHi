@@ -80,6 +80,12 @@ h1{font:var(--display);letter-spacing:-.075em}
 .featured-project p{font-size:clamp(13px,1vw,17px);opacity:.86}
 .featured-project .outbound{margin-left:auto;flex:none;color:inherit;font-size:20px}
 .base{font-size:14px;padding:clamp(12px,2vh,30px) 0;gap:10px}
+.landing{position:relative;display:flex;flex-direction:column;min-height:100svh}
+body:has(.landing)::after{display:none}
+.landing::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:var(--shade)}
+.scene-note{padding:24px max(6%,(100% - 66ch)/2) 32px;border-top:1px solid #ffffff38;color:#ffffffd9;text-align:center;text-wrap:pretty;font-size:14px;line-height:1.6;background:#021529ed}
+[data-scene=dark] .scene-note{background:#00120bed}
+.scene-note strong{display:block;color:white;font-size:16px;margin-bottom:4px}
 .base nav{margin-left:auto;gap:22px}
 #motion{display:flex;align-items:center;gap:.55em;white-space:nowrap}
 #motion::before{content:"";width:.28em;height:.8em;border-inline:2px solid}
@@ -145,16 +151,12 @@ details[open]:not(.closing) .toggle::after { transform:rotate(0); }
   .base{flex-wrap:wrap}
   .directory-row{gap:7px;font-size:14px}
   .directory-row span:nth-child(2){font-size:12px}
-  body:has(.home-page)::after{background:linear-gradient(#dbf4ff85,#f4faffab 35%,transparent 46%,#01142bdf 59%,#01142bf5)}
-  [data-scene=dark] body:has(.home-page)::after{background:linear-gradient(#00140cb0,#01150e96 35%,#01140d45 46%,#001309d9 59%,#00120bed)}
-}
-@media(max-height:740px),(max-width:760px){
-  body:has(.home-page)::after{position:absolute}
-  body:has(.home-page){position:relative}
+  .landing::before{background:linear-gradient(#dbf4ff85,#f4faffab 35%,transparent 46%,#01142bdf 59%,#01142bf5)}
+  [data-scene=dark] .landing::before{background:linear-gradient(#00140cb0,#01150e96 35%,#01140d45 46%,#001309d9 59%,#00120bed)}
 }
 @media(max-height:740px){
   /* Keep the text readable as the fixed ridge moves behind the page. */
-  :root:not([data-scene=dark]) body:has(.home-page)::after{
+  :root:not([data-scene=dark]) .landing::before{
     background:linear-gradient(#dbf4ff85,#f4faffad 36%,transparent 47%,#01142bda 58%,#01142bf5);
   }
 }

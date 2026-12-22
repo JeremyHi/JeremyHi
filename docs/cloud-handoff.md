@@ -1,5 +1,7 @@
 # Portfolio cloud handoff
 
+Original review instructions before release approval follow.
+
 Continue JeremyHi/JeremyHi on `codex/portfolio-flyovers`, based on master at `6178fce`. This is a review branch. Jeremy wants to approve the display before release. Keep production unchanged. A push to master deploys to IONOS. No release, merge or VPS work is requested.
 
 ## Current review
@@ -8,7 +10,7 @@ Jeremy wants a living résumé that keeps the existing five pages, nine project 
 
 | Preview | Light | Dark |
 |---|---|---|
-| Phone · Home | [Mountains](preview/mountains.jpg) | [Rainforest paused](preview/rainforest.jpg) |
+| Phone · Home | [Mountains](preview/mountains.jpg) | [Rainforest](preview/rainforest.jpg) |
 | Phone · Work | [Expanded project](preview/light390work.jpg) | [Expanded project](preview/dark390work.jpg) |
 | Desktop · original handoff | [Mountains](preview/light1440.jpg) | [Rainforest](preview/dark1440.jpg) |
 

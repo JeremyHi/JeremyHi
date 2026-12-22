@@ -69,6 +69,7 @@ uniform float time;
 uniform sampler2D albedo,field;
 uniform sampler3D flow,vapor;
 uniform int samples;
+uniform bool software;
 in vec2 uv;
 in vec3 pos;
 in float strength;
@@ -140,6 +141,10 @@ void main(){
   vec3 base=texture(albedo,uv).rgb;
   if(pass==0){
     color=vec4(alpine(base,m),1.);
+  }else if(software){
+    // Keep blade motion and rain, but skip per-pixel mist and refraction.
+    if(id!=0 && abs(m.r*255.-float(id)*24.)>2.)discard;
+    color=vec4(base*(id==0 && m.r>.02?.88:1.),1.);
   }else if(id==0){
     color=vec4(mist(base*(m.r>.02?.88:1.)),1.);
   }else{

@@ -28,11 +28,16 @@ function createRenderer(gl:WebGL2RenderingContext){
   gl.useProgram(program)
   const uniform=(name:string)=>gl.getUniformLocation(program,name)
   const clock=uniform('time'), scale=uniform('scale'), pass=uniform('pass'), sway=uniform('sway')
-  const small=innerWidth<800||matchMedia('(pointer: coarse)').matches
+  // Software WebGL shares CPU time with input and layout. Start with
+  // the lighter mesh and a smaller buffer on these renderers.
+  const debug=gl.getExtension('WEBGL_debug_renderer_info')
+  const software=!!debug && /swiftshader|llvmpipe|software rasterizer/i.test(gl.getParameter(debug.UNMASKED_RENDERER_WEBGL))
+  const small=software||innerWidth<800||matchMedia('(pointer: coarse)').matches
   const cache=new Map<string,Promise<WebGLTexture>>()
   const units=['albedo','field','flow','vapor']
   units.forEach((name,i)=>gl.uniform1i(uniform(name),i))
-  gl.uniform1i(uniform('samples'),small?4:8)
+  gl.uniform1i(uniform('software'),Number(software))
+  gl.uniform1i(uniform('samples'),software?2:small?4:8)
   gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,gl.NONE)
 
   function texture(name:string,unit:number){
@@ -86,7 +91,8 @@ function createRenderer(gl:WebGL2RenderingContext){
 
   const meshes=new Map<boolean,ReturnType<typeof upload>>()
   const bend=new Float32Array(20),velocity=new Float32Array(20)
-  let resolution=small?1.35:1.5
+  const pixelBudget=software?250000:small?750000:2200000
+  let resolution=software?1:small?1.35:1.5
   function lowerResolution(){resolution=Math.max(.72,resolution*.85)}
   gl.enable(gl.DEPTH_TEST)
   gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA)
@@ -98,7 +104,7 @@ function createRenderer(gl:WebGL2RenderingContext){
     const mesh=meshes.get(dark)!
     return (time:number,dt:number)=>{
       const w=innerWidth,h=innerHeight
-      const ratio=Math.min(devicePixelRatio,resolution,Math.sqrt((small?750000:2200000)/(w*h)))
+      const ratio=Math.min(devicePixelRatio,resolution,Math.sqrt(pixelBudget/(w*h)))
       if(canvas.width!==Math.round(w*ratio)||canvas.height!==Math.round(h*ratio)){
         canvas.width=Math.round(w*ratio)
         canvas.height=Math.round(h*ratio)

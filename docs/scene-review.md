@@ -54,3 +54,9 @@ At 390 × 844 with WebGL and motion paused, five alternating choices ended on th
 The mountain camera now follows only part of the traverse so the near slopes move faster than the skyline. A 4.5% projection margin covers the camera travel. The rainforest camera remains fixed. Gust timing follows blade position, with a separate vertical response and extra flex near the tips.
 
 Compared background frames in Chromium at 390 × 844 and 1440 × 900 with the renderer stepped at 30 Hz. In the phone crop, estimated median movement of textured patches across the first four one-second intervals rose from below pixel resolution to about 1 pixel per interval in light mode and 1.4 in dark mode. These estimates include weather and use integer-pixel patch matching. They measure visible change, not frame rate or physical accuracy. Ten sampled frames per scene and viewport through 30 seconds showed no exposed black side edges or WebGL errors. The original SSIM and hardware timings above predate this pass.
+
+## Release checks
+
+Compare the [prior homepage](preview/prior.jpg) with the [mountain](preview/mountains.jpg) and [forest](preview/rainforest.jpg) layouts. The scene note follows the first screen so the text stays aligned with the shading. The [Work entry](preview/light390work.jpg) describes both engineering and management.
+
+Headless Chromium on a CPU-only Cloud computer used SwiftShader. Three-second samples after warmup measured 20–21 mountain and 24 forest updates per second at 1440 × 900, and 27–28 mountain and 29 forest updates per second at an emulated 390 × 844 with DPR 3. The software path limits the buffer to 250,000 pixels, uses two cloud samples, and skips per-pixel mist and refraction. Accelerated browsers retain their previous effects. These measurements do not establish performance on a physical phone.
