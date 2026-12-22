@@ -10,7 +10,7 @@ Testing that each shared link produces a preview with the correct image and cont
 ### 1.1 HTML Structure Check
 ```bash
 # Build the site locally
-bundle exec jekyll build
+npm run build
 
 # Verify each redirect page has correct og:image tag
 for section in gemini propheseer propheseer-marketing jhipro edmunds cryptosym bcg-dappathon; do

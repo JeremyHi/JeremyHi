@@ -1,8 +1,9 @@
 import { defineConfig } from 'vite'
 
 export default defineConfig({
+  appType: 'mpa',
   build: {
-    // Output to assets/js so Jekyll serves it
+    // Output to assets/js for the static site generator
     outDir: 'assets/js/dist',
     emptyOutDir: true,
     rollupOptions: {
@@ -18,10 +19,5 @@ export default defineConfig({
         assetFileNames: '[name].[ext]'
       }
     }
-  },
-  // Dev server for testing
-  server: {
-    port: 3000,
-    open: false
   }
 })

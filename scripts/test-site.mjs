@@ -28,6 +28,23 @@ try {
   assert.ok(executablePath,'Set CHROME_BIN to a working Chrome/Chromium executable');
   browser=await puppeteer.launch({executablePath,headless:true,args:process.env.CI ? ['--no-sandbox','--disable-dev-shm-usage'] : []});
   const pages=['/','/work/','/contact/','/socials/','/crypto/'];
+  const origin = 'https://jeremyhi.us';
+  const output = name => readFile(resolve(root, name), 'utf8');
+  const sitemap = await output('sitemap.xml');
+  const urls = Array.from(sitemap.matchAll(/<loc>(.*?)<\/loc>/g), m => m[1]);
+  assert.deepEqual(urls.sort(), pages.map(path => origin + path).sort());
+  assert.equal((await output('robots.txt')).trim(), 'Sitemap: ' + origin + '/sitemap.xml');
+  const feed = await output('feed.xml');
+  assert.ok(feed.includes('<id>' + origin + '/feed.xml</id>'));
+  assert.ok(Number.isFinite(Date.parse(feed.match(/<updated>(.*?)<\/updated>/)?.[1])));
+  for (const path of [...pages, ...slugs.map(slug => '/work/' + slug + '/')]) {
+    const html = await output(path.slice(1) + 'index.html');
+    assert.ok(html.includes('<link rel="canonical" href="' + origin + path + '">'), path);
+    assert.ok(!html.includes('{%') && !html.includes('{{'), 'unrendered Liquid in ' + path);
+  }
+  for (const name of ['_config.yml', 'CNAME', 'package.json', 'deploy', 'scripts', 'docs', '_generator']) {
+    assert.ok(!existsSync(resolve(root, name)), 'private build input published: ' + name);
+  }
   // Check share metadata before following redirect, and exact stable targets.
   for (const slug of slugs) {
     const r=await fetch(base+'/work/'+slug+'/');assert.equal(r.status,200);
