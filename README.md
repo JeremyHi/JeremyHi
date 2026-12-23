@@ -18,7 +18,7 @@ npm run preview
 
 `npm run build` bundles TypeScript into `assets/js/dist/` and regenerates `_site/`. Run `npm run render` after editing templates or content. Refresh the preview after rebuilding. Commit generated bundles together with the TypeScript source so CI can verify them. Never edit minified output by hand.
 
-The [benchmark](docs/benchmark.md) covers generator performance and parity. Ruby and the Jekyll configuration remain for the legacy Pages fallback during the hosting transition. Production builds need no Ruby.
+The [benchmark](docs/benchmark.md) covers generator performance and parity. IONOS serves the full site. The separate `pages-redirect` branch keeps old GitHub Pages links working. See [deployment and recovery](docs/deployment.md) before changing Pages settings.
 
 ## Content and structure
 

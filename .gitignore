@@ -1,11 +1,11 @@
 # Dependencies
 node_modules/
 
-# Ruby / Bundler
+# Historical benchmark dependencies
 vendor/
 .bundle/
 
-# Jekyll
+# Static output and historical Jekyll benchmark caches
 _site/
 .sass-cache/
 .jekyll-cache/
