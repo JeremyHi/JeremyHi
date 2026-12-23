@@ -20,6 +20,20 @@ ssh ionos "sudo -n -u site-deploy env SSH_ORIGINAL_COMMAND='rollback SHA' /usr/l
 
 Verify release.txt, then revert the regression on master before the next deployment.
 
-## DNS transition
+## DNS and legacy links
 
-Namecheap target records are @ A 74.208.200.90 and www CNAME jeremyhi.us. Preserve email and verification records. During transition GitHub Pages remains enabled on master with CNAME for fallback. While Pages still serves both hosts with valid TLS, DNS rollback restores @ A 185.199.108.153, 185.199.109.153, 185.199.110.153 and 185.199.111.153 plus www CNAME jeremyhi.github.io (previous TTL 1800). Recheck the legacy github.io redirect before retiring Pages.
+Namecheap serves the apex A record at `74.208.200.90` and the `www` CNAME at `jeremyhi.us`. Keep the mail and verification records intact. Caddy handles HTTPS and redirects www to the apex. Use the VPS releases above for rollback. Pointing DNS back to GitHub would no longer serve a copy of the site.
+
+GitHub controls `jeremyhi.github.io`. Keep Pages enabled with the root of [pages-redirect](https://github.com/JeremyHi/JeremyHi/tree/pages-redirect) as its source, the custom domain `jeremyhi.us`, and HTTPS enforced. That branch contains only CNAME, .nojekyll and two fallback HTML documents. Keep it independent of master. GitHub issues the HTTP 301 before serving files, including for paths absent from that branch.
+
+After changing hosting settings, check the response without following redirects.
+
+```sh
+curl -sSI 'https://jeremyhi.github.io/JeremyHi/work/gemini/?src=legacy&test=1'
+```
+
+Expect HTTP 301 with Location `https://jeremyhi.us/work/gemini/?src=legacy&test=1`. If it fails, check the Pages source, custom domain and latest Pages build before changing DNS.
+
+## Cutover record
+
+On December 22–23, 2026, the temporary jeremyhi-cutover service logged 289 consecutive passes at roughly five-minute intervals from 17:18:28 to 17:18:54 UTC the following day. It checked the public www release redirect against the active SHA and requested /work/ from the VPS. It exited successfully. The check was time-limited and does not provide ongoing external monitoring.
