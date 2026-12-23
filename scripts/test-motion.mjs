@@ -1,3 +1,4 @@
+import { testMobileScroll } from './test-mobile-scroll.mjs'
 import assert from 'node:assert/strict'
 
 // Observe the actual camera input without adding test hooks to the site.
@@ -85,6 +86,7 @@ export async function testMotion(browser,base) {
   await page.waitForSelector('[data-mode=light][aria-pressed=true]')
   assert.equal(await selected(),'light')
   await context.close()
+  if(webgl)await testMobileScroll(browser,base)
   if(webgl)await testTouch(browser,base)
 }
 

@@ -30,6 +30,12 @@
 [hidden]{display:none!important}
 body{margin:0;font:16px/1.5 var(--font);color:var(--ink);min-height:100svh;display:flex;flex-direction:column}
 body::before,body::after,#flight{content:"";position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:-1}
+/* Keep the scene and its fallback framed alike as mobile toolbars retract. */
+body::before,#flight{height:100lvh}
+/* Prevent rubber-banding past the landing gradient into the bare scene. */
+@media(pointer:coarse){
+  :root:has(.landing){overscroll-behavior-y:none}
+}
 body::before{background:var(--photo) center/cover;z-index:-3}
 [data-scene=dark] body::before{background-position:center}
 #flight{z-index:-2}

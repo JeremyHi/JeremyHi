@@ -105,7 +105,8 @@ function createRenderer(gl:WebGL2RenderingContext){
     if(!meshes.has(dark))meshes.set(dark,upload(dark))
     const mesh=meshes.get(dark)!
     return (time:number,dt:number,offset=0)=>{
-      const w=innerWidth,h=innerHeight
+      const w=canvas.clientWidth,h=canvas.clientHeight
+      if(!w||!h)return
       const ratio=Math.min(devicePixelRatio,resolution,Math.sqrt(pixelBudget/(w*h)))
       if(canvas.width!==Math.round(w*ratio)||canvas.height!==Math.round(h*ratio)){
         canvas.width=Math.round(w*ratio)
@@ -181,6 +182,7 @@ function tick(now:number){
   frame=requestAnimationFrame(tick)
 }
 let switching=false
+let scrollTimer=0
 function syncDrag(){
   drag?.setEnabled(!!draw&&!switching&&!paused&&!reduced.matches&&!document.hidden)
 }
@@ -188,7 +190,7 @@ function play(){
   syncDrag()
   cancelAnimationFrame(frame)
   last=performance.now()
-  if(!paused&&draw&&!reduced.matches&&!document.hidden)frame=requestAnimationFrame(tick)
+  if(!scrollTimer&&!paused&&draw&&!reduced.matches&&!document.hidden)frame=requestAnimationFrame(tick)
 }
 let transition:ViewTransition|undefined
 async function select(scene:string,animate=false){
@@ -255,7 +257,19 @@ motion.onclick=()=>{
 }
 reduced.addEventListener('change',()=>select(target))
 document.addEventListener('visibilitychange',play)
-window.addEventListener('resize',()=>{if(paused)draw?.(time,0)})
+// Leave the last frame in place during touch scrolling, including momentum.
+// Restart the clock without changing the user's pause or gesture settings.
+const touch=matchMedia('(pointer: coarse)')
+window.addEventListener('scroll',()=>{
+  if(!touch.matches||!draw||paused)return
+  cancelAnimationFrame(frame)
+  clearTimeout(scrollTimer)
+  scrollTimer=window.setTimeout(()=>{
+    scrollTimer=0
+    play()
+  },150)
+},{passive:true})
+new ResizeObserver(()=>{if(paused)draw?.(time,0)}).observe(canvas)
 init()
 
 // Opening the disclosure at the bottom should reveal its text in one tap.
