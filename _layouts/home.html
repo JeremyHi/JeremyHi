@@ -41,7 +41,7 @@
 <body>
   <a class="skip-link" href="#main">skip to content</a>
   <canvas hidden id="flight" aria-hidden="true"></canvas>
-  {% if page.url == '/' %}<div class="landing">{% endif %}
+  <div id="shell"{% if page.url == '/' %} class="landing"{% endif %}>
   <header class="mast">
     <a class="mark" href="/" aria-label="Jeremy Hi home">jh.</a>
     <nav class="primary-nav" aria-label="Main">
@@ -59,10 +59,10 @@
   </main>
   <footer class="base">
     <button id="motion" hidden></button>
-    <nav aria-label="Elsewhere"><a href="/socials/"{% if page.url == '/socials/' %} aria-current="page"{% endif %}>Socials</a><a href="/crypto/"{% if page.url == '/crypto/' %} aria-current="page"{% endif %}>Crypto addresses</a></nav>
+    <nav aria-label="Elsewhere"><a href="/contact/#elsewhere">Elsewhere</a><a href="/crypto/"{% if page.url == '/crypto/' %} aria-current="page"{% endif %}>Crypto addresses</a></nav>
   </footer>
-  {% if page.url == '/' %}
   </div>
+  {% if page.url == '/' %}
   <details class="scene-note">
     <summary>cool site, huh?</summary>
     <p>

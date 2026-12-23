@@ -2,12 +2,12 @@ professional:
 - slug: mural
   name: Mural Pay
   category: Global payments
-  summary: I build APIs and ledgers for cross-border payments.
+  summary: Platform · Agentic Infrastructure · Developer Experience
   url: https://muralpay.com/
   featured_name: Mural Pay
   details:
-  - "As a lead engineer and manager at Mural Pay, I guide the team’s technical direction and write code alongside them. Together, we build the core APIs and developer infrastructure behind our payments platform and shape how customers use it."
-  - "Our work helped Mural grow beyond its Series A. We’re now building the financial infrastructure that lets AI agents make payments and the system of record that businesses use to track compliance."
+  - "As a lead engineer and manager, I set technical direction and write code alongside my team. I helped make Mural’s core platform and product lightning fast and ultra-reliable, with the same predictable behavior whether customers use the dashboard or build on our APIs."
+  - "My team builds the developer tools that help businesses move money across borders. That work helped Mural grow beyond its Series A. Now we’re building payment infrastructure for AI agents and a system of record for compliance."
 products:
 - slug: propheseer
   name: Propheseer

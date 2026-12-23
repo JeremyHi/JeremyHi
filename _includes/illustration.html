@@ -1,0 +1,24 @@
+{% case include.project.slug %}
+{% when 'mural' %}
+<svg class="diagram" viewBox="0 0 320 80" aria-hidden="true">
+  <g class="faint"><ellipse cx="160" cy="40" rx="68" ry="37"/><ellipse cx="160" cy="40" rx="34" ry="37"/><path d="M160 3v74M92 40h136M104 19q56 16 112 0M104 61q56-16 112 0"/></g>
+  <path class="trace" d="M15 55Q83 -1 160 40T305 23"/><circle cx="15" cy="55" r="5"/><circle cx="305" cy="23" r="5"/><circle cx="160" cy="40" r="3" fill="currentColor"/>
+</svg>
+{% when 'propheseer' %}
+<svg class="diagram" viewBox="0 0 320 80" aria-hidden="true">
+  <path class="faint" stroke-dasharray="3 5" d="M8 14h304M8 40h304M8 66h304"/>
+  <path opacity=".55" d="M8 35l24-7 18 8 28-2 20 21 19-7 28 6 20-13 33 8 16 13 26-6 31 10 39-13"/>
+  <path class="trace" d="M8 62l24-6 18 3 28-19 20 4 19-12 28 3 20-17 33 12 16-7 26 13 31-11 39-15"/><circle cx="310" cy="10" r="4"/>
+</svg>
+{% when 'jhipro' %}
+<svg class="diagram" viewBox="0 0 320 80" aria-hidden="true">
+  <path class="faint" d="M6 71h308M6 9h308"/>
+  <path stroke-width="8" opacity=".55" d="M16 62v-4m16 4V51m16 11V37m16 25V24m16 38V34m16 28V43m16 19V49m16 13V42m16 20V32m16 30V28m16 34V36m16 26V41m16 21V32m16 30V20m16 42V9m16 53V14m16 48V25m16 37V40m16 22V53"/>
+</svg>
+{% when 'gemini' %}
+<svg class="diagram" viewBox="0 0 320 80" aria-hidden="true">
+  <g class="faint"><rect x="8" y="20" width="58" height="40" rx="6"/><circle cx="160" cy="40" r="25"/><circle cx="280" cy="40" r="25"/></g>
+  <path class="trace" d="M67 40h67m-7-7 7 7-7 7m59-7h68m-7-7 7 7-7 7"/>
+  <circle cx="26" cy="35" r="5"/><path d="M17 50q9-14 18 0m6-15h15m-15 9h10m97-14 12-5 12 5v9q0 10-12 16-12-6-12-16Zm122 10 7 7 13-15"/>
+</svg>
+{% endcase %}

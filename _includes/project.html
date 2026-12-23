@@ -1,20 +1,25 @@
-<article class="project" id="{{ include.project.slug | escape }}">
-  <div class="project-header">
-    <h3>
-      {% if include.project.url %}
-        <a href="{{ include.project.url | escape }}" target="_blank" rel="noopener noreferrer">{{ include.project.name | escape }} <span class="outbound" aria-hidden="true"></span></a>
-      {% else %}
-        {{ include.project.name | escape }}
-      {% endif %}
-    </h3>
-    <a class="share-link" href="/work/{{ include.project.slug | escape }}/" data-copy-link aria-label="project link for {{ include.project.name | escape }}">link <span class="outbound" aria-hidden="true"></span></a>
-  </div>
+<article class="project" id="{{ include.project.slug }}">
   <details class="project-details" data-project-details>
-    <summary><span>{{ include.project.summary | escape }}</span><span class="toggle" aria-hidden="true"></span></summary>
+    <summary>
+      {% include project-icon.html project=include.project %}
+      <span class="project-heading">
+        <span class="project-name">{{ include.project.name | escape }}</span>
+        {% if include.project.slug == 'mural' %}<span class="job">Lead Engineer &amp; Manager</span>{% endif %}
+        <span class="summary-copy">{{ include.project.summary | escape }}</span>
+      </span>
+      <span class="toggle" aria-hidden="true"></span>
+    </summary>
     <div class="project-detail-body">
+      {% include illustration.html project=include.project %}
       {% for paragraph in include.project.details %}
       <p>{{ paragraph }}</p>
       {% endfor %}
+      {% if include.project.url %}
+      <a class="visit" href="{{ include.project.url | escape }}" target="_blank" rel="noopener noreferrer">Visit {{ include.project.name | escape }} <span class="outbound" aria-hidden="true"></span></a>
+      {% endif %}
     </div>
   </details>
+  <a class="share-link" href="/work/{{ include.project.slug }}/" data-copy-link aria-label="Project link for {{ include.project.name | escape }}">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 15 6-6m-5-2 3-3a5 5 0 0 1 7 7l-3 3m-3 3-3 3a5 5 0 0 1-7-7l3-3"/></svg>
+  </a>
 </article>

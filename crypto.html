@@ -1,8 +1,7 @@
 ---
 layout: subpage
 heading: crypto
-intro: "Tips are optional. Only send what you can afford. Check the network and address in your wallet before sending."
-copy_controls: true
+intro: "Tips are optional. Check the network and the full address in your wallet before sending."
 wallets:
   - name: Bitcoin / BTC
     scheme: bitcoin
@@ -19,15 +18,25 @@ og_title: Crypto - Jeremy
 og_description: Crypto addresses for tips and donations - ETH, BTC, SOL.
 og_image: /assets/og/crypto.jpg
 ---
-<div class="directory">
-  <a class="directory-row" href="https://app.ens.domains/jeremyhi.eth" target="_blank" rel="noopener noreferrer"><span>ENS</span><span>jeremyhi.eth</span><span class="outbound" aria-hidden="true"></span></a>
-</div>
+<a class="ens" href="https://app.ens.domains/jeremyhi.eth" target="_blank" rel="noopener noreferrer">jeremyhi.eth <span class="outbound" aria-hidden="true"></span></a>
 {% for wallet in page.wallets %}
 <section class="wallet">
   <div class="project-header">
-    <h2><a href="{{ wallet.scheme }}:{{ wallet.address }}">{{ wallet.name }} <span class="outbound" aria-hidden="true"></span></a></h2>
-    <button class="share-link" type="button" hidden data-copy-address="{{ wallet.address }}">copy</button>
+    <h2><a href="{{ wallet.scheme }}:{{ wallet.address }}">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        {% case wallet.scheme %}
+        {% when 'bitcoin' %}<path d="M6 5h8a3.5 3.5 0 0 1 0 7H8h7a3.5 3.5 0 0 1 0 7H6M8 5v14m2-17v3m4-3v3m-4 14v3m4-3v3"/>
+        {% when 'ethereum' %}<path d="m12 1 7 11-7 4-7-4Zm0 0v15m-7-1 7 8 7-8M5 12l7-3 7 3"/>
+        {% when 'solana' %}<path d="M6 4h15l-3 3H3Zm-3 7h15l3 3H6Zm3 7h15l-3 3H3Z"/>
+        {% endcase %}
+      </svg>{{ wallet.name }} <span class="outbound" aria-hidden="true"></span></a></h2>
+    <button type="button" hidden data-copy-address="{{ wallet.address }}">Copy</button>
   </div>
-  <code class="crypto-address">{{ wallet.address }}</code>
+  {% assign length = wallet.address | size %}
+  {% assign split = length | divided_by: 2 %}
+  <code class="crypto-address">{{ wallet.address | slice: 0, split }}<wbr>{{ wallet.address | slice: split, length }}</code>
+  <details class="qr"><summary>QR code</summary>
+    <img loading="lazy" width="180" height="180" src="/assets/qr/{{ wallet.scheme }}.png" alt="{{ wallet.name }} address QR code">
+  </details>
 </section>
 {% endfor %}

@@ -1,14 +1,5 @@
 <a class="featured-project" href="/work/#{{ include.project.slug | escape }}">
-  <svg viewBox="0 0 48 48" aria-hidden="true">
-    {% case include.project.slug %}
-    {% when 'mural' %}
-      <circle cx="24" cy="24" r="18"/><ellipse cx="24" cy="24" rx="9" ry="18"/><path d="M6 24h36M9 14q15 6 30 0M9 34q15-6 30 0"/>
-    {% when 'propheseer' %}
-      <path d="M5 36l11-14 9 7 17-20M31 10l11-1-1 11M6 42h36"/>
-    {% else %}
-      <path d="M24 4Q14 10 7 10v13q0 12 17 21 17-9 17-21V10Q34 10 24 4Z M16 23l6 6 11-12"/>
-    {% endcase %}
-  </svg>
+  {% include project-icon.html project=include.project %}
   <div><h3>{{ include.project.featured_name | escape }}</h3><p>{{ include.project.category | escape }}</p></div>
   <span class="outbound" aria-hidden="true"></span>
 </a>

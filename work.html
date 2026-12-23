@@ -1,9 +1,8 @@
 ---
 layout: subpage
 heading: work
-intro: "I work on distributed systems and global payments. I also build tools for developers and climbers."
-copy_controls: true
-title: work | jeremy hi
+intro: "I lead engineers and build payment systems. On my own time, I make tools for developers and climbers."
+title: Work | Jeremy Hi
 permalink: /work/
 og_title: Work - Jeremy
 og_description: Global payments infrastructure, independent products and prior engineering projects.
@@ -21,7 +20,7 @@ og_image: /assets/og/work.jpg
     {% include project.html project=project %}
   {% endfor %}
 </section>
-<section class="work-group" aria-labelledby="previous-heading">
+<section class="work-group previous" aria-labelledby="previous-heading">
   <h2 id="previous-heading" class="section-heading">Previous experience</h2>
   {% for project in site.data.projects.previous %}
     {% include project.html project=project %}

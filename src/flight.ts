@@ -1,8 +1,9 @@
 import { geometry, windOffsets } from './geometry'
 import { vertex, fragment } from './materials'
 import { sceneDrag } from './scene-drag'
-const band = document.querySelector<HTMLElement>('.scene-drag')
-const drag = band ? sceneDrag(band) : undefined
+import { navigation } from './navigation'
+let drag: ReturnType<typeof sceneDrag> | undefined
+let reading = false
 const canvas = document.querySelector<HTMLCanvasElement>('#flight')!
 const root = document.documentElement
 const modes = document.querySelectorAll<HTMLButtonElement>('[data-mode]')
@@ -171,7 +172,7 @@ function tick(now:number){
   if(!draw||paused||document.hidden)return
   const delta=now-last
   if(delta>=31){
-    const dt=Math.min(.066,delta/1000)
+    const dt=Math.min(.066,delta/1000)*(reading ? .72 : 1)
     time+=dt
     draw(time,dt,drag?.sample(now))
     last=now
@@ -256,10 +257,13 @@ motion.onclick=()=>{
 reduced.addEventListener('change',()=>select(target))
 document.addEventListener('visibilitychange',play)
 window.addEventListener('resize',()=>{if(paused)draw?.(time,0)})
+function pageChanged() {
+  drag?.destroy()
+  const band = document.querySelector<HTMLElement>('.scene-drag')
+  drag = band ? sceneDrag(band) : undefined
+  reading = !!document.querySelector('.work')
+  syncDrag()
+}
+pageChanged()
+navigation(pageChanged)
 init()
-
-// Opening the disclosure at the bottom should reveal its text in one tap.
-const note=document.querySelector<HTMLDetailsElement>('.scene-note')
-note?.addEventListener('toggle',()=>{
-  if(note.open)note.scrollIntoView({block:'nearest',behavior:reduced.matches?'instant':'smooth'})
-})

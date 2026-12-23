@@ -1,12 +1,11 @@
 ---
 layout: home
 ---
-<div class="container subpage">
+<div class="container subpage {{ page.heading }}">
   <header class="subpage-header">
-    <h1 class="page-title">{{ page.heading }}</h1>
+    <h1 class="page-title">{% if page.heading == "contact" %}Let’s talk.{% else %}{{ page.heading | capitalize }}{% endif %}</h1>
     <p class="page-description">{{ page.intro | escape }}</p>
+    {% if page.heading == 'contact' %}{% include email.html %}{% endif %}
   </header>
-  {{ content }}
+  <div class="page-body">{{ content }}</div>
 </div>
-{% if page.url == '/work/' %}<script type="module" src="/assets/js/dist/accordion.js"></script>{% endif %}
-{% if page.copy_controls %}<script type="module" src="/assets/js/dist/copy.js"></script>{% endif %}

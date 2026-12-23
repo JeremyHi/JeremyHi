@@ -17,7 +17,7 @@ function revealTarget(): void {
 }
 
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
-const running = new Map<HTMLDetailsElement, Animation>()
+const running = new WeakMap<HTMLDetailsElement, Animation>()
 
 // Measure the current frame before cancelling so rapid taps reverse smoothly.
 function setOpen(details: HTMLDetailsElement, open: boolean, animate = true) {
@@ -46,11 +46,13 @@ function setOpen(details: HTMLDetailsElement, open: boolean, animate = true) {
   }
 }
 
-for (const details of document.querySelectorAll<HTMLDetailsElement>('details[data-project-details]')) {
-  details.querySelector('summary')!.addEventListener('click', event => {
-    event.preventDefault()
-    setOpen(details, !details.open || details.classList.contains('closing'))
-  })
+export function initProjects() {
+  for (const details of document.querySelectorAll<HTMLDetailsElement>('details[data-project-details]')) {
+    details.querySelector('summary')!.addEventListener('click', event => {
+      event.preventDefault()
+      setOpen(details, !details.open || details.classList.contains('closing'))
+    })
+  }
+  revealTarget()
 }
-revealTarget()
 window.addEventListener('hashchange', revealTarget)

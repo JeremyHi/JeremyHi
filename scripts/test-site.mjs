@@ -95,7 +95,8 @@ try {
         await p.waitForSelector('.scene-note:not([open])')
         await p.evaluate(()=>window.scrollTo(0,0))
       }
-      if(path!=='/') assert.equal(await p.$eval('[aria-current="page"]',e=>e.pathname),path)
+      if(path==='/socials/') assert.equal(await p.$$eval('.directory-row', links=>links.length),3)
+      else if(path!=='/') assert.equal(await p.$eval('[aria-current="page"]',e=>e.pathname),path)
       if(path==='/'||path==='/work/') await p.screenshot({path:resolve(report,(path==='/'?'home':'work')+'-'+name+'.png'),fullPage:true});
     }
     await p.goto(base+'/work/#gemini',{waitUntil:'networkidle0'});
@@ -123,7 +124,11 @@ try {
   })
   await page.goto(base + '/')
   assert.equal(await page.$eval('[data-mode=light]', e => e.getAttribute('aria-pressed')), 'true')
+  await page.evaluate(() => { window.initialScene = document.querySelector('#flight') })
   await Promise.all([page.waitForNavigation(), page.click('.featured-project')])
+  assert(await page.evaluate(() => window.initialScene === document.querySelector('#flight')))
+  assert.equal(await page.$$eval('.diagram', nodes => nodes.length), 4)
+  assert.equal(await page.$eval('link[rel=canonical]', link => new URL(link.href).pathname), '/work/')
   assert.equal(page.url(), base + '/work/#mural')
   assert(await page.$('#mural details[open]'))
   await page.click('#mural summary')
@@ -143,7 +148,7 @@ try {
     const selector = '#' + slug + ' [data-copy-link]'
     await page.click(selector)
     assert.equal(await page.evaluate(() => window.copiedValue), base + '/work/' + slug + '/')
-    assert.equal(await page.$eval(selector, e => e.textContent), 'copied ✓')
+    assert.equal(await page.$eval(selector, e => e.textContent), '✓')
   }
   await page.evaluate(() => { window.denyCopy = true })
   await page.click('#mural [data-copy-link]')
@@ -152,6 +157,15 @@ try {
   assert.equal(page.url(), base + '/work/#mural')
   await page.keyboard.press('Escape')
   assert.equal(await page.$('.manual-copy'), null)
+  await page.evaluate(() => { window.denyCopy = false })
+  await page.click('.primary-nav a[href="/contact/"]')
+  await page.waitForSelector('.email-line button:not([hidden])')
+  await page.click('.email-line button')
+  assert.equal(await page.evaluate(() => window.copiedValue), 'jh@jeremyhi.us')
+  assert.equal(await page.$$eval('#elsewhere a', links => links.length), 3)
+  await page.goBack()
+  await page.waitForSelector('#mural details[open]')
+  assert(await page.evaluate(() => window.initialScene === document.querySelector('#flight')))
   for (const slug of slugs) {
     await page.goto(base + '/work/' + slug + '/', {waitUntil:'domcontentloaded'})
     await page.waitForFunction(id => location.pathname === '/work/' && location.hash === '#' + id &&
@@ -162,6 +176,9 @@ try {
   assert.equal(wallets.length, 3)
   for (const wallet of wallets) {
     const address = await wallet.$eval('code', e => e.textContent)
+    assert.equal(await wallet.$eval('.qr', e => e.open), false)
+    await (await wallet.$('.qr summary')).click()
+    await wallet.$eval('.qr img', img => img.decode())
     assert.equal(await wallet.$eval('a', e => e.getAttribute('href').split(':')[1]), address)
     await (await wallet.$('button')).click()
     assert.equal(await page.evaluate(() => window.copiedValue), address)
