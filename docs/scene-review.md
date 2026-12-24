@@ -15,11 +15,11 @@ The renderer projects photographic detail onto a continuous mountain surface and
 
 Prepare incoming textures while the current scene remains visible. Use a 560 ms [View Transition](https://developer.mozilla.org/en-US/docs/Web/API/Document/startViewTransition) with separate opacity timing for text to avoid double glyphs. Older browsers use a short fade. [web.dev's animation guidance](https://web.dev/articles/animations-guide) recommends opacity and transform for compositor-friendly changes.
 
-Following [MDN WebGL best practices](https://developer.mozilla.org/en-US/docs/Web/API/WebGL_API/WebGL_best_practices), the renderer batches geometry into a few draws, uses immutable vertex layouts, mipmaps, and limits the drawing buffer. The coarse-pointer path uses fewer triangles, four volume samples instead of eight and smaller WebP textures. Persistent slow frames reduce resolution. The site targets 30 scene updates per second and leaves page scrolling to the browser.
+Following [MDN WebGL best practices](https://developer.mozilla.org/en-US/docs/Web/API/WebGL_API/WebGL_best_practices), the renderer batches geometry into a few draws, uses immutable vertex layouts, mipmaps, and limits the drawing buffer. The coarse-pointer path uses fewer triangles, four volume samples instead of eight and smaller WebP textures. Persistent slow frames reduce resolution. The idle mountain targets 30 updates per second. Exploration and moving leaves target 60, subject to browser scheduling. Page scrolling stays with the browser.
 
 The renderer stops scheduling frames when hidden or paused. The system reduced-motion setting and missing WebGL use static stills. The motion toggle follows [WCAG 2.2 Pause, Stop, Hide](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html).
 
-## Local validation
+## Original baseline measurements
 
 Chrome on Apple M3 Pro, three-second samples after warmup. Run node scripts/measure-scenes.mjs with the preview running. Results count WebGL color frame submissions. They do not measure display presentation, total GPU time, battery use or network latency.
 
@@ -87,3 +87,13 @@ After the detail run, use `python3 scripts/scenes/check_detail.py` to compare te
 ### Steep foreground at 315°
 
 [Before](scene-review/315-before.jpg) and [after](scene-review/315-after.jpg) show the same bearing at maximum zoom. Both captures use the Aconcagua material credited above. The updated shader interpolates signed normals, then weights the south and southwest photo projections by surface orientation. Steep faces use a coarser mip of the overhead lighting and keep fine rock detail from the best aligned axes. The Valley projection fades as the camera approaches the terrain. Check 310°, 315° and 320° for stretched bands or abrupt changes while dragging.
+
+### Moving monstera leaves
+
+The canopy mesh samples stationary foliage outside the moving silhouettes. Inside, it uses a shaded estimate derived only from nearby uncovered pixels. The nine blades use the original photo at 3840 pixels wide on desktop and 2560 on compact devices. The separate CSS stills handle reduced motion and fallback.
+
+Use `python3 scripts/scenes/foliage.py /path/to/tropical-green-leaves-background.jpg` with the original 7000 × 4667 photograph and the existing canopy map. The resulting 2048 × 1366 map encodes leaf ID and mobility in red, signed edge distance in green, and hidden luminance in blue. Anchoring contact lines keeps adjacent meshes together.
+
+Run `node scripts/test-canopy.mjs` against the preview or set `SCENE_URL`. The test captures the page, leaves and stationary layer separately. It checks that hiding the moving meshes removes the foreground, and records browser callbacks alongside WebGL submissions. Use `--uncapped` to test renderer throughput in an isolated Chrome process without the browser frame limiter or display synchronization. This does not measure display presentation.
+
+[Previous stationary layer](scene-review/canopy-before.jpg) · [Corrected stationary layer](scene-review/canopy-after.jpg) · [Rendered blades](scene-review/canopy-leaves.jpg)

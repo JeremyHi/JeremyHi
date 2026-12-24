@@ -6,3 +6,4 @@ clang++ -std=c++17 -O3 scripts/scenes/air.cpp -o "$SCENE_CACHE/air"
 node scripts/scenes/textures.cjs
 python3 scripts/scenes/reconstruct.py
 node scripts/scenes/pack.cjs
+python3 scripts/scenes/foliage.py
