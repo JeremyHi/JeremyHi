@@ -1,3 +1,4 @@
+import {setClock} from './scenes/pier-clock.mjs'
 // Run against npm run preview. Measure cold loads and detect idle GPU submissions.
 import puppeteer from 'puppeteer-core'
 import {existsSync} from 'node:fs'
@@ -12,24 +13,28 @@ try{
     p.on('pageerror',console.error)
     await p.evaluateOnNewDocument(()=>{
       window.draws=0
+      window.waves=0
       const proto=WebGL2RenderingContext.prototype,draw=proto.drawArrays
       proto.drawArrays=function(...args){
-        window.draws++
+        if(this.isEnabled(this.SCISSOR_TEST))window.waves++
+        else window.draws++
         const result=draw.apply(this,args)
         if(!this.getParameter(this.FRAMEBUFFER_BINDING))window.firstSubmit??=performance.now()
         return result
       }
     })
     for(const theme of ['day','blue','night']){
-      await p.goto((process.env.PREVIEW_URL||'http://127.0.0.1:4000/')+'?view='+theme)
+      const reset=await setClock(p,theme)
+      await p.goto(process.env.PREVIEW_URL||'http://127.0.0.1:4000/')
+      await reset()
       await p.waitForFunction(()=>window.firstSubmit>0&&!document.querySelector('#flight').hidden)
       const result=await p.evaluate(async()=>{
         const c=document.querySelector('#flight'),gl=c.getContext('webgl2')
-        const initial=window.draws
+        const initial=window.draws,start=window.waves
         await new Promise(r=>setTimeout(r,1000))
         const assets=performance.getEntriesByType('resource').filter(r=>r.name.includes('/scenes/'))
         const bytes=assets.reduce((n,r)=>n+r.transferSize,0)
-        return {firstSubmitMs:Math.round(window.firstSubmit),idleDraws:window.draws-initial,bytes,size:[c.width,c.height],error:gl.getError()}
+        return {firstSubmitMs:Math.round(window.firstSubmit),cityDraws:window.draws-initial,waterDraws:window.waves-start,bytes,size:[c.width,c.height],error:gl.getError()}
       })
       console.log(JSON.stringify({width,theme,...result}))
     }

@@ -1,51 +1,90 @@
 // East, elevation and north in metres relative to Pier 1. Keep the material
 // selection constant per face. Every wall has its own unwrapped coordinates.
-export const stride=9
+export const stride=10
 const landmarkMaterials:Record<number,number>={
-  1000005:0,1000006:1,1083346:2,1000867:3,1000868:11,
-  1000830:5,1000871:8,1000874:4,1001007:6,1001004:7,
-  1001018:5,1090257:16,1088795:15,1088797:18,1001162:3,
-  1090562:9,1087485:7,1001677:19,1001389:9,1087763:18,
-  1090115:16,1089428:15,1001021:19,1001137:17,1001394:11
+  1000005:0,1000006:44,1083346:37,1000867:48,1000868:39,
+  1000830:49,1000871:30,1000874:52,1001007:51,1001004:50,
+  1001018:5,1090257:55,1088795:15,1088797:35,1001162:40,
+  1090562:57,1087485:58,1001677:19,1001389:41,1087763:18,
+  1090115:16,1089428:15,1001021:19,1001137:56,1001394:11,
+  1083349:61,1083350:61,1001674:26
 }
+// Material, then face index around the footprint, then return elevation.
+const returns:Record<number,Record<number,number>>={0:{2:43},37:{0:38},41:{3:62},44:{0:45},60:{0:59}}
 export function city(rows:number[][]) {
   const vertices:number[]=[]
   let seed=45
   const random=()=> (seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296
   let material=0, roof=0
-  function wall(x:number,z:number,b:number,X:number,Z:number,h:number,kind:number,id:number,top=h) {
+  // Estimate the fraction of the sky visible to each corner. Approximate
+  // neighboring towers as cylinders for indirect light only. Direct sunlight
+  // still follows the precise mesh silhouettes in the solar shadow map.
+  const buildings=rows.map(([bin,x,z,h,w,d])=>({bin,x,z,h,r:Math.sqrt(w*d)*.5}))
+  let neighbors:typeof buildings=[]
+  function skyAccess(x:number,z:number,y:number,nx:number,nz:number){
+    let blocked=0
+    for(const other of neighbors){
+      const height=other.h-y
+      if(height<=0)continue
+      const dx=other.x-x,dz=other.z-z
+      const front=dx*nx+dz*nz
+      if(front<=0)continue
+      const range=Math.sqrt(dx*dx+dz*dz)
+      const distance=Math.max(1,range-other.r)
+      const elevation=height/Math.sqrt(height*height+distance*distance)
+      blocked+=front/range*Math.min(1,other.r/range)*elevation
+    }
+    return .36+.64*Math.exp(-.54*blocked)
+  }
+  function wall(x:number,z:number,b:number,X:number,Z:number,h:number,kind:number,id:number,top=h,face=-1) {
     const width=Math.hypot(X-x,Z-z)
     const normal=Math.atan2(Z-z,X-x)
-    // The first three patches cover wide towers. Narrow walls use a portion
-    // of a patch, and setbacks keep the adjacent floors at the same elevation.
-    const side=width<70&&material===2?13:width<62&&material===0?14:material
-    const span=Math.min(1,width/(material<3?64:40))
-    const floors=Math.min(1,Math.max(roof,1)/(material<3?138:88))
+    const side=returns[material]?.[face]??material
+    const span=side>=37?1:Math.min(1,width/(material<3?64:40))
+    const floors=side>=37?1:Math.min(1,Math.max(roof,1)/(material<3?138:88))
+    const nx=(Z-z)/width,nz=(x-X)/width
+    const access=kind<=3?[
+      skyAccess(x,z,b,nx,nz),skyAccess(X,Z,b,nx,nz),
+      skyAccess(X,Z,top,nx,nz),skyAccess(x,z,h,nx,nz)
+    ]:null
     for(const i of [0,1,2,0,2,3]){
       const end=i===1||i===2
       const y=i<2?b:end?top:h
       const u=.5+(end?.5:-.5)*span
-      const v=kind===9?1-y/12:(roof-y)*floors/Math.max(1,roof)
-      vertices.push(end?X:x,y,end?Z:z,u,v,normal,kind,id,side)
+      const v=kind===9?1-y/16:(roof-y)*floors/Math.max(1,roof)
+      vertices.push(end?X:x,y,end?Z:z,u,v,normal,kind,id,side,access?.[i]??1)
     }
   }
   function block(x:number,z:number,y:number,w:number,d:number,h:number,a:number,kind:number,id:number){
     const c=Math.cos(a),s=Math.sin(a)
     const X=[-1,1,1,-1].map((u,i)=>x+(u*w*c-(i<2?-1:1)*d*s)/2)
     const Z=[-1,1,1,-1].map((u,i)=>z+(u*w*s+(i<2?-1:1)*d*c)/2)
-    for(let i=0;i<4;i++)wall(X[i],Z[i],y,X[(i+1)%4],Z[(i+1)%4],h,kind,id)
-    for(const i of [0,1,2,0,2,3])vertices.push(X[i],h,Z[i],0,0,0,4,id,0)
+    for(let i=0;i<4;i++)wall(X[i],Z[i],y,X[(i+1)%4],Z[(i+1)%4],h,kind,id,h,i)
+    for(const i of [0,1,2,0,2,3])vertices.push(X[i],h,Z[i],0,0,0,4,id,0,1)
   }
   for(const [bin,x,z,height,width,depth,angle,year,base] of rows){
     const id=random()*100, a=angle*.001, h=height+base
+    neighbors=buildings.filter(o=>o.bin!==bin&&(o.x-x)**2+(o.z-z)**2<190**2)
     const stone=year<1950
-    const options=stone?[5,8,11,6,20]:year<1980?[9,1,3,7,8,19]:[15,4,7,12,3,16,17,18]
+    const options=stone?[5,8,11,6,20,25,30]:year<1980?[9,1,3,7,8,19,26,29,36]:[15,4,7,12,3,16,17,18,35]
     material=landmarkMaterials[bin]??options[bin%options.length]
-    if(stone&&h<38)material=bin%2?11:5
+    if(stone&&h<38&&!landmarkMaterials[bin])material=bin%2?11:5
     roof=h
     const tower=(b:number,t:number,k:number,kind:number)=>block(x,z,b,width*k,depth*k,t,a,kind,id)
+    // Offset each volume in the building's own axes.
+    const bay=(u:number,v:number,b:number,w:number,d:number,t:number,k:number)=>
+      block(x+u*Math.cos(a)-v*Math.sin(a),z+u*Math.sin(a)+v*Math.cos(a),b,w,d,t,a,k,id)
+    const rooftop=(w:number,d:number,level=h)=>{
+      for(let j=0;j<8;j++){
+        const u=(random()-.5)*w,v=(random()-.5)*d
+        const top=level+1+random()*3
+        bay(u,v,level,1+random()*3,2+random()*2,top,4)
+        if(j%3===0)bay(u,v,top,.32,.32,top+2+j,6)
+      }
+    }
     if(bin===1085792||bin===1000003){
       // Ferry terminals have recessed windows and a projecting roofline.
+      material=42
       const span=bin===1085792?124:78
       block(x,z,0,72,span,5,0,4,id)
       block(x,z,5,57,span,16,0,11,id)
@@ -55,12 +94,24 @@ export function city(rows:number[][]) {
       continue
     }
     if(bin===1090548||bin===1090738){
-      material=3
-      // Seaport: recessed glazing and horizontal slabs.
-      tower(0,h,1,3)
-      for(let floor=0;floor<=h;floor+=5) tower(floor,floor+.8,1.015,4)
-      tower(h,h+1,1,4)
-      tower(h+1,h+3,.4,4)
+      material=60
+      tower(0,h,.99,2)
+      tower(h*.37,h*.4,1.015,4)
+      tower(h-.8,h,1.012,12)
+      for(const u of [-1,1])for(let i=0;i<=9;i++){
+        bay(u*width*.498,depth*(i/9-.5),1,.8,.8,h,12)
+      }
+      // Timber piles sit below the cantilevered terraces, with a narrow
+      // landing and steel rails above the high water mark.
+      bay(width*.51,0,3,5,depth+5,4.3,4)
+      bay(width*.53,0,5.5,.25,depth+5,5.8,12)
+      for(let i=-depth/2;i<=depth/2;i+=3.2){
+        bay(width*.527,i,-1,1.2,1.2,4,10)
+        bay(width*.53,i,4,.26,.26,5.7,4)
+      }
+      bay(0,0,h,width*.62,depth*.58,h+1.1,4)
+      for(let j=-3;j<4;j++)bay(j*6,4,h,5,6,h+2+j%2,4)
+      rooftop(width*.76,depth*.62)
       continue
     }
     if(bin===1088469){
@@ -70,25 +121,50 @@ export function city(rows:number[][]) {
       for(let i=0;i<8;i++){
         for(const j of [i,i+1,i+2]){
           const low=j%2
-          vertices.push(...(low?ring(j,45,57):ring(j,32,417)),(j-i)*.5,low,a+(i+1)*Math.PI/4+Math.PI/2,3,id,10)
+          vertices.push(...(low?ring(j,45,57):ring(j,32,417)),(j-i)*.5,low,a+(i+1)*Math.PI/4+Math.PI/2,3,id,34,1)
         }
       }
-      tower(416,421,.61,5)
-      tower(421,434,.38,4)
-      tower(434,492,.071,6)
-      tower(492,540,.048,5)
-      tower(540,544,.07,7)
+      tower(416,420,.66,4)
+      tower(420,429,.36,4)
+      for(const y of [420,424,429])tower(y,y+1.2,.59,5)
+      tower(430,458,.075,4)
+      tower(458,492,.045,6)
+      tower(492,540,.025,5)
+      for(let y=444;y<535;y+=14)tower(y,y+1.6,.068,4)
+      tower(540,543,.04,7)
+      for(const sign of [-1,1]){
+        for(const i of [0,1,2,0,2,3]){
+          vertices.push(x+(i<2?sign*14:0)+(i===1||i===2?.42:0),i<2?430:479,z,0,0,0,4,id,0,1)
+        }
+      }
       continue
     }
     if(bin===1083346){
       // 55 Water Street. The city footprint includes the plaza and annex.
-      block(x,z,0,101,102,32,a,1,id)
-      block(x,z,32,86,61,h,a,1,id)
-      block(x,z,h,53,32,h+7,a,4,id)
-      block(x,z,h+7,17,23,h+10,a,4,id)
-      for(let j=-3;j<=3;j++){
-        block(x+j*5,z+3,h+7,2,9,h+8+j%2,a,4,id)
+      // The east wall has a separate gridded podium below the tall ribs.
+      block(x,z,0,86,61,h,a,1,id)
+      material=2
+      bay(0,-30.6,0,86,.3,58,1)
+      for(let i=0;i<=7;i++)bay(-43,-30.5+i*61/7,1,.85,1.03,h,12)
+      for(let i=0;i<=10;i++)bay(-43+i*8.6,-30.7,1,1,.9,h,12)
+      bay(0,0,h-1,87,62,h+.5,12)
+      bay(-2,2,h,48,31,h+4,4)
+      bay(-7,6,h+4,17,23,h+7,4)
+      for(let j=-3;j<=3;j++)bay(j*5,-7,h+4,2,9,h+6+j%2,4)
+      rooftop(42,30,h+4)
+      // Shear all the vertices of the annex along the long axis so the
+      // inclined columns stay continuous across floor plates.
+      material=46
+      roof=54
+      const start=vertices.length
+      bay(-4,-58,0,38,49,54,1)
+      for(let i=start;i<vertices.length;i+=stride){
+        const offset=9*(vertices[i+1]/54-1)
+        vertices[i]+=offset*Math.cos(a)
+        vertices[i+2]+=offset*Math.sin(a)
       }
+      bay(-4,-57,54,35,47,55,12)
+      bay(-4,-57,55,20,24,58,4)
       continue
     }
     if(bin===1000005){
@@ -98,19 +174,86 @@ export function city(rows:number[][]) {
       tower(h-6,h,.98,1)
       tower(h,h+6,.48,4)
       for(let j=-4;j<=4;j++)block(x+j*3,z-4,h+6,1.4,5,h+8,a,4,id)
+      rooftop(38,26,h+6)
+      continue
+    }
+    if(bin===1000867){
+      // 32 Old Slip. A continuous octagonal glass core shows through
+      // progressively narrower granite piers as they climb the corners.
+      for(let i=0;i<8;i++){
+        const r=a+(i-.5)*Math.PI/4,s=r+Math.PI/4
+        const dx=Math.cos(r),dz=Math.sin(r),ex=Math.cos(s),ez=Math.sin(s)
+        const R=30
+        material=48
+        wall(x+dx*R,z+dz*R,0,x+ex*R,z+ez*R,h,2,id)
+        if(i%2)continue
+        material=47
+        const center=(r+s)/2
+        for(let j=0;j<4;j++){
+          const b=j===0?0:h-68+j*16
+          const side=15-j*3,dist=28.4+(3-j)*.32
+          const X=x+Math.cos(center)*dist,Z=z+Math.sin(center)*dist
+          block(X,Z,b,2,side*2,h-52+j*16,center,1,id)
+        }
+      }
+      tower(h,h+1,.54,4)
+      continue
+    }
+    if(bin===1000830||bin===1001007){
+      const pine=bin===1001007
+      const top=pine?h-15:h
+      const profile=pine?[.53,.66,.79,.89,.95,.98,1]:[.4,.53,.86,.94,.98,1]
+      let bottom=0
+      for(const [i,fraction] of profile.entries()){
+        const w=(pine?[64,44,33,27,19,13,8]:[58,43,31,28,24,21])[i]
+        const t=top*fraction
+        block(x,z,bottom,w,Math.min(depth,w),t,a,0,id)
+        tower(t-.7,t,w/width+.015,12)
+        bottom=t
+      }
+      const count=pine?9:4
+      for(let i=0;i<count;i++)tower(top+1.4*i,top+1.4*(i+1),.11-i*.011,4)
+      tower(top,top+(pine?35:10),.009,6)
+      continue
+    }
+    if(bin===1001004){
+      tower(0,h-20,.94,1)
+      for(const u of [-.45,.45])for(const v of [-.45,.45]){
+        bay(u*width,v*depth,0,3,3,h-18,12)
+      }
+      tower(h-21,h-18,.99,12)
+      for(let i=0;i<18;i++)tower(h-18+i,h-17+i,.96-i*.033,4)
+      tower(h,h+2,.42,4)
+      tower(h+2,h+9,.033,8)
+      continue
+    }
+    if(bin===1000871){
+      // The river-facing limestone ziggurat at 120 Wall Street.
+      const steps=[0,.46,.55,.63,.70,.77,.85,.94,1]
+      for(let i=1;i<steps.length;i++){
+        const b=h*steps[i-1],top=h*steps[i],scale=1.11-.105*i
+        tower(b,top,scale,0)
+        tower(top-.8,top+.18,scale+.012,12)
+      }
+      tower(h,h+3,.19,4)
       continue
     }
     if(bin===1000874){
       // Chamfered green glass tower on the riverfront.
       for(let j=0;j<4;j++){
-        const r=a+j*Math.PI/2
+        // The oblique cut is the narrow, reflective center elevation.
+        const r=.015+j*Math.PI/2
         const dx=Math.cos(r),dz=Math.sin(r)
-        const X=x+dx*27,Z=z+dz*27
-        wall(X+dz*18,Z-dx*18,0,X-dz*18,Z+dx*18,h,2,id)
-        wall(X-dz*18,Z+dx*18,0,x+dx*18-dz*27,z+dz*18+dx*27,h,2,id)
+        const X=x+dx*28,Z=z+dz*28
+        material=j%2?54:52
+        wall(X+dz*14,Z-dx*14,0,X-dz*14,Z+dx*14,h,2,id)
+        material=53
+        wall(X-dz*14,Z+dx*14,0,x+dx*14-dz*28,z+dz*14+dx*28,h,2,id)
+        block(X-dz*14,Z+dx*14,0,.46,.46,h+1,r,4,id)
       }
       tower(h,h+1,.76,4)
       tower(h+1,h+9,.47,4)
+      rooftop(24,19,h+9)
       for(const dx of [-9,-6,4,8])block(x+dx,z,h+9,2,4,h+10+dx%3,0,4,id)
       tower(h+9,h+16,.008,4)
       continue
@@ -118,9 +261,71 @@ export function city(rows:number[][]) {
     if(bin===1090257){
       // A stepped mechanical crown on the narrow waterfront tower.
       tower(0,h-8,1,2)
+      for(let j=48;j<h-9;j+=3.36)bay(width*.43,-depth*.45,j,8.7,5.4,j+.45,12)
+      for(const v of [-1,1])bay(6,v*(depth*.5+.45),0,1.4,1.1,h-2,12)
       tower(h-8,h,.8,2)
       tower(h,h+4,.44,4)
       for(let i=-2;i<=2;i++)block(x+i*2,z,h+4,.75,1.8,h+6+(i+2)%3,a,4,id)
+      continue
+    }
+    if(bin===1001162){
+      // Three separate wings with recessed corner glass and a central cap.
+      for(const j of [-1,0,1]){
+        const top=h-7*Math.abs(j)
+        bay(j*23,Math.abs(j)*4,0,22,depth,top,1)
+        bay(j*23,Math.abs(j)*4,top-.9,22.7,depth+1,top,12)
+        bay(j*23,Math.abs(j)*4,top,14,18,top+4,4)
+      }
+      material=3
+      bay(0,6,0,54,depth,h-9,2)
+      rooftop(17,19)
+      continue
+    }
+    if(bin===1090562||bin===1001389){
+      tower(0,h,1,2)
+      tower(h,h+9,.79,4)
+      for(let j=-3;j<=3;j++)bay(j*5,3,h+8,3,8,h+10+(j*j)%4,4)
+      if(bin===1001389)bay(18,-20,h-3,19,7,h+12,12)
+      continue
+    }
+    if(bin===1001394){
+      tower(0,h-57,1,0)
+      tower(h-58,h-55,1.03,12)
+      for(let j=0;j<5;j++){
+        const b=h-55+10*j
+        block(x,z,b,41-j*7,41-j*7,b+10,a,0,id)
+        block(x,z,b+9,43-j*7,43-j*7,b+10.5,a,12,id)
+      }
+      tower(h-5,h+5,.05,10)
+      tower(h+5,h+10,.02,5)
+      continue
+    }
+    if(bin===1087485){
+      // Contiguous stainless steel folds. Keep the texture continuous even
+      // where the local surface normal turns sharply towards the sky.
+      const folds=16,bands=22
+      for(let side=0;side<4;side++){
+        const r=a+side*Math.PI/2,c=Math.cos(r),s=Math.sin(r)
+        const point=(u:number,v:number)=>{
+          const edge=Math.sin(Math.PI*u)
+          const wave=2.1*edge*Math.sin(27*u+2*Math.sin(14*v)+side)
+          const taper=1-.12*v
+          const p=(u-.5)*(side%2?depth:width)*taper
+          const q=-(side%2?width:depth)*taper/2-wave
+          return [x+c*p-s*q,h*v,z+s*p+c*q]
+        }
+        for(let i=0;i<folds;i++)for(let j=0;j<bands;j++){
+          const u=i/folds,v=j/bands,U=(i+1)/folds,V=(j+1)/bands
+          const corners=[point(u,v),point(U,v),point(U,V),point(u,V)]
+          const normal=Math.atan2(corners[1][2]-corners[0][2],corners[1][0]-corners[0][0])
+          for(const k of [0,1,2,0,2,3]){
+            vertices.push(...corners[k],k===1||k===2?U:u,1-(k<2?v:V),normal,2,id,58,.65+.35*v)
+          }
+        }
+      }
+      tower(h,h+.8,.88,12)
+      tower(h,h+4,.38,4)
+      rooftop(42,34)
       continue
     }
     if(stone&&h>75){
@@ -130,8 +335,10 @@ export function city(rows:number[][]) {
       tower(h*.92,h*.97,.46,0)
       tower(h*.97,h,.32,4)
       if(h>180){
-        for(let i=0;i<10;i++)tower(h+i*1.6,h+(i+1)*1.6,.31-i*.028,bin===1001007?8:4)
-        tower(h+16,h+25,.035,6)
+        const copper=bin===1001018
+        const rise=copper?2.3:1.6
+        for(let i=0;i<10;i++)tower(h+i*rise,h+(i+1)*rise,.31-i*.028,copper?8:12)
+        tower(h+rise*10,h+rise*10+11,.019,6)
       }
     }else{
       tower(0,h,1,stone?0:year<1980?1:2)
@@ -157,6 +364,7 @@ export function city(rows:number[][]) {
   }
 
   // Hazy low-rise silhouettes across the harbor.
+  neighbors=[]
   for(let i=0;i<700;i++){
     const x=-7800+random()*900,z=i*11-5990
     roof=15+random()**3*38+12*Math.sin(i*.4)
@@ -167,13 +375,14 @@ export function city(rows:number[][]) {
   const shore=[[-1320,-98],[-1130,-38],[-994,61],[-780,243],[-610,382],[-466,531],[-330,705],[-187,995],[120,1550]]
   for(let j=1;j<shore.length;j++){
     const [x,z]=shore[j-1],[X,Z]=shore[j], n=Math.ceil(Math.hypot(X-x,Z-z)/8)
-    wall(x+5,z-5,-10,X+5,Z-5,12,9,0)
-    wall(x,z,7,X,Z,10,4,1)
+    wall(x+8,z-8,-10,X+8,Z-8,16,9,0)
     for(let i=0;i<n;i++){
       const u=x+(X-x)*i/n,v=z+(Z-z)*i/n
-      block(u,v,0,2,2,9,0,4,1)
-      block(u+1,v-1,3,1+random()*3,1,4.5,0,random()<.8?5:7,2)
-      if(i%3===0)block(u+1,v-1,11,1.6,1,13,0,5,2)
+      if(i%3===1)block(u+10,v-10,3,1+random()*2,1,4,0,random()<.8?5:7,2)
+      if(i%3===0){
+        block(u+9,v-9,10,.3,.3,16,0,4,2)
+        block(u+9,v-9,16,1.6,1,17,0,5,2)
+      }
     }
   }
   // Suspension bridge in deck coordinates. Build continuous inclined
@@ -187,7 +396,7 @@ export function city(rows:number[][]) {
     const [x,z]=point(t,u),[X,Z]=point(T,u)
     for(const i of [0,1,2,0,2,3]){
       const end=i===1||i===2
-      vertices.push(end?X:x,(end?h:b)+(i<2?0:thickness),end?Z:z,0,0,-.692,k,3,0)
+      vertices.push(end?X:x,(end?h:b)+(i<2?0:thickness),end?Z:z,0,0,-.692,k,3,0,1)
     }
   }
   for(const t of [0,486]){
@@ -199,13 +408,19 @@ export function city(rows:number[][]) {
     beam(t,0,71,14,38,81,10)
     for(const u of [-19,19])for(const x of [-6,0,6])beam(t+x,u,14,1.7,1.5,80,10)
     for(const h of [15,31,70,80])beam(t,0,h,16,40,h+1.4,10)
-    beam(t,0,81,15,38,82,5)
-    beam(t,0,82,.5,.5,90)
+    beam(t,0,81,15,38,82,10)
+    for(const u of [-16,0,16]){
+      beam(t,u,82,12,6,83.2,10)
+      beam(t,u,83.2,8,5,83.6,5)
+    }
+    beam(t,0,82,.5,.5,94)
+    beam(t+2,0,90,4,.25,93,7)
   }
-  const cable=(t:number)=>t<0?79+t*.136:42+37*((t-243)/243)**2
+  const cable=(t:number)=>t<0?36+43*((t+345)/345)**2:42+37*((t-243)/243)**2
   for(let t=-345;t<510;t+=5){
     beam(t,0,32,5.02,26,35)
     for(const u of [-12,12]){
+      beam(t,u,34.6,5.02,.5,34.97,12)
       beam(t,u,35,.29,.29,cable(t))
       ribbon(t,u,cable(t),t+5,cable(t+5),.74)
       ribbon(t,u,37,t+5,37,.35)
@@ -216,7 +431,7 @@ export function city(rows:number[][]) {
     if(t%10===0)beam(t,-13,37,1.6,1,38,5)
   }
   for(const pivot of [0,486])for(const sign of [-1,1])for(let i=1;i<17;i++){
-    ribbon(pivot,-12,76,pivot+sign*i*9,37,.23)
+    for(const u of [-12,12])ribbon(pivot,u,76,pivot+sign*i*9,37,.29)
   }
   return new Float32Array(vertices)
 }

@@ -1,4 +1,4 @@
-// Only the first view needs a loader. Later presets have a rendered fallback.
+// Only the opening load reports progress. Solar changes keep the last frame.
 export function openingProgress(panel:HTMLElement|null){
   const bar=panel?.querySelector('progress')
   const label=panel?.querySelector('output')

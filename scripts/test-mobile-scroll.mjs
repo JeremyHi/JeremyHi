@@ -1,3 +1,4 @@
+import {setClock} from './scenes/pier-clock.mjs'
 import assert from 'node:assert/strict'
 
 export async function testMobileScroll(browser,base) {
@@ -7,8 +8,8 @@ export async function testMobileScroll(browser,base) {
     const context=await browser.createBrowserContext()
     const page=await context.newPage()
     await page.setViewport(phone)
-    await page.evaluateOnNewDocument(scene=>{
-      localStorage.setItem('pier-mode',scene)
+    await setClock(page,scene)
+    await page.evaluateOnNewDocument(()=>{
       const proto=WebGL2RenderingContext.prototype
       const draw=proto.drawArrays
       window.draws=0
@@ -16,7 +17,7 @@ export async function testMobileScroll(browser,base) {
         window.draws++
         return draw.apply(this,args)
       }
-    },scene)
+    })
     await page.goto(base+'/')
     await page.waitForSelector('html[data-phase='+scene+'] #flight:not([hidden])')
     await page.waitForFunction(()=>window.draws>=3)

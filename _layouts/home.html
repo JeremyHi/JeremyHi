@@ -37,8 +37,8 @@
 </head>
 <body>
   <a class="skip-link" href="#main">skip to content</a>
-  <canvas hidden id="flight" aria-hidden="true"></canvas>
   {% if page.url == '/' %}<div class="landing">{% endif %}
+  <canvas hidden id="flight" aria-hidden="true"></canvas>
   <header class="mast">
     <a class="mark" href="/" aria-label="Jeremy Hi home">jh.</a>
     <nav class="primary-nav" aria-label="Main">
@@ -46,18 +46,13 @@
       <a href="https://github.com/JeremyHi" target="_blank" rel="noopener noreferrer">GitHub <span class="outbound" aria-hidden="true"></span></a>
       <a href="/contact/"{% if page.url == '/contact/' %} aria-current="page"{% endif %}>Contact</a>
     </nav>
-    <div class="modes" role="group" aria-label="Appearance" hidden>
-      <span id="ny-time"></span>
-      <button data-mode="live">Live</button>
-      <button data-mode="day">Day</button>
-      <button data-mode="blue">Blue hour</button>
-      <button data-mode="night">Night</button>
-    </div>
+    <time id="ny-time" hidden></time>
   </header>
   <main id="main" class="main-content" tabindex="-1">
     {{ content }}
   </main>
   <footer class="base">
+    {% if page.url == '/' %}<button type="button" id="water-toggle" hidden>Pause water</button>{% endif %}
     <nav aria-label="Elsewhere"><a href="/socials/"{% if page.url == '/socials/' %} aria-current="page"{% endif %}>Socials</a><a href="/crypto/"{% if page.url == '/crypto/' %} aria-current="page"{% endif %}>Crypto addresses</a></nav>
   </footer>
   {% if page.url == '/' %}
@@ -66,14 +61,26 @@
     <summary>cool site, huh?</summary>
     <p>
       <strong>Lower Manhattan from Pier 1, Brooklyn</strong>
-      In Live, the sun follows New York time. I built this 3D view with roof heights and building locations from
+      The light follows the sun over New York. I built this 3D view with roof heights and building locations from
       <a href="https://data.cityofnewyork.us/d/5zhs-2jue">NYC Open Data</a>.
-      The clouds and window lights are simulated.
+      I simulate the sky, office lights and ripples on the East River.
     </p>
     <p>
       <strong>Photographic textures</strong>
       Daylight façades adapted from <a href="https://commons.wikimedia.org/wiki/File:Lower_Manhattan_from_BBP_(02096p).jpg">Lower Manhattan from BBP</a> by Rhododendrites
       (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>).
+      Additional façades adapted from Jakub Hałun’s
+      <a href="https://commons.wikimedia.org/wiki/File:View_of_Manhattan_from_Brooklyn_Bridge_Park,_New_York_City,_20231005_0856_2141.jpg">wide view</a> and
+      <a href="https://commons.wikimedia.org/wiki/File:View_of_Manhattan_from_Brooklyn_Bridge_Park,_New_York_City,_20231005_0914_2148.jpg">detail of Manhattan from Brooklyn Bridge Park</a>
+      (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>).
+      Façades, piers and shoreline adapted from Kidfly182’s June 2025 photographs of
+      <a href="https://commons.wikimedia.org/wiki/File:Lower_Manhattan_Skyline_June_2025_038.jpg">Lower Manhattan</a>,
+      <a href="https://commons.wikimedia.org/wiki/File:Lower_Manhattan_Skyline_June_2025_036.jpg">the Seaport</a> and
+      <a href="https://commons.wikimedia.org/wiki/File:Lower_Manhattan_Skyline_June_2025_028.jpg">the waterfront</a>
+      (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>).
+      River textures adapted from the daylight panorama and John Cunniff’s
+      <a href="https://commons.wikimedia.org/wiki/File:NYC_Downtown_and_Brooklyn_Bridge_Panorama_(Explored)_(19610363205).jpg">NYC Downtown and Brooklyn Bridge Panorama</a>
+      (<a href="https://creativecommons.org/licenses/by/2.0/">CC BY 2.0</a>).
       Windows and waterfront adapted from <a href="https://commons.wikimedia.org/wiki/File:Lower_Manhattan_from_Brooklyn_May_2015_panorama.jpg">Lower Manhattan from Brooklyn, May 2015</a>
       by King of Hearts / Wikimedia Commons (<a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>).
       Clouds adapted from <a href="https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky">Kloofendal 48d Partly Cloudy</a> by Greg Zaal and Jarod Guest / Poly Haven (CC0).

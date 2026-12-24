@@ -1,3 +1,4 @@
+import {setClock} from './scenes/pier-clock.mjs'
 import assert from 'node:assert/strict'
 import puppeteer from 'puppeteer-core'
 const url=process.env.PREVIEW_URL||'http://127.0.0.1:4000/'
@@ -5,15 +6,12 @@ const browser=await puppeteer.launch({executablePath:process.env.CHROME_BIN||'/A
 try{
   const p=await browser.newPage()
   await p.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}])
-  await p.evaluateOnNewDocument(()=>{
-    const Original=Date
-    window.Date=class extends Original{
-      constructor(...args){super(...(args.length?args:[window.instant||0]))}
-    }
-  })
+  await setClock(p,'day')
+  // A returning visitor with an old preference or URL still sees live light.
+  await p.evaluateOnNewDocument(()=>localStorage.setItem('pier-mode','night'))
   for(const zone of ['America/Los_Angeles','Asia/Tokyo']){
     await p.emulateTimezone(zone)
-    await p.goto(url+'?view=live')
+    await p.goto(url+'?view=day')
     for(const [iso,clock,phase] of [
       ['2026-06-22T00:55Z','8:55 PM','blue'],
       ['2026-12-21T21:52Z','4:52 PM','blue'],

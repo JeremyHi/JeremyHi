@@ -1,5 +1,6 @@
 :root {
   --photo:url(/assets/scenes/pier-day.webp);
+  --sky:#91bfe7;
   --ink:#082540;
   --text:#203f56;
   --accent:#064d79;
@@ -7,7 +8,7 @@
   --muted:#415971;
   --hover:#8dbce533;
   --paper:#f4faffed;
-  --shade:radial-gradient(ellipse 42% 22% at 50% 41%,#f9fcffbf,transparent),linear-gradient(#e1f6ff55, #f1f9ff8c 31%, transparent 54%, #021934aa 71%, #021529f5);
+  --shade:linear-gradient(#e8f6ff88,transparent 48%,#03162cf2);
   --display:650 1em/.99 "Helvetica Neue",Arial,sans-serif;
   --font:"Helvetica Neue",Arial,sans-serif;
   --heading:var(--ink);
@@ -16,14 +17,15 @@
 :root[data-scene=dark] {
   color-scheme:dark;
   --photo:url(/assets/scenes/pier-night.webp);
-  --ink:#fffcf0;
-  --text:#e3eee6;
-  --accent:#bfe8ce;
-  --muted:#b3cabe;
-  --line:#c2e2d541;
-  --hover:#8ac9a91c;
-  --paper:#09271eed;
-  --shade:linear-gradient(#011710a1,#01150e96 35%,#01140d24 55%,#001309c9 72%,#00120bed);
+  --sky:#162743;
+  --ink:#fff;
+  --text:#edf4ff;
+  --accent:#bfdefc;
+  --muted:#c0d4ea;
+  --line:#bfdefc41;
+  --hover:#8ac9ee1c;
+  --paper:#0a2038f5;
+  --shade:linear-gradient(#061738aa,transparent 52%,#03162cf2);
   --display:normal 1em/1 Georgia,serif;
 }
 * { box-sizing:border-box }
@@ -36,8 +38,7 @@ body::before,#flight{height:100lvh}
 @media(pointer:coarse){
   :root:has(.landing){overscroll-behavior-y:none}
 }
-body::before{background:var(--photo) center/cover;z-index:-3}
-[data-scene=dark] body::before{background-position:center}
+body::before{background:var(--sky) var(--photo) center/cover;z-index:-3}
 #flight{z-index:-2}
 body::after{background:var(--shade)}
 h1,h2,h3,p{margin:0}
@@ -51,18 +52,15 @@ a:hover,[aria-current],.hero p a,.scene-note a,.project-detail-body a{text-decor
 .mast{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:clamp(16px,3vh,40px) 0}
 .mark{font:bold 42px/.95 Georgia,serif;letter-spacing:-.09em;justify-self:start;padding-bottom:7px}
 .mark:hover{text-decoration:none}
-nav,.modes,.modes button,.base,.section-header,.featured-project{display:flex;align-items:center}
+nav,.base,.section-header,.featured-project{display:flex;align-items:center}
 nav{gap:clamp(18px,3vw,50px);font-weight:500}
 nav a{padding:10px 0}
-.modes{justify-self:end;border:1px solid var(--line);padding:4px;border-radius:40px;background:#ffffff30}
-.modes button{font-size:14px;font-weight:500;gap:7px;padding:8px 16px;border-radius:40px}
-.modes button[aria-pressed=true]{background:var(--paper);box-shadow:0 2px 8px #08254020}
 svg{fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;width:17px;height:17px}
 .main-content{flex:1;display:flex;flex-direction:column;outline:none}
-.home-page{flex:1;display:flex;flex-direction:column;justify-content:space-between;--scene-space:max(115px,15svh);gap:var(--scene-space)}
-.hero{isolation:isolate;text-align:center;padding-top:clamp(18px,4.5svh,88px);font-size:clamp(16px,1.35vw,22px);line-height:1.55;letter-spacing:-.018em}
+.home-page{flex:1;display:flex;flex-direction:column;--scene-space:max(318px,37svh)}
+.hero{isolation:isolate;text-align:center;padding-top:1svh;font-size:clamp(16px,1.35vw,22px);line-height:1.55;letter-spacing:-.018em}
 h1{font:var(--display);letter-spacing:-.075em}
-.hero h1{font-size:clamp(72px,min(10.5vw,15svh),180px)}
+.hero h1{font-size:clamp(68px,min(9vw,13svh),152px)}
 [data-scene=dark] h1{letter-spacing:-.055em}
 .role{font-size:clamp(23px,2.15vw,36px);font-weight:500;letter-spacing:-.04em;margin:10px 0 15px}
 .hero p span{display:block;text-wrap:balance}
@@ -87,10 +85,8 @@ h1{font:var(--display);letter-spacing:-.075em}
 .featured-project .outbound{margin-left:auto;flex:none;color:inherit;font-size:20px}
 .base{font-size:14px;padding:clamp(12px,2vh,30px) 0;gap:10px}
 .landing{position:relative;display:flex;flex-direction:column;min-height:calc(100svh - 44px)}
-body:has(.landing)::after{display:none}
-.landing::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:var(--shade)}
-.scene-note{color:#ffffffdf;text-align:center;font-size:14px;line-height:1.6;background:#021529f5}
-[data-scene=dark] .scene-note{background:#00120bed}
+body:has(.landing)::before,body:has(.landing)::after{display:none}
+.scene-note{color:#ffffffdf;text-align:center;font-size:14px;line-height:1.6;background:#041426}
 .scene-note summary{
   width:fit-content;margin:auto;list-style:none;cursor:pointer;
   padding:10px 12px;line-height:24px;text-decoration:underline;text-underline-offset:4px;
@@ -100,6 +96,9 @@ body:has(.landing)::after{display:none}
 .scene-note p{max-width:min(88%,62ch);margin:auto;padding:12px 0 30px;text-wrap:pretty}
 .scene-note strong{display:block;color:white;font-size:16px;margin-bottom:4px}
 .base nav{margin-left:auto;gap:22px}
+#water-toggle{line-height:1.4;position:relative}
+#water-toggle::before{content:"";position:absolute;inset:-10px -4px}
+#water-toggle:hover{text-decoration:underline;text-underline-offset:4px}
 .subpage{width:min(820px,92%);padding:clamp(22px,5vw,65px);background:var(--paper);margin:3vh auto 6vh;border-radius:24px;color:var(--text)}
 .subpage a,.toggle{color:var(--accent)}
 .subpage-header{margin-bottom:32px}
@@ -145,13 +144,12 @@ details[open]:not(.closing) .toggle::after { transform:rotate(0); }
 .mast .outbound{color:inherit;font-size:.8em}
 @media(max-width:760px){
   .mast,.base,.home-page{width:90%}
-  .mast{grid-template-columns:auto 1fr;row-gap:8px;padding:13px 0 0}
-  .primary-nav{grid-row:2;grid-column:1/-1;justify-content:center;gap:9vw;font-size:15px}
-  .modes button{padding:7px 12px}
-  .hero{padding-top:4svh;font-size:clamp(14px,3.85vw,18px)}
-  .hero h1{font-size:clamp(56px,17vw,95px)}
+  .mast{grid-template-columns:auto 1fr;row-gap:5px;padding:13px 0 0}
+  .primary-nav{grid-row:2;grid-column:1/-1;justify-content:center;font-size:15px}
+  .hero{font-size:clamp(14px,3.85vw,18px)}
+  .hero h1{font-size:clamp(55px,16vw,90px)}
   .role{margin:6px 0 12px;font-size:clamp(20px,5.5vw,26px)}
-  .home-page{--scene-space:105px}
+  .home-page{--scene-space:max(245px,30svh)}
   .featured-list{grid-template-columns:1fr;margin-top:8px}
   .featured-project{padding:12px 0;gap:16px}
   .featured-project+.featured-project{border-top:1px solid #ffffff38}
@@ -161,65 +159,63 @@ details[open]:not(.closing) .toggle::after { transform:rotate(0); }
   .base{flex-wrap:wrap}
   .directory-row{gap:7px;font-size:14px}
   .directory-row span:nth-child(2){font-size:12px}
- }
+}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 @media(min-width:761px) and (max-height:780px){
-  .hero{padding-top:2vh}
-  .hero h1{font-size:min(9vw,13vh)}
   .role{margin:6px 0 9px}
 }
-.home-page:has(.scene-slot){gap:0}
 .scene-slot{flex:1 0 var(--scene-space);pointer-events:none}
 
-/* Pier 1 */
-:root{--shade:linear-gradient(#e8f6ff88,transparent 48%,#03162cf2)}
-:root[data-scene=dark]{--ink:#fff;--accent:#bfdefc;--text:#edf4ff;--muted:#c0d4ea;--paper:#0a2038f5;--shade:linear-gradient(#061738aa,transparent 52%,#03162cf2)}
+/* One document-anchored scene from the masthead to the last links.
+   Both the still and the GPU draw put the shoreline at --waterline. */
 :root[data-phase=blue]{--photo:url(/assets/scenes/pier-blue.webp)}
-[data-scene=dark] .scene-note,.scene-note{background:#041426}
-/* Keep text contrast at the top. The city and river end above the work section. */
-.landing::before{
-  background:linear-gradient(#e0f2ff77,transparent calc(var(--work-top,66svh) - 27svh));
+#ny-time{
+  justify-self:end;display:flex;align-items:center;gap:8px;white-space:nowrap;
+  font-size:14px;font-variant-numeric:tabular-nums;font-weight:500;
 }
-[data-scene=dark] .landing::before{
-  background:linear-gradient(#0216387a,#02153755 calc(var(--work-top,66svh) - 38svh),transparent calc(var(--work-top,66svh) - 24svh));
+#ny-time::before{content:"";width:6px;height:6px;border-radius:50%;background:#128065}
+[data-scene=dark] #ny-time::before{background:#69e6bc}
+.landing{
+  isolation:isolate;overflow:clip;
+  --sky-shade:linear-gradient(#e0f2ff66,transparent var(--intro-end,36svh));
+  --waterline:max(550px,61svh);
+  --still-width:max(100%,calc(2.34 * var(--waterline)));
+  /* Keep the text legible even before the first image bytes arrive. */
+  background:
+    var(--photo) center top / var(--still-width) calc(2 * var(--waterline)) no-repeat,
+    linear-gradient(var(--sky) var(--intro-end,32svh),#183f5e var(--waterline),#041426);
+}
+.landing:has(#flight:not([hidden])){background:none}
+.landing #flight{position:absolute;height:100%}
+.landing::before{
+  content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+  background:var(--sky-shade),linear-gradient(transparent var(--waterline),
+    #04142642 calc(var(--waterline) + 30px),#0414269c calc(var(--waterline) + 85px),
+    #041426bb 84%,#041426 100%);
+}
+[data-scene=dark] .landing{
+  --sky-shade:linear-gradient(#02163877,#02153796 var(--intro-end),transparent calc(var(--intro-end) + 135px));
 }
 [data-scene=dark] .hero{text-shadow:0 1px 6px #06173a55}
-.modes{position:relative;white-space:nowrap}
-.modes button{padding-inline:12px}
-#ny-time{position:absolute;top:calc(100% + 4px);right:12px;font-size:12px;font-variant-numeric:tabular-nums}
-.modes [data-mode=live]::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
-.modes [data-mode=live][aria-pressed=true]::before{background:#36bd87}
-.home-page{--scene-space:max(305px,36svh)}
-.hero{padding-top:1svh}
-.hero h1{font-size:clamp(68px,min(9vw,13svh),152px)}
-@media(max-width:960px){.modes button{padding-inline:8px;font-size:13px}.primary-nav{gap:14px}}
+.featured{text-shadow:0 1px 5px #01152a70}
+@media(max-width:960px){.primary-nav{gap:14px}}
 @media(max-width:760px){
-  .hero h1{font-size:clamp(55px,16vw,90px)}
+  .landing{--waterline:max(450px,54svh)}
+  #ny-time{font-size:13px}
   .primary-nav{gap:8vw}
-  .mast{row-gap:13px}
-  .home-page{--scene-space:max(248px,31svh)}
-  #ny-time{font-size:10px}
 }
-@media(max-width:360px){.modes button{padding-inline:6px;font-size:12px}}
-body:has(.landing) #flight,
-body:has(.landing)::before{position:absolute;height:var(--scene-bottom,max(520px,68svh));background-size:100% 100%}
-/* With no module, use a shorter still above the stacked project list. */
-@media(max-width:760px){
-  :root:not([data-scene]) body:has(.landing)::before{height:max(488px,61svh)}
-}
-.section-header{position:relative;isolation:isolate}
-.landing{overflow:clip}
-@media(max-width:760px){
+@media(max-width:540px){
   :root{--photo:url(/assets/scenes/pier-day-phone.webp)}
   :root[data-scene=dark]{--photo:url(/assets/scenes/pier-night-phone.webp)}
   :root[data-phase=blue]{--photo:url(/assets/scenes/pier-blue-phone.webp)}
+  .landing{--still-width:max(100%,calc(.83 * var(--waterline)))}
 }
 
-/* The loading status occupies only the strip below the piers. */
+/* The loader only occupies the open water above the project links. */
 .sky-load{
-  position:absolute;inset-inline:0;top:calc(var(--scene-bottom) - var(--river-height));
-  height:var(--river-height);display:flex;align-items:center;justify-content:center;gap:14px;
-  pointer-events:none;background:linear-gradient(90deg,transparent,#041426c9 39% 61%,transparent);
+  position:absolute;inset-inline:0;top:var(--waterline);
+  height:var(--river-height,54px);display:flex;align-items:center;justify-content:center;gap:14px;
+  pointer-events:none;text-shadow:0 1px 5px #02152b;
   color:#f2f8ff;font-size:12px;line-height:1;font-weight:500;letter-spacing:.012em;
   transition:opacity .26s ease .18s;
 }
@@ -233,5 +229,5 @@ body:has(.landing)::before{position:absolute;height:var(--scene-bottom,max(520px
 .sky-load progress::-moz-progress-bar{background:linear-gradient(90deg,#88cbff,#f4fbff);border-radius:2px}
 .sky-load output{width:4ch;font-variant-numeric:tabular-nums;text-align:right}
 @media(max-width:760px){
-  .sky-load{gap:11px;font-size:11px;background:#04142699}
+  .sky-load{gap:11px;font-size:11px}
 }
