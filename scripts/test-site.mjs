@@ -85,14 +85,43 @@ try {
       for (const url of new Set(locals)) assert.ok((await fetch(base+url)).ok,'missing local path '+url);
       if(path==='/') {
         assert.equal(await p.$eval('#flight', e=>e.hidden),true)
-        const summary = '.scene-note summary'
-        assert.equal(await p.$eval(summary,e=>e.textContent),'cool site, huh?')
-        assert.equal(await p.$eval('.scene-note',e=>e.open),false)
-        await p.focus(summary)
+        const trigger='#scene-open'
+        const dialog='#scene-dialog'
+        const activate=selector=>name==='mobile'?p.tap(selector):p.click(selector)
+        assert.equal(await p.$eval(trigger,e=>e.textContent),'cool site, huh?')
+        assert.equal(await p.$eval(dialog,e=>e.open),false)
+        await p.focus(trigger)
+        const position=await p.evaluate(()=>scrollY)
         await p.keyboard.press('Enter')
-        await p.waitForSelector('.scene-note[open] p',{visible:true})
-        await p.keyboard.press('Space')
-        await p.waitForSelector('.scene-note:not([open])')
+        await p.waitForSelector(dialog+':modal',{visible:true})
+        assert.equal(await p.evaluate(()=>document.activeElement.id),'scene-close')
+        assert.ok(await p.$eval(dialog,e=>{
+          const title=document.getElementById(e.getAttribute('aria-labelledby'))
+          const box=e.getBoundingClientRect()
+          const start=e.querySelector('p').getBoundingClientRect()
+          return title?.textContent==='Behind the skyline' && box.top>=0 && box.bottom<=innerHeight
+            && start.top<innerHeight && e.scrollWidth===e.clientWidth
+        }),'story should open in view')
+        await p.screenshot({path:resolve(report,'scene-story-'+name+'.png')})
+        await p.keyboard.press('Tab')
+        assert.ok(await p.evaluate(()=>document.activeElement.closest('#scene-dialog')!==null))
+        await activate('.scene-credits summary')
+        await p.waitForSelector('.scene-credits[open] a',{visible:true})
+        assert.ok(await p.$eval('.scene-credits',e=>e.querySelectorAll('li').length===6))
+        await p.keyboard.press('Escape')
+        await p.waitForSelector(trigger+':focus')
+        assert.equal(await p.evaluate(()=>scrollY),position)
+        await activate(trigger)
+        await p.waitForSelector(dialog+':modal')
+        assert.ok(await p.$eval('.scene-body',e=>e.scrollTop===0&&!e.querySelector('details').open))
+        await activate('#scene-close')
+        await p.waitForSelector(trigger+':focus')
+        await activate(trigger)
+        await p.waitForSelector(dialog+':modal')
+        if(name==='mobile')await p.touchscreen.tap(5,5)
+        else await p.mouse.click(5,5)
+        await p.waitForSelector(trigger+':focus')
+        assert.equal(await p.$eval(dialog,e=>e.open),false)
         await p.evaluate(()=>window.scrollTo(0,0))
       }
       if(path!=='/') assert.equal(await p.$eval('[aria-current="page"]',e=>e.pathname),path)
@@ -173,8 +202,10 @@ try {
   const noJS=await browser.createBrowserContext();const p=await noJS.newPage();
   await p.setJavaScriptEnabled(false);await p.goto(base+'/');
   assert.ok(await p.$('h1'));assert.ok(await p.$('.primary-nav a'));
-  await p.click('.scene-note summary')
-  assert.ok(await p.$('.scene-note[open]'))
+  await p.click('.scene-fallback>summary')
+  assert.ok(await p.$('.scene-fallback[open]'))
+  await p.click('.scene-credits summary')
+  assert.ok(await p.$('.scene-credits[open] a'))
   await p.goto(base+'/work/');await p.click('#mural summary');assert.ok(await p.$('#mural details[open]'));
   await noJS.close();
   // JS module unavailable: no persistent inline CSS visibility gate.
@@ -184,6 +215,8 @@ try {
   await q.goto(base+'/',{waitUntil:'networkidle0'});
   assert.equal(await q.$eval('.primary-nav',e=>getComputedStyle(e).opacity),'1');
   assert.ok(await q.$eval('h1',e=>e.textContent.includes("Jeremy Hi")));
+  await q.click('.scene-fallback>summary')
+  assert.ok(await q.$('.scene-fallback[open] .scene-story'))
   await blocked.close();
   console.log('PASS: local links, share metadata, desktop/mobile layout, deep links, keyboard, no-JS and blocked-module navigation');
 } finally {
