@@ -6,6 +6,8 @@ async function watchCamera(page) {
   await page.evaluateOnNewDocument(()=>{
     const proto=WebGL2RenderingContext.prototype
     const lookup=proto.getUniformLocation, write=proto.uniform1f
+    window.cameraFrames=0
+    window.shiftedFrames=0
     const offsets=new WeakSet()
     proto.getUniformLocation=function(program,name){
       const location=lookup.call(this,program,name)
@@ -13,7 +15,11 @@ async function watchCamera(page) {
       return location
     }
     proto.uniform1f=function(location,value){
-      if(offsets.has(location))window.cameraOffset=value
+      if(offsets.has(location)){
+        window.cameraFrames++
+        if(value!==0)window.shiftedFrames++
+        window.cameraOffset=value
+      }
       return write.call(this,location,value)
     }
   })
@@ -162,10 +168,15 @@ async function testTouch(browser,base) {
       continue
     }
     await p.waitForSelector('html[data-scene='+mode+'] '+selector)
+    // Wait for resumed drawing after the theme transition before tapping.
+    const frames=await p.evaluate(()=>window.cameraFrames)
+    await p.waitForFunction(n=>window.cameraFrames>=n+2,{},frames)
     const {x,y}=await (await p.$(selector)).clickablePoint()
     assert.equal(await p.$eval(selector,b=>b.offsetWidth>=innerWidth*.75 && b.querySelector('span').getClientRects().length===0),true)
+    const shifts=await p.evaluate(()=>window.shiftedFrames)
     await p.touchscreen.tap(x-100,y)
-    await waitShift(true)
+    // Count submitted offsets even if the preview ends during the tap.
+    await p.waitForFunction(n=>window.shiftedFrames>n,{timeout:5000},shifts)
     await waitShift(false)
     await p.touchscreen.touchStart(x,y)
     await p.touchscreen.touchMove(x+110,y+3)
