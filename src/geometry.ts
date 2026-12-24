@@ -27,10 +27,10 @@ export function geometry(dark:boolean,small:boolean){
   if(dark){
     grid(10,8,(x,y)=>[x,y,0,0])
     blades.forEach(([x0,y0,x1,y1,ax,ay],i)=>{
-      const w=x1-x0+10,h=y1-y0+10
+      const w=x1-x0+16,h=y1-y0+16
       const spacing=small?9:6
       grid(Math.ceil(w/spacing),Math.ceil(h/spacing),(u,v)=>{
-        const x=x0-5+u*w,y=y0-5+v*h
+        const x=x0-8+u*w,y=y0-8+v*h
         return [x/1024,y/683,i+1,Math.min(1,Math.hypot(x-ax,y-ay)/Math.max(w,h))]
       })
     })

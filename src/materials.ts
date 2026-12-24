@@ -6,7 +6,7 @@ uniform int pass;
 uniform sampler2D field;
 uniform vec2 scale, sway[10];
 uniform float time, parallax;
-uniform sampler2D slopes,exposure;
+uniform sampler2D slopes,exposure,understory;
 uniform float reliefWeight;
 
 uniform vec4 cameraOrbit;
@@ -73,8 +73,13 @@ void main(){
     float flex=data.w*data.w;
     vec2 angle=sway[id]*data.w;
     angle.y+=.003*flex*sin(time*3.1+data.z*1.7-data.w*2.);
-    pos.xy+=angle*z;
-    pos.z+=angle.y*.97+data.w*.003*sin(time*2.1+data.z*5.+uv.x*29.);
+    // Both meshes stay registered where adjacent leaves share a seam.
+    ivec2 size=textureSize(understory,0);
+    ivec2 at=clamp(ivec2(uv*vec2(size)),ivec2(0),size-1);
+    int encoded=int(round(texelFetch(understory,at,0).r*255.));
+    float freedom=float(encoded%24)/23.;
+    pos.xy+=angle*z*freedom;
+    pos.z+=freedom*(angle.y*.97+data.w*.003*sin(time*2.1+data.z*5.+uv.x*29.));
     gl_Position=vec4(pos.xy*scale,pos.z-2.,pos.z);
   }else{
     // Gravity with velocity-proportional drag. Rain passes in front of
@@ -100,7 +105,7 @@ precision highp int;
 precision highp sampler3D;
 uniform int pass;
 uniform float time;
-uniform sampler2D albedo,field,slopes,relief,exposure,strata,southWall;
+uniform sampler2D albedo,field,slopes,relief,exposure,strata,southWall,understory;
 uniform vec4 cameraOrbit;
 uniform sampler3D flow,vapor,wisps;
 uniform int samples;
@@ -366,16 +371,23 @@ void main(){
     return;
   }
   if(pass==2){color=vec4(.78,.92,.97,strength);return;}
-  vec3 m=texture(field,uv).rgb;
+  vec3 layer=texture(understory,uv).rgb;
+  float edge=(layer.g*255.-128.)/23.;
   vec3 base=texture(albedo,uv).rgb;
-  if(software){
-    // Keep blade motion and rain, but skip per-pixel mist and refraction.
-    if(id!=0 && abs(m.r*255.-float(id)*24.)>2.)discard;
-    color=vec4(base*(id==0 && m.r>.02?.88:1.),1.);
-  }else if(id==0){
-    color=vec4(mist(base*(m.r>.02?.88:1.)),1.);
-  }else{
-    if(abs(m.r*255.-float(id)*24.)>2.)discard;
-    color=vec4(mist(forest(base,m)),1.);
+  if(id==0){
+    // The canopy contains only stationary foliage. Where a blade moves
+    // away, reveal shaded light sampled outside all nine silhouettes.
+    vec3 shade=vec3(.68,1.,.81)*layer.b;
+    vec3 background=mix(base,shade,smoothstep(-1.75,-.18,edge));
+    color=vec4(software?background:mist(background),1.);
+    return;
   }
+  ivec2 size=textureSize(understory,0);
+  ivec2 at=clamp(ivec2(uv*vec2(size)),ivec2(0),size-1);
+  int owner=1+(int(round(texelFetch(understory,at,0).r*255.))/24);
+  float feather=clamp(fwidth(edge)*.56,.28,1.35);
+  float coverage=smoothstep(-feather,feather,edge);
+  if(owner!=id||coverage<=0.)discard;
+  vec3 material=texture(field,uv).rgb;
+  color=vec4(software?base:mist(forest(base,material)),coverage);
 }`

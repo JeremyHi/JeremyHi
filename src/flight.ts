@@ -49,7 +49,7 @@ async function createRenderer(gl:WebGL2RenderingContext){
   const anisotropy=gl.getExtension('EXT_texture_filter_anisotropic')
   const filterLimit=anisotropy?Math.min(4,gl.getParameter(anisotropy.MAX_TEXTURE_MAX_ANISOTROPY_EXT)):1
   const cache=new Map<string,Promise<WebGLTexture>>()
-  const units=['albedo','field','flow','vapor','slopes','relief','exposure','strata','wisps','southWall']
+  const units=['albedo','field','flow','vapor','slopes','relief','exposure','strata','wisps','southWall','understory']
   const volume=(unit:number)=>unit===2||unit===3||unit===8
   units.forEach((name,i)=>gl.uniform1i(uniform(name),i))
   gl.uniform1i(uniform('software'),Number(software))
@@ -87,9 +87,8 @@ async function createRenderer(gl:WebGL2RenderingContext){
           gl.generateMipmap(target)
           gl.texParameteri(target,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
         }else{
-          const filter=name==='canopy.png'?gl.NEAREST:gl.LINEAR
-          gl.texParameteri(target,gl.TEXTURE_MIN_FILTER,filter)
-          gl.texParameteri(target,gl.TEXTURE_MAG_FILTER,filter)
+          gl.texParameteri(target,gl.TEXTURE_MIN_FILTER,gl.LINEAR)
+          gl.texParameteri(target,gl.TEXTURE_MAG_FILTER,gl.LINEAR)
         }
       }
       return tex
@@ -120,11 +119,11 @@ async function createRenderer(gl:WebGL2RenderingContext){
     quality=next
     gl.uniform1i(samples,software?2:Math.max(2,(small?4:8)-quality*2))
   }
-  function resize(explore:boolean){
+  function resize(explore:boolean,dark:boolean){
     const w=canvas.clientWidth,h=canvas.clientHeight
     if(!w||!h)return
-    const budget=software?250000:explore?(small?1700000:4000000):(small?750000:2200000)
-    const ceiling=software?1:explore?2.5:small?1.35:1.5
+    const budget=software?250000:dark?(small?1650000:3600000):explore?(small?1700000:4000000):(small?750000:2200000)
+    const ceiling=software?1:dark?2.25:explore?2.5:small?1.35:1.5
     const ratio=Math.min(devicePixelRatio,ceiling,Math.sqrt(budget/(w*h)))*.86**Math.max(0,quality-1)
     if(canvas.width!==Math.round(w*ratio)||canvas.height!==Math.round(h*ratio)){
       canvas.width=Math.round(w*ratio)
@@ -140,8 +139,9 @@ async function createRenderer(gl:WebGL2RenderingContext){
   gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA)
   async function prepare(dark:boolean){
     const compact=matchMedia('(max-width:799px),(pointer:coarse)').matches
-    const name=dark?(compact?'dark-small.webp':'dark-still.webp'):(compact?'light-small.webp':'light-still.webp')
+    const name=dark?(compact||gl.getParameter(gl.MAX_TEXTURE_SIZE)<3840?'foliage-compact.webp':'foliage-large.webp'):(compact?'light-small.webp':'light-still.webp')
     const names=dark?[name,'canopy.png',null,'vapor.png']:[name,'range.png','air.png','vapor.png','slopes.png',null,null,null,'wisps.png']
+    if(dark)names[units.indexOf('understory')]='understory.png'
     const maps=await Promise.all(names.map((filename,i)=>filename?texture(filename,i):null))
     let detailFade=0
     // The original view can render immediately while the hidden faces load.
@@ -157,7 +157,7 @@ async function createRenderer(gl:WebGL2RenderingContext){
     if(!meshes.has(dark))meshes.set(dark,upload(geometry(dark,small)))
     const mesh=meshes.get(dark)!
     return (time:number,dt:number,offset=0)=>{
-      const size=resize(!!explore||!!orbit?.returning)
+      const size=resize(!!explore||!!orbit?.returning,dark)
       if(!size)return
       const {w,h}=size
       maps.forEach((tex,i)=>{
@@ -194,13 +194,13 @@ async function createRenderer(gl:WebGL2RenderingContext){
           }
         }
         gl.uniform2fv(sway,bend)
+        gl.enable(gl.BLEND)
       }
       gl.uniform1i(pass,Number(dark))
       gl.bindVertexArray(mesh.vao)
       gl.drawElements(gl.TRIANGLES,mesh.count,gl.UNSIGNED_INT,0)
       gl.bindVertexArray(null)
       if(dark){
-        gl.enable(gl.BLEND)
         gl.depthMask(false)
         gl.uniform1i(pass,2)
         gl.drawArrays(gl.LINES,0,2*Math.min(quality?700:1800,Math.round(w*h/670)))
@@ -227,14 +227,17 @@ function tick(now:number){
   if((!draw&&!explore)||paused||document.hidden)return
   const delta=now-last
   // Carry fractional frame time forward on 90 and 144 Hz displays.
-  const period=1000/(explore||orbit?.returning?60:30)
+  const fullRate=explore||orbit?.returning||root.dataset.scene==='dark'
+  const period=1000/(fullRate?60:30)
   if(now>=due-1){
-    due=Math.max(due+period,now+period*.5)
+    due=Math.max(due+period,now+1)
     const dt=Math.min(.066,delta/1000)
     time+=dt
     ;(explore??draw)?.(time,dt,drag?.sample(now))
     last=now
-    const late=delta>(explore||orbit?.returning?25:54)
+    // A steady 30 Hz browser clock cannot gain frames from fewer pixels.
+    const capped=fullRate&&Math.abs(delta-1000/30)<1.2
+    const late=!capped&&delta>(fullRate?25:54)
     slow=late?slow+1:Math.max(0,slow-1)
     stable=late?0:stable+1
     if(slow>9){renderer?.adjust(1);slow=0}
@@ -253,7 +256,7 @@ function play(){
   syncDrag()
   cancelAnimationFrame(frame)
   last=performance.now()
-  due=last+1000/(explore||orbit?.returning?60:30)
+  due=last+1000/(explore||orbit?.returning||root.dataset.scene==='dark'?60:30)
   if((!scrollTimer||explore)&&!paused&&(draw||explore)&&!reduced.matches&&!document.hidden)frame=requestAnimationFrame(tick)
 }
 let transition:ViewTransition|undefined

@@ -6,12 +6,12 @@ const root='_site/assets'
 const bundle=root+'/js/dist/flight.js', style=root+'/css/style.css'
 let js=await readFile(bundle,'utf8'),css=await readFile(style,'utf8')
 await mkdir(root+'/scenes/maps',{recursive:true})
-for(const name of ['air.png','vapor.png','range.png','slopes.png','relief.webp','exposure.png','strata.webp','aconcagua.webp','wisps.png','canopy.png',
+for(const name of ['air.png','vapor.png','range.png','slopes.png','relief.webp','exposure.png','strata.webp','aconcagua.webp','wisps.png','canopy.png','understory.png','foliage-compact.webp','foliage-large.webp',
   'light-small.webp','light-still.webp','dark-small.webp','dark-still.webp']){
   const source=root+'/scenes/'+name
   const hash=createHash('sha256').update(await readFile(source)).digest('hex').slice(0,16)
   const url='maps/'+name.replace('.', '.'+hash+'.')
-  if(!js.includes(name)||/^(light|dark)-/.test(name)&&!css.includes(name))throw Error('Missing scene reference '+name)
+  if((!name.startsWith('dark-')&&!js.includes(name))||(/^(light|dark)-/.test(name)&&!css.includes(name)))throw Error('Missing scene reference '+name)
   js=js.replaceAll(name,url)
   css=css.replaceAll('/assets/scenes/'+name,'/assets/scenes/'+url)
   await copyFile(source,root+'/scenes/'+url)
