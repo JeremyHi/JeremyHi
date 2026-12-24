@@ -19,7 +19,8 @@
   },
   "license": "ISC",
   "dependencies": {
-    "@chenglou/pretext": "^0.0.8"
+    "@chenglou/pretext": "^0.0.8",
+    "suncalc": "^2.1.4"
   },
   "devDependencies": {
     "puppeteer-core": "^24.40.0",

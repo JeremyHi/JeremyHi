@@ -11,17 +11,11 @@ og_image: /assets/og/home.jpg
     <p class="role">Software engineer &amp; builder</p>
     <p>I build global payment systems at <a href="https://muralpay.com/">Mural Pay</a>. <span>On my own time, I build <a href="https://propheseer.com/">Propheseer</a>.</span></p>
   </header>
-  <div class="scene-slot">
-    <div class="scene-drag" hidden>
-      <button type="button" aria-label="Explore scenery" aria-describedby="explore-help">
-        <span aria-hidden="true">Explore scenery · ← →</span>
-      </button>
-      <span class="visually-hidden" id="explore-help">Drag sideways to change perspective. Tap, press Enter or use the arrow keys to preview. Escape resets the view.</span>
-    </div>
-    <button type="button" id="explore-mountains" hidden aria-haspopup="dialog">
-      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></svg>
-      <span aria-live="polite">Explore mountains</span>
-    </button>
+  <div class="scene-slot" aria-hidden="true"></div>
+  <div class="sky-load" hidden>
+    <label for="sky-progress">Loading skyline</label>
+    <progress id="sky-progress" max="100" value="0"></progress>
+    <output aria-hidden="true">0%</output>
   </div>
   <section class="featured" aria-labelledby="featured-heading">
     <div class="section-header">

@@ -1,5 +1,5 @@
 :root {
-  --photo:url(/assets/scenes/light-still.webp);
+  --photo:url(/assets/scenes/pier-day.webp);
   --ink:#082540;
   --text:#203f56;
   --accent:#064d79;
@@ -11,11 +11,11 @@
   --display:650 1em/.99 "Helvetica Neue",Arial,sans-serif;
   --font:"Helvetica Neue",Arial,sans-serif;
   --heading:var(--ink);
-  background:#15324a;
+  background:#041426;
 }
 :root[data-scene=dark] {
   color-scheme:dark;
-  --photo:url(/assets/scenes/dark-still.webp);
+  --photo:url(/assets/scenes/pier-night.webp);
   --ink:#fffcf0;
   --text:#e3eee6;
   --accent:#bfe8ce;
@@ -53,7 +53,7 @@ a:hover,[aria-current],.hero p a,.scene-note a,.project-detail-body a{text-decor
 .mark:hover{text-decoration:none}
 nav,.modes,.modes button,.base,.section-header,.featured-project{display:flex;align-items:center}
 nav{gap:clamp(18px,3vw,50px);font-weight:500}
-nav a,#motion{padding:10px 0}
+nav a{padding:10px 0}
 .modes{justify-self:end;border:1px solid var(--line);padding:4px;border-radius:40px;background:#ffffff30}
 .modes button{font-size:14px;font-weight:500;gap:7px;padding:8px 16px;border-radius:40px}
 .modes button[aria-pressed=true]{background:var(--paper);box-shadow:0 2px 8px #08254020}
@@ -100,9 +100,6 @@ body:has(.landing)::after{display:none}
 .scene-note p{max-width:min(88%,62ch);margin:auto;padding:12px 0 30px;text-wrap:pretty}
 .scene-note strong{display:block;color:white;font-size:16px;margin-bottom:4px}
 .base nav{margin-left:auto;gap:22px}
-#motion{display:flex;align-items:center;gap:.55em;white-space:nowrap}
-#motion::before{content:"";width:.28em;height:.8em;border-inline:2px solid}
-#motion.paused::before{width:0;height:0;border:.42em solid transparent;border-left:.68em solid currentColor;border-right:0}
 .subpage{width:min(820px,92%);padding:clamp(22px,5vw,65px);background:var(--paper);margin:3vh auto 6vh;border-radius:24px;color:var(--text)}
 .subpage a,.toggle{color:var(--accent)}
 .subpage-header{margin-bottom:32px}
@@ -164,87 +161,77 @@ details[open]:not(.closing) .toggle::after { transform:rotate(0); }
   .base{flex-wrap:wrap}
   .directory-row{gap:7px;font-size:14px}
   .directory-row span:nth-child(2){font-size:12px}
-  .landing::before{background:linear-gradient(#dbf4ff85,#f4faffab 35%,transparent 46%,#01142bdf 59%,#01142bf5)}
-  [data-scene=dark] .landing::before{background:linear-gradient(#00140cb0,#01150e96 35%,#01140d45 46%,#001309d9 59%,#00120bed)}
-}
-@media(max-height:740px){
-  /* Keep the text readable as the fixed ridge moves behind the page. */
-  :root:not([data-scene=dark]) .landing::before{
-    background:linear-gradient(#dbf4ff85,#f4faffad 36%,transparent 47%,#01142bda 58%,#01142bf5);
-  }
-}
+ }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
-:root:not([data-scene=dark]) .hero p:last-child{position:relative}
-:root:not([data-scene=dark]) .hero p:last-child::before{
-  content:"";position:absolute;z-index:-1;inset:-90% 0 -100%;margin:auto;width:min(100%,41em);
-  background:radial-gradient(ellipse closest-side,#fafbff99 0%,#f5faff70 48%,transparent);
-}
 @media(min-width:761px) and (max-height:780px){
   .hero{padding-top:2vh}
   .hero h1{font-size:min(9vw,13vh)}
   .role{margin:6px 0 9px}
 }
-::view-transition-old(root),::view-transition-new(root){
-  animation-duration:560ms;
-  animation-timing-function:cubic-bezier(.45,0,.25,1);
-}
-::view-transition{pointer-events:none}
-/* Change typefaces at the midpoint without superimposing their glyphs. */
-.mast{view-transition-name:mast}
-.hero{view-transition-name:intro}
-.featured{view-transition-name:work}
-.base{view-transition-name:base}
-.page-title{view-transition-name:title}
-@keyframes depart{0%{opacity:1}46%,100%{opacity:0}}
-@keyframes arrive{0%,46%{opacity:0}100%{opacity:1}}
-::view-transition-group(*){animation-duration:560ms}
-::view-transition-old(mast),::view-transition-old(intro),::view-transition-old(work),
-::view-transition-old(base),::view-transition-old(title){animation:depart 560ms ease both}
-::view-transition-new(mast),::view-transition-new(intro),::view-transition-new(work),
-::view-transition-new(base),::view-transition-new(title){animation:arrive 560ms ease both}
-@media(max-width:799px),(pointer:coarse){
-  :root{--photo:url(/assets/scenes/light-small.webp)}
-  :root[data-scene=dark]{--photo:url(/assets/scenes/dark-small.webp)}
-}
-
-/* Use the existing opening between the introduction and the project links. */
 .home-page:has(.scene-slot){gap:0}
-.scene-slot{position:relative;display:flex;flex:1 0 var(--scene-space)}
-.scene-drag{display:grid;flex:1 0 var(--scene-space);margin-inline:auto;width:min(100%,100vw - 48px);user-select:none;-webkit-user-select:none}
-.scene-drag,.scene-drag button{touch-action:pan-y pinch-zoom;cursor:grab;-webkit-tap-highlight-color:transparent}
-.scene-drag.dragging,.scene-drag.dragging button{cursor:grabbing}
-.scene-drag button{display:grid;place-items:center;outline:none}
-.scene-drag button span{display:none}
-.scene-drag button:focus-visible span{display:block;background:#071e2de6;color:white;border-radius:20px;padding:5px 12px;outline:2px solid white;font-size:14px}
+.scene-slot{flex:1 0 var(--scene-space);pointer-events:none}
 
-/* The explorer is a transparent modal above the existing WebGL canvas. */
-#explore-mountains{position:absolute;right:0;bottom:6px;min-height:44px;display:flex;align-items:center;gap:8px;padding:0 16px;border:1px solid #defbea55;border-radius:30px;background:#031e18b8;color:#f4fff9;font-size:14px;cursor:pointer;touch-action:manipulation}
-#explore-mountains:hover,#alpine button:hover{background:#19476c}
-#alpine{position:fixed;inset:0;margin:0;padding:0;border:0;max-width:none;max-height:none;width:100%;height:100%;background:none;color:white;touch-action:none;user-select:none;-webkit-user-select:none}
-#alpine::backdrop{background:transparent}
-#alpine button,#alpine p{background:#031810d9;color:white;border:1px solid #ffffff40;border-radius:28px;font-size:14px;line-height:1.4;padding:11px 18px;min-height:44px}
-#alpine button{display:flex;align-items:center;gap:8px}
-#alpine .leave{position:absolute;right:max(20px,env(safe-area-inset-right));top:max(20px,env(safe-area-inset-top))}
-#alpine .orbit-actions{position:absolute;bottom:max(26px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);display:grid;justify-items:center;gap:12px;width:max-content;max-width:94%;text-align:center;pointer-events:none}
-#alpine .orbit-actions button{pointer-events:auto}
-#alpine p{transition:opacity .3s}
-#alpine.touched p{opacity:0}
-html:has(#alpine[open]){overflow:hidden}
-.landing,.scene-note{transition:opacity .55s ease}
-@keyframes viewer-in{from{opacity:0}to{opacity:1}}
-#alpine[open]{animation:viewer-in .48s .12s ease both}
-@media(prefers-reduced-motion:reduce){#alpine[open]{animation:none}}
-body:has(#alpine[open]) :is(.landing,.scene-note){opacity:0;pointer-events:none}
+/* Pier 1 */
+:root{--shade:linear-gradient(#e8f6ff88,transparent 48%,#03162cf2)}
+:root[data-scene=dark]{--ink:#fff;--accent:#bfdefc;--text:#edf4ff;--muted:#c0d4ea;--paper:#0a2038f5;--shade:linear-gradient(#061738aa,transparent 52%,#03162cf2)}
+:root[data-phase=blue]{--photo:url(/assets/scenes/pier-blue.webp)}
+[data-scene=dark] .scene-note,.scene-note{background:#041426}
+/* Keep text contrast at the top. The city and river end above the work section. */
+.landing::before{
+  background:linear-gradient(#e0f2ff77,transparent calc(var(--work-top,66svh) - 27svh));
+}
+[data-scene=dark] .landing::before{
+  background:linear-gradient(#0216387a,#02153755 calc(var(--work-top,66svh) - 38svh),transparent calc(var(--work-top,66svh) - 24svh));
+}
+[data-scene=dark] .hero{text-shadow:0 1px 6px #06173a55}
+.modes{position:relative;white-space:nowrap}
+.modes button{padding-inline:12px}
+#ny-time{position:absolute;top:calc(100% + 4px);right:12px;font-size:12px;font-variant-numeric:tabular-nums}
+.modes [data-mode=live]::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.modes [data-mode=live][aria-pressed=true]::before{background:#36bd87}
+.home-page{--scene-space:max(305px,36svh)}
+.hero{padding-top:1svh}
+.hero h1{font-size:clamp(68px,min(9vw,13svh),152px)}
+@media(max-width:960px){.modes button{padding-inline:8px;font-size:13px}.primary-nav{gap:14px}}
+@media(max-width:760px){
+  .hero h1{font-size:clamp(55px,16vw,90px)}
+  .primary-nav{gap:8vw}
+  .mast{row-gap:13px}
+  .home-page{--scene-space:max(248px,31svh)}
+  #ny-time{font-size:10px}
+}
+@media(max-width:360px){.modes button{padding-inline:6px;font-size:12px}}
+body:has(.landing) #flight,
+body:has(.landing)::before{position:absolute;height:var(--scene-bottom,max(520px,68svh));background-size:100% 100%}
+/* With no module, use a shorter still above the stacked project list. */
+@media(max-width:760px){
+  :root:not([data-scene]) body:has(.landing)::before{height:max(488px,61svh)}
+}
+.section-header{position:relative;isolation:isolate}
+.landing{overflow:clip}
+@media(max-width:760px){
+  :root{--photo:url(/assets/scenes/pier-day-phone.webp)}
+  :root[data-scene=dark]{--photo:url(/assets/scenes/pier-night-phone.webp)}
+  :root[data-phase=blue]{--photo:url(/assets/scenes/pier-blue-phone.webp)}
+}
 
-#alpine{cursor:grab}
-#alpine.moving{cursor:grabbing}
-#alpine .bearing{position:absolute;left:18px;top:max(20px,env(safe-area-inset-top));pointer-events:none;font-size:15px;font-weight:500;padding:12px 17px;border-radius:26px}
-#alpine output{margin-left:10px;opacity:.84;font-variant-numeric:tabular-nums}
-#alpine .orbit-bar{display:flex;align-items:center;padding:4px;border-radius:30px;pointer-events:auto}
-#alpine .bearing,#alpine .orbit-bar,#alpine .leave,#alpine p,#explore-mountains{background:#082340db;color:#fff}
-#alpine .orbit-bar button{background:none;justify-content:center;padding:8px clamp(7px,2vw,16px);min-width:44px;border:0}
-#alpine .orbit-bar button:hover,#alpine .orbit-bar button:focus-visible{background:#ffffff35}
-#alpine [data-view=in],#alpine [data-view=out]{font-size:22px;line-height:1}
-#alpine .bearing,#alpine button{cursor:pointer}
-#alpine output{display:inline-block;min-width:4ch}
-@media(max-width:360px){#alpine .orbit-bar button{font-size:12px;padding-inline:6px}#alpine p{font-size:12px}}
+/* The loading status occupies only the strip below the piers. */
+.sky-load{
+  position:absolute;inset-inline:0;top:calc(var(--scene-bottom) - var(--river-height));
+  height:var(--river-height);display:flex;align-items:center;justify-content:center;gap:14px;
+  pointer-events:none;background:linear-gradient(90deg,transparent,#041426c9 39% 61%,transparent);
+  color:#f2f8ff;font-size:12px;line-height:1;font-weight:500;letter-spacing:.012em;
+  transition:opacity .26s ease .18s;
+}
+.sky-load.complete{opacity:0}
+.sky-load progress{
+  appearance:none;border:0;width:clamp(98px,18vw,178px);height:3px;
+  background:#d2e4fa42;border-radius:2px;overflow:hidden;accent-color:#c4e7ff;
+}
+.sky-load progress::-webkit-progress-bar{background:transparent}
+.sky-load progress::-webkit-progress-value{background:linear-gradient(90deg,#88cbff,#f4fbff);border-radius:2px}
+.sky-load progress::-moz-progress-bar{background:linear-gradient(90deg,#88cbff,#f4fbff);border-radius:2px}
+.sky-load output{width:4ch;font-variant-numeric:tabular-nums;text-align:right}
+@media(max-width:760px){
+  .sky-load{gap:11px;font-size:11px;background:#04142699}
+}

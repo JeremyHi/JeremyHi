@@ -30,7 +30,7 @@ The [benchmark](docs/benchmark.md) covers generator performance and parity. IONO
 - `_includes/`: project card, featured-work card, shared favicon paths
 - `_layouts/`: shared metadata and project share/redirect layout
 - `work/<slug>/index.html`: stable OG share URLs; retain all existing slug/anchor IDs
-- `assets/css/style.css`: mountain and rainforest themes, focus, contrast, responsive layout
+- `assets/css/style.css`: Pier 1 day, blue hour and night themes, focus, contrast, responsive layout
 - `src/`: native disclosure/share enhancement and optional ambient background
 - `assets/favicon/`, `site.webmanifest`, `assets/og/`: actual served assets
 - `scripts/generate-og-image.cjs`: after changing OG card copy, run `npm run og:generate`, inspect the JPEGs (1200×630, <100 KB) and icons, and commit them. For one card, use `npm run og:generate -- mural`. Run `npm run render` to copy the updated assets into the preview.
@@ -55,3 +55,26 @@ Use a topic branch from `master`. Open a draft PR against `master`; attach test 
 After validation, pushes to master automatically publish the tested _site to IONOS. See [deployment and rollback](docs/deployment.md) for configuration, verification and recovery.
 
 Site code is MIT licensed. The legacy fonts, logo and scale script preserve URLs from jekyll-theme-minimal 0.2.0. See [theme terms](docs/minimal-LICENSE.txt) and [Noto Sans license](docs/noto-LICENSE.txt).
+
+## Pier 1 preview
+
+Open `/?view=blue` to preview twilight or `/?view=live` to follow New York time. The static site uses the device clock, SunCalc and the America/New_York zone. Live recalculates the solar position at Pier 1 every 15 seconds while visible. The camera and photographic river strip stay fixed. The page uses a still for reduced motion, data saving or unavailable WebGL 2.
+
+- `src/city.ts` builds simplified oriented volumes from NYC Building Footprints with custom towers and bridge details. `node scripts/scenes/pier.mjs` refreshes the model data. Recheck the framing before accepting changes.
+- `src/harbor.ts` and `src/pier.ts` shade the view. The façades use representative samples. Each lossless WebP building atlas has 21 façade samples and the quay. The day and night atlases are each 8192 pixels wide on capable desktops and 4096 on mobile or smaller GPUs. The 4096-pixel cloud map includes the still river strip. On first load the progress bar over the river measures download bytes, texture uploads and the first draw. Only twilight needs both building atlases.
+- To rebuild the atlases offline, install Sharp in a temporary directory, copy the two bake scripts there and run these commands from the repository root. Use the two original city panoramas credited on the homepage and Poly Haven’s 8192 × 4096 tonemapped Kloofendal 48d Partly Cloudy (Pure Sky) JPEG.
+
+```bash
+node /path/to/pier-textures.mjs /path/to/02096p.jpg /path/to/2015-panorama.jpg
+node /path/to/pier-sky.mjs /path/to/kloofendal_48d_partly_cloudy_puresky.jpg /path/to/02096p.jpg /path/to/2015-panorama.jpg
+```
+
+After building, run the preview. The following scripts accept `PREVIEW_URL` and `CHROME_BIN`.
+
+- `node scripts/scenes/pier-stills.mjs` generates the responsive fallback stills with Chrome and cwebp. Build again to fingerprint them.
+- `node scripts/test-skyline-load.mjs` exercises progress on throttled connections and simulates a failed texture request.
+- `node scripts/test-pier-time.mjs` checks time zones, twilight and daylight saving transitions.
+- `node scripts/measure-scenes.mjs` measures cold scene transfers, initial draw submission and idle draws.
+- `node scripts/scenes/compare-pier.mjs` compares rendered façade crops against high quality JPEG alternatives saved by the offline bake under `test-results/`.
+
+The adapted photographic textures and skyline renders are CC BY-SA 4.0. See the homepage credits for original authors and licenses. SunCalc terms are in `assets/scenes/suncalc-LICENSE.txt`.
