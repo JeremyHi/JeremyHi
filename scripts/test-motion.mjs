@@ -39,7 +39,13 @@ export async function testMotion(browser,base) {
     }
     if(webgl){
       await page.waitForSelector('#flight:not([hidden])')
-      await testPerspective(page)
+      if(mode==='light')await testPerspective(page)
+      else{
+        assert(await page.$('.scene-drag[hidden]'))
+        assert(await page.$('#explore-mountains[hidden]'))
+        await page.mouse.click(8,320)
+        assert.equal(await page.$('dialog[open]'),null)
+      }
       const frame=()=>page.screenshot({clip:{x:50,y:230,width:320,height:200}})
       const original=await frame()
       await new Promise(resolve=>setTimeout(resolve,400))
@@ -95,7 +101,7 @@ async function testPerspective(page) {
   const handle=await page.waitForSelector(selector,{visible:true})
   const {x,y}=await handle.clickablePoint()
   const shift=async (min,max)=>page.waitForFunction((min,max)=>{
-    const gain=document.documentElement.dataset.scene==='dark'?29:39
+    const gain=39
     const dx=window.cameraOffset*innerWidth/(2*gain)
     return dx>=min&&dx<=max
   },{timeout:5000},min,max)
@@ -146,8 +152,15 @@ async function testTouch(browser,base) {
   const waitShift=async active=>p.waitForFunction(active=>{
     return (window.cameraOffset!==0)===active
   },{timeout:5000},active)
-  for(const mode of ['light','dark']){
+  for(const mode of ['dark','light']){
     await p.tap('[data-mode='+mode+']')
+    if(mode==='dark'){
+      await p.waitForSelector('html[data-scene=dark] .scene-drag[hidden]')
+      await p.evaluate(async()=>{if(document.activeViewTransition)await document.activeViewTransition.finished})
+      await p.tap('html[data-scene=dark] .scene-slot')
+      assert.equal(await p.$('dialog[open]'),null)
+      continue
+    }
     await p.waitForSelector('html[data-scene='+mode+'] '+selector)
     const {x,y}=await (await p.$(selector)).clickablePoint()
     assert.equal(await p.$eval(selector,b=>b.offsetWidth>=innerWidth*.75 && b.querySelector('span').getClientRects().length===0),true)

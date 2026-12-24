@@ -4,7 +4,7 @@ Open http://127.0.0.1:4000/ with npm run dev. Switch the two modes in the masthe
 
 ## What is modeled
 
-The renderer projects photographic detail onto five terrain surfaces and nine segmented leaf surfaces over a deeper canopy. Depth is inferred from one view. These are camera-specific reconstructions. Hidden surfaces are approximate and wide camera orbits would expose gaps.
+The renderer projects photographic detail onto a continuous mountain surface and nine segmented leaf surfaces over a deeper canopy. The opening view retains the photographic silhouette. The hidden central terrain blends measured elevations into the reconstructed ridges. The distant mountains and fine rock relief are approximations.
 
 - The mountain camera tracks the center ridge. The cloud shader samples an offline wind sequence and integrates density and sunlight along the viewing ray. The CPU bake uses a 112 × 64 × 20 grid, semi-Lagrangian transport, buoyancy, pressure projection and light attenuation. See [fluid simulation](https://developer.nvidia.com/gpugems/gpugems/part-vi-beyond-triangles/chapter-38-fast-fluid-dynamics-simulation-gpu) and [volume rendering](https://developer.nvidia.com/gpugems/gpugems/part-vi-beyond-triangles/chapter-39-volume-rendering-techniques).
 - In the forest, damped oscillators move individual leaves around their attachment points. Streaks accelerate with drag and are depth-tested. Mist and refractive bead highlights approximate humidity and wet surfaces. Water pooling and collisions are outside this model.
@@ -60,3 +60,30 @@ Compared background frames in Chromium at 390 × 844 and 1440 × 900 with the re
 Compare the [mountain](preview/mountains.jpg) and [forest](preview/rainforest.jpg) layouts. The scene note follows the first screen so the text stays aligned with the shading. The [Work entry](preview/light390work.jpg) describes both engineering and management.
 
 Headless Chromium on a CPU-only Cloud computer used SwiftShader. Three-second samples after warmup measured 20–21 mountain and 24 forest updates per second at 1440 × 900, and 27–28 mountain and 29 forest updates per second at an emulated 390 × 844 with DPR 3. The software path limits the buffer to 250,000 pixels, uses two cloud samples, and skips per-pixel mist and refraction. Accelerated browsers retain their previous effects. These measurements do not establish performance on a physical phone.
+
+## Mountain exploration
+
+On the home page in light mode, choose Explore mountains. The page fades while the same canvas keeps drawing the same photograph, terrain mesh, camera and weather. Drag to orbit or tilt, pinch or scroll to zoom, or choose Valley, Ridge or Summit. Arrow keys and +/− adjust the view. Home returns to the opening view. Escape and Close restore the page. With reduced motion the static background remains until exploration starts, and the camera responds directly to input.
+
+Dark mode keeps its original leaves, wind, rain, mist and pause control. It has no exploration gestures or alternate clearing.
+
+### Aconcagua sources and offline bake
+
+Run `python3 scripts/scenes/aconcagua.py` first to download and check the three source files. Set `ACONCAGUA_CACHE` to override `~/.cache/aconcagua`. The browser only fetches baked maps. A source digest change requires checking the new revision before rebuilding.
+
+- Terrain produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. [Dataset and terms](https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM). The GLO-30 mosaic joins S33 W071 and W070. The summit sample at 32.65333° S, 70.01167° W anchors the model. One scene unit represents 1,650 metres in the measured region. The orbit angle is relative to Valley. Assigning the south wall to 270° is a visual alignment, not a camera survey.
+- [Aconcagua south wall 2020](https://commons.wikimedia.org/wiki/File:Aconcagua_south_wall_2020.jpg) by Dmitry A. Mottl, 5184 × 3456. The derived material maps `assets/scenes/strata.webp` and `assets/scenes/aconcagua.webp` are distributed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Changes include sampling rock and ice regions, removing broad illumination, forming a periodic material and packing local contrast and snow signals into texture channels.
+
+Run `python3 scripts/scenes/extend.py` from the repository root with NumPy, SciPy and Pillow to regenerate `assets/scenes/slopes.png` using the elevation mosaic, ridge profiles and range map. Then run `python3 scripts/scenes/relief.py` with the same dependencies and WebP support. It traces sunlight and estimates snow coverage on the central 3200 × 3200 terrain texture. It also writes `exposure.png` by tracking the highest visible point along each ray from Valley. The red channel stores visibility, green stores fine elevation offsets, and blue stores snow coverage. The visibility mask keeps the original snow and shadow detail on visible faces without painting it across the back of a ridge. The light scene loads this map asynchronously and blends it in over a third of a second. If the upload fails or the texture size exceeds the WebGL limit, the base elevation map still supplies shading. The reverse view illustrates plausible relief and does not represent a geographic survey.
+
+Run `python3 scripts/scenes/strata.py` to bake both the seamless rock and ice material and the continuous south-wall bands from the cached photograph. The three channels encode local contrast at different scales so fine fractures can be tuned separately from the snow boundary. The renderer samples three orientations with weights derived from the slope, using mipmaps to keep detail stable with distance. Run `python3 scripts/scenes/wisps.py` to rebuild the two foreground clouds from the original image and range mask. Each cloud uses 32 slices of 256 × 32 samples. The shader clips the integration interval to the first visible terrain surface and samples distant clouds on the sky dome.
+
+The postrender script fingerprints WebGL maps and shared stills in the static output. Caddy gives fingerprinted files a year of immutable caching.
+
+Run `npm run preview -- --port 4186` after building, then `node scripts/test-orbit.mjs` with Chrome installed. Set CHROME_BIN or SCENE_URL to override the local defaults. The test captures the first 5°, 15° and 30° on each side of Valley and checks mesh reuse, full orbits at normal and maximum zoom, return and WebGL errors. Add `--detail` to capture eighteen maximum-zoom bearings per viewport outside the timed run. It measures draw submissions on the host GPU, including an emulated phone viewport. Physical mobile performance requires device testing.
+
+After the detail run, use `python3 scripts/scenes/check_detail.py` to compare texture contrast in fixed desktop crops with shaded and sunlit areas of Valley. The columns show green-channel mean and standard deviation, then contrast in bands separated by Gaussian blur at 1.1, 4 and 15 pixels. Inspect the images alongside the figures. Additional noise can increase fine contrast, and the source photograph only shows one side.
+
+### Steep foreground at 315°
+
+[Before](scene-review/315-before.jpg) and [after](scene-review/315-after.jpg) show the same bearing at maximum zoom. Both captures use the Aconcagua material credited above. The updated shader interpolates signed normals, then weights the south and southwest photo projections by surface orientation. Steep faces use a coarser mip of the overhead lighting and keep fine rock detail from the best aligned axes. The Valley projection fades as the camera approaches the terrain. Check 310°, 315° and 320° for stretched bands or abrupt changes while dragging.
