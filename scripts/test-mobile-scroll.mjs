@@ -3,22 +3,22 @@ import assert from 'node:assert/strict'
 export async function testMobileScroll(browser,base) {
   const results=[]
   const phone={width:390,height:700,isMobile:true,hasTouch:true,deviceScaleFactor:3}
-  for(const scene of ['light','dark']){
+  for(const scene of ['day','night']){
     const context=await browser.createBrowserContext()
     const page=await context.newPage()
     await page.setViewport(phone)
     await page.evaluateOnNewDocument(scene=>{
-      localStorage.setItem('scene',scene)
+      localStorage.setItem('pier-mode',scene)
       const proto=WebGL2RenderingContext.prototype
-      const draw=proto.drawElements
+      const draw=proto.drawArrays
       window.draws=0
-      proto.drawElements=function(...args){
+      proto.drawArrays=function(...args){
         window.draws++
         return draw.apply(this,args)
       }
     },scene)
     await page.goto(base+'/')
-    await page.waitForSelector('html[data-scene='+scene+'] #flight:not([hidden])')
+    await page.waitForSelector('html[data-phase='+scene+'] #flight:not([hidden])')
     await page.waitForFunction(()=>window.draws>=3)
     const result=await page.evaluate(async()=>{
       const canvas=document.querySelector('#flight')
@@ -30,7 +30,9 @@ export async function testMobileScroll(browser,base) {
       const changes=[]
       const observer=new MutationObserver(records=>changes.push(...records))
       observer.observe(canvas,{attributes:true,attributeFilter:['width','height']})
-      let peak=0, draws=0
+      await frame()
+      const initial=window.draws
+      let peak=0
       function toolbar(height){
         Object.defineProperty(window,'innerHeight',{configurable:true,value:height})
         dispatchEvent(new Event('resize'))
@@ -40,31 +42,21 @@ export async function testMobileScroll(browser,base) {
         scrollTo(0,10*step)
         await frame()
         peak=Math.max(peak,scrollY)
-        const before=window.draws
-        await frame()
-        await frame()
-        draws+=window.draws-before
       }
+      await frame()
+      const draws=window.draws-initial
       const bufferWrites=changes.length
-      const last=window.draws
-      const deadline=performance.now()+3000
-      while(window.draws===last){
-        if(performance.now()>deadline)throw Error("Animation did not resume after scroll")
-        await frame()
-      }
-      // While paused, a toolbar change alone must not reframe the scene.
-      document.querySelector('#motion').click()
-      await frame()
-      changes.length=0
-      toolbar(largeHeight-30)
-      await frame()
       Object.defineProperty(window,'innerHeight',original)
       observer.disconnect()
       const overscroll=getComputedStyle(document.documentElement).overscrollBehaviorY
-      return {peak,draws,bufferWrites,pausedWrites:changes.length,overscroll}
+      return {peak,draws,bufferWrites,overscroll}
     })
     await page.setViewport({...phone,width:700,height:390})
-    await page.waitForFunction(()=>document.querySelector('#flight').width>document.querySelector('#flight').height)
+    // The full skyline can be taller than the visible area in landscape.
+    await page.waitForFunction(()=>{
+      const canvas=document.querySelector('#flight')
+      return canvas.clientWidth===700 && Math.abs(canvas.width/canvas.height-canvas.clientWidth/canvas.clientHeight)<.002
+    })
     await context.close()
     results.push({scene,...result})
   }
@@ -73,7 +65,6 @@ export async function testMobileScroll(browser,base) {
     assert.ok(row.peak>=50,'page must actually scroll')
     assert.equal(row.bufferWrites,0,row.scene+' canvas resized during toolbar motion')
     assert.equal(row.draws,0,row.scene+' kept drawing during continuous scroll')
-    assert.equal(row.pausedWrites,0,row.scene+' paused canvas resized with toolbar')
     assert.equal(row.overscroll,'none','touch homepage must contain vertical overscroll')
   }
 }

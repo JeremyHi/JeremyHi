@@ -122,7 +122,7 @@ try {
     } })
   })
   await page.goto(base + '/')
-  assert.equal(await page.$eval('[data-mode=light]', e => e.getAttribute('aria-pressed')), 'true')
+  assert.equal(await page.$eval('[data-mode=live]', e => e.getAttribute('aria-pressed')), 'true')
   await Promise.all([page.waitForNavigation(), page.click('.featured-project')])
   assert.equal(page.url(), base + '/work/#mural')
   assert(await page.$('#mural details[open]'))
