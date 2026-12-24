@@ -56,3 +56,31 @@ for (const details of document.querySelectorAll<HTMLDetailsElement>('details[dat
 if (location.hash) revealTarget()
 else document.querySelector('details[data-project-details][open]')?.closest('article')?.scrollIntoView()
 window.addEventListener('hashchange', revealTarget)
+
+// Track a single highlight per glass panel, leaving touch and reduced motion static.
+const lighting = matchMedia('(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference)')
+for (const panel of document.querySelectorAll<HTMLElement>('.work-group')) {
+  let frame = 0
+  let x = 0, y = 0
+  function clearLight() {
+    cancelAnimationFrame(frame)
+    frame = 0
+    panel.classList.remove('is-lit')
+  }
+  panel.addEventListener('pointermove', event => {
+    if (!lighting.matches || event.pointerType === 'touch') return
+    x = event.clientX
+    y = event.clientY
+    if (frame) return
+    frame = requestAnimationFrame(() => {
+      frame = 0
+      const rect = panel.getBoundingClientRect()
+      panel.style.setProperty('--light-x', (x - rect.left) + 'px')
+      panel.style.setProperty('--light-y', (y - rect.top) + 'px')
+      panel.classList.add('is-lit')
+    })
+  })
+  panel.addEventListener('pointerleave', clearLight)
+  panel.addEventListener('pointercancel', clearLight)
+  lighting.addEventListener('change', clearLight)
+}

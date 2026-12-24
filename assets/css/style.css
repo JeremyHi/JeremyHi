@@ -288,10 +288,16 @@ body:has(.work-page){
   --mast-height:86px;
   --river:#041426;
   isolation:isolate;
-  background:
-    radial-gradient(ellipse 65% 400px at 0 calc(var(--scene-height) + 400px),#18527a77,transparent),
-    radial-gradient(ellipse 55% 500px at 100% calc(var(--scene-height) + 850px),#28688c59,transparent),
-    var(--river);
+  position:relative;
+  background:var(--river);
+}
+/* Blend the lower half of the current pier still into the live river.
+   This keeps the GPU canvas independent of the number of open projects. */
+.work-page::before{
+  content:"";position:absolute;inset:var(--shore) 0 0;z-index:-1;pointer-events:none;
+  background:linear-gradient(#03163633,#03163185 65%,#041426ed),
+    var(--photo) center bottom / 100% 204% no-repeat;
+  mask-image:linear-gradient(transparent,#000 calc(var(--scene-height) - var(--shore) - 8px));
 }
 body:has(.work-page) #flight,
 body:has(.work-page)::before,body:has(.work-page)::after{
@@ -303,6 +309,7 @@ body:has(.work-page)::before{
   background-position:center top;
 }
 body:has(.work-page)::after{
+  z-index:-2;
   --sky-tint:#e8f6ffa6;
   background:linear-gradient(var(--sky-tint),transparent var(--shore),#04142680 calc(var(--shore) + 65px),var(--river) 99%);
 }
@@ -329,25 +336,58 @@ body:has(.work-page)::after{
   display:grid;grid-template-columns:26% minmax(0,1fr);
   margin-bottom:28px;
   padding:0 clamp(20px,2.6vw,42px);
-  border:1px solid #c5e6ff42;border-radius:30px;
+  position:relative;isolation:isolate;
+  border:1px solid #cceaff40;border-radius:32px;
   background:
-    linear-gradient(122deg,#e2f5ff24,transparent 28%,#7fbfff0a 70%,#edfaff14),
-    #0b233db5;
-  box-shadow:inset 0 1px 1px #ffffff59,inset 0 -1px 2px #94d1ff30,0 16px 36px #010b1938;
+    radial-gradient(ellipse 65% 145px at 10% -40px,#e0f4ff38,transparent),
+    linear-gradient(118deg,#cce9ff1a,transparent 35%,#13253d12 72%,#c2e8ff13),
+    #071a32b8;
+  box-shadow:inset 0 2px 3px #e1f6ff3d,inset 0 -2px 4px #a6dcff2b,
+    inset 2px 0 15px #a4dfff13,0 14px 30px #010b1947;
 }
-.work-group:first-of-type{
-  backdrop-filter:blur(16px) saturate(135%);
+@supports (backdrop-filter:blur(1px)){
+  .work-group{
+    background-color:#071b3494;
+    backdrop-filter:blur(12px) saturate(150%);
+  }
+}
+/* A narrow lens around the rim catches the river at a different angle. */
+.work-group::before,.work-group::after{
+  content:"";position:absolute;pointer-events:none;z-index:-1;
+  inset:-1px;border-radius:inherit;
+}
+.work-group::before{
+  padding:3px;
+  background:radial-gradient(300px circle at var(--rim-x,-400px) var(--light-y,0px),white,transparent),
+    linear-gradient(125deg,#ffffffed,#daefff33 16%,transparent 31%,
+    #dcfbffab 49%,#f5e3ff38 60%,transparent 75%,#c1eaffb8 95%,white),
+    var(--photo) center 61% / 115% 450% no-repeat;
+  mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+  mask-composite:exclude;
+}
+.work-group::after{
+  opacity:0;transition:opacity .28s;
+  background:radial-gradient(360px circle at var(--light-x,50%) var(--light-y,0%),#addfff30,transparent);
+}
+@media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
+  .work-group.is-lit::after{opacity:1}
+  .work-group.is-lit::before{--rim-x:var(--light-x)}
 }
 .work-page .page-title{
-  width:fit-content;margin-inline:auto;
-  padding-inline:.1em;
-  background:linear-gradient(174deg,#102946 15%,#517196 43%,#d6ecff 49%,#0a1a30 52%,#1d4263 71%,#a1cbec);
+  width:fit-content;margin-inline:auto;padding-inline:.1em;
+  background:
+    radial-gradient(ellipse 65% 43% at 25% 31%,#fff9,transparent 76%),
+    radial-gradient(ellipse 95% 54% at 70% 88%,#93bedb 0%,#1f4767 45%,#0e223a 65%,#dbefff 69%,#44647f 81%,#102744);
   background-clip:text;color:transparent;
-  filter:drop-shadow(0 1px 0 #ffffffa6) drop-shadow(0 2px 3px #06193440);
+  -webkit-text-stroke:.6px #193751;
+  filter:drop-shadow(0 1px 0 #ffffffa6) drop-shadow(0 3px 3px #06193452);
 }
 [data-scene=dark] .work-page .page-title{
-  background-image:linear-gradient(174deg,#98b7df 8%,white 35%,#aecaf0 49%,#546c92 51%,white 72%,#86acd7);
-  filter:drop-shadow(0 1px 0 #fff9) drop-shadow(0 3px 4px #020d22);
+  background-image:
+    radial-gradient(ellipse 46% 27% at 23% 44%,white,transparent 92%),
+    radial-gradient(ellipse 86% 65% at 64% 99%,#819ebd 5%,#f2fcff 38%,#9db7cf 56%,#4b6689 64%,#d6eeff 70%,white 80%,#8aa5c7 97%,#e7f6ff);
+  -webkit-text-stroke:.55px #deefffc9;
+  filter:drop-shadow(0 2px 0 #49607e) drop-shadow(0 4px 6px #010b1e);
 }
 .work-group .toggle{
   width:32px;height:32px;border-radius:50%;
@@ -357,11 +397,13 @@ body:has(.work-page)::after{
 .work-group .toggle::before,.work-group .toggle::after{inset:15px 9px auto;background:white}
 .project-details summary:hover .toggle,.project-details[open] .toggle{background-color:#6fb9ff40}
 @media(forced-colors:active){
-  .work-page .page-title{color:CanvasText;filter:none}
+  .work-page .page-title{color:CanvasText;filter:none!important;-webkit-text-stroke:0!important}
+  .work-group::before,.work-group::after{display:none}
+  .work-group .project>svg{stroke:CanvasText;filter:none}
 }
 @media(prefers-reduced-transparency:reduce){
-  .work-group{background:#0b233d}
-  .work-group:first-of-type{backdrop-filter:none}
+  .work-group{background:#0b233d;backdrop-filter:none}
+  .work-group::after{display:none}
 }
 .section-heading{
   font-size:clamp(18px,1.65vw,24px);font-weight:500;letter-spacing:-.03em;
@@ -372,7 +414,7 @@ body:has(.work-page)::after{
   grid-column:2;position:relative;padding:24px 0 21px 72px;scroll-margin-top:12px;
 }
 .project+.project{border-top:1px solid var(--line)}
-.project>svg{position:absolute;top:28px;left:0;width:48px;height:auto;color:var(--accent);stroke:url(#polished) currentColor;stroke-width:2.3}
+.project>svg{position:absolute;top:28px;left:0;width:48px;height:auto;color:var(--accent);stroke:url(#polished) currentColor;stroke-width:3.1;filter:url(#chrome)}
 .project-header{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .project-header h3{font-size:clamp(25px,2.4vw,36px);line-height:1.15;letter-spacing:-.035em;font-weight:500}
 .project-header h3 a{display:inline-block;padding:5px 0}

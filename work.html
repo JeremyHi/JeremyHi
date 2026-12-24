@@ -10,13 +10,27 @@ og_description: Explore my work on global payments at Mural Pay, prediction mark
 ---
 <svg class="visually-hidden" aria-hidden="true">
   <defs>
-    <linearGradient id="polished" x2="25%" y2="100%">
-      <stop stop-color="#8eb8e2"/>
-      <stop offset=".36" stop-color="white"/>
-      <stop offset=".51" stop-color="#91b7d9"/>
-      <stop offset=".56" stop-color="#e1f4ff"/>
-      <stop offset="1" stop-color="#8eb8e2"/>
+    <linearGradient id="polished" gradientUnits="userSpaceOnUse" x1="10" y1="4" x2="33" y2="44">
+      <stop stop-color="white"/>
+      <stop offset=".27" stop-color="#9ab9d9"/>
+      <stop offset=".44" stop-color="white"/>
+      <stop offset=".51" stop-color="#7392b6"/>
+      <stop offset=".75" stop-color="#e1f4ff"/>
+      <stop offset="1" stop-color="#9eb9e5"/>
     </linearGradient>
+    <filter id="chrome" x="-15%" y="-15%" width="130%" height="140%" color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceAlpha" stdDeviation=".85" result="bevel"/>
+      <feSpecularLighting in="bevel" surfaceScale="2" specularConstant="1.4" specularExponent="10" result="gloss">
+        <feDistantLight azimuth="235" elevation="50"/>
+      </feSpecularLighting>
+      <feComposite in="gloss" in2="SourceAlpha" operator="in" result="highlight"/>
+      <feOffset in="SourceAlpha" dy="1.6" result="depth"/>
+      <feMerge>
+        <feMergeNode in="depth"/>
+        <feMergeNode in="SourceGraphic"/>
+        <feMergeNode in="highlight"/>
+      </feMerge>
+    </filter>
   </defs>
 </svg>
 <section class="work-group" aria-labelledby="professional-heading">
