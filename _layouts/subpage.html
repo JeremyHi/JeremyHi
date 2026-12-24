@@ -1,10 +1,11 @@
 ---
 layout: home
 ---
-<div class="container subpage">
+<div class="container {% if page.url == '/work/' or page.section %}work-page{% else %}subpage{% endif %}">
   <header class="subpage-header">
     <h1 class="page-title">{{ page.heading | escape }}</h1>
     <p class="page-description">{{ page.intro | escape }}</p>
+    {% if page.url == '/work/' or page.section %}<div class="scene-slot" aria-hidden="true"></div>{% endif %}
   </header>
   {{ content }}
 </div>
