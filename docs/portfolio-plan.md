@@ -1,4 +1,6 @@
-# Living résumé · review plan
+# Living résumé · review plan · archive
+
+For current page links, see the [Pier 1 share gallery](share-previews.md) and [site screenshots](cloud-handoff.md#current-review). This document records an earlier release.
 
 [Production](https://jeremyhi.us/) and [the release marker](https://jeremyhi.us/release.txt) matched JeremyHi/JeremyHi at 6178fce. See [all published copy and destinations](published-inventory.md). The direct response and sitemap supersede an older search snapshot that listed a blog.
 

@@ -1,4 +1,6 @@
-# Published portfolio inventory
+# Published portfolio inventory · archive
+
+For current page links, see the [Pier 1 share gallery](share-previews.md) and [site screenshots](cloud-handoff.md#current-review). This document records an earlier release.
 
 Selected content from release 6178fce · Rendered text, including collapsed disclosures, followed by links in source order. Relative links resolve on jeremyhi.us.
 

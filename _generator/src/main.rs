@@ -3,7 +3,7 @@ use serde_json::{Value as Json, json};
 use std::{
     collections::HashMap,
     fs,
-    path::{Path, PathBuf},
+    path::Path,
 };
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
@@ -60,6 +60,15 @@ fn main() -> Result<()> {
     if !Path::new("_config.yml").is_file() {
         return Err("Run from the site root".into());
     }
+    let mut site: Json = serde_yaml_ng::from_str(&fs::read_to_string("_config.yml")?)?;
+    let projects: Json = serde_yaml_ng::from_str(&fs::read_to_string("_data/projects.yml")?)?;
+    site["data"] = json!({ "projects": projects });
+    let pages = pages(&site)?;
+    if std::env::args().nth(1).as_deref() == Some("--cards") {
+        let cards: Vec<_> = pages.iter().map(|(page, _)| &page["card"]).collect();
+        println!("{}", json!({"url":site["url"],"cards":cards}));
+        return Ok(());
+    }
     let out = Path::new("_site");
     if out.exists() {
         fs::remove_dir_all(out)?;
@@ -68,12 +77,9 @@ fn main() -> Result<()> {
     for name in ["assets", "site.webmanifest", "favicon.ico", "LICENSE"] {
         copy(Path::new(name), &out.join(name))?;
     }
-    let mut site: Json = serde_yaml_ng::from_str(&fs::read_to_string("_config.yml")?)?;
-    let projects: Json = serde_yaml_ng::from_str(&fs::read_to_string("_data/projects.yml")?)?;
-    site["data"] = json!({ "projects": projects });
     let parser = build_parser()?;
     let layouts = load_layouts(&parser)?;
-    let paths = render_pages(out, &site, &parser, &layouts)?;
+    let paths = render_pages(out, &site, &parser, &layouts, pages)?;
     let updated = OffsetDateTime::now_utc().replace_nanosecond(0)?.format(&Rfc3339)?;
     let globals = liquid::to_object(&json!({"site":site,"paths":paths,"updated":updated}))?;
     for name in ["robots.txt", "feed.xml", "sitemap.xml"] {
@@ -118,28 +124,20 @@ fn load_layouts(parser: &liquid::Parser) -> Result<Layouts> {
     Ok(layouts)
 }
 
-fn page_files() -> Result<Vec<PathBuf>> {
-    let mut pages = Vec::new();
+// Render each project at its own URL from the same Work template and data.
+// A link reader sees the project metadata without following a redirect.
+type Pages = Vec<(Json, String)>;
+fn pages(site: &Json) -> Result<Pages> {
+    let mut files = Vec::new();
     for file in fs::read_dir(".")? {
         let path = file?.path();
         if path.extension().is_some_and(|x| x == "html") {
-            pages.push(path);
+            files.push(path);
         }
     }
-    for dir in fs::read_dir("work")? {
-        let path = dir?.path().join("index.html");
-        if path.is_file() {
-            pages.push(path);
-        }
-    }
-    pages.sort();
-    Ok(pages)
-}
-
-fn render_pages(out: &Path, site: &Json, parser: &liquid::Parser, layouts: &Layouts) -> Result<Vec<String>> {
-    let mut paths = Vec::new();
-    let mut urls = std::collections::HashSet::new();
-    for path in page_files()? {
+    files.sort();
+    let mut pages = Vec::new();
+    for path in files {
         let source = fs::read_to_string(&path)?;
         let (mut page, body) = front_matter(&source)?;
         if !page["layout"].is_string() {
@@ -148,23 +146,84 @@ fn render_pages(out: &Path, site: &Json, parser: &liquid::Parser, layouts: &Layo
         let url = match page["permalink"].as_str() {
             Some(url) => url.to_owned(),
             None if path == Path::new("./index.html") => "/".to_owned(),
-            None if path.ends_with("index.html") => format!("/{}/", path.parent().unwrap().display()),
             None => return Err(format!("Missing permalink in {}", path.display()).into()),
         };
+        page["url"] = json!(url);
+        page["section"] = Json::Null;
+        page["card_name"] = page["heading"].clone();
+        pages.push((page.clone(), body.to_owned()));
+        if url == "/work/" {
+            for group in ["professional", "products", "previous"] {
+                for project in site["data"]["projects"][group].as_array().ok_or("Missing work group")? {
+                    let slug = project["slug"].as_str().ok_or("Missing project slug")?;
+                    let mut detail = page.clone();
+                    detail["url"] = json!(format!("/work/{slug}/"));
+                    detail["section"] = json!(slug);
+                    detail["sitemap"] = json!(false);
+                    detail["card_name"] = project.get("card_name").unwrap_or(&project["name"]).clone();
+                    detail["caption"] = project["caption"].clone();
+                    detail["phase"] = project["phase"].clone();
+                    detail["og_description"] = project["summary"].clone();
+                    pages.push((detail, body.to_owned()));
+                }
+            }
+        }
+    }
+    let mut urls = std::collections::HashSet::new();
+    let mut ids = std::collections::HashSet::new();
+    for (page, _) in &mut pages {
+        let url = page["url"].as_str().unwrap();
         if !url.starts_with('/')
             || !url.ends_with('/')
             || !url.chars().all(|c| c.is_ascii_alphanumeric() || "/-_".contains(c))
             || url.contains("//")
-            || !urls.insert(url.clone())
+            || !urls.insert(url.to_owned())
         {
             return Err(format!("Invalid or duplicate URL: {url}").into());
         }
-        page["url"] = json!(url);
+        let id = url
+            .trim_matches('/')
+            .rsplit('/')
+            .next()
+            .filter(|s| !s.is_empty())
+            .unwrap_or("home");
+        if !ids.insert(id.to_owned()) {
+            return Err(format!("Duplicate preview filename: {id}").into());
+        }
+        if !matches!(page["phase"].as_str(), Some("day" | "night" | "blue")) {
+            return Err(format!("Missing or invalid skyline phase for {url}").into());
+        }
+        let name = page["card_name"].as_str().ok_or("Missing card name")?;
+        let caption = page["caption"].as_str().ok_or("Missing card caption")?;
+        let description = page["og_description"].as_str().ok_or("Missing card description")?;
+        let title = if url == "/" {
+            format!("{name} · {caption}")
+        } else {
+            format!("{name} · {}", site["name"].as_str().ok_or("Missing site name")?)
+        };
+        page["card"] = json!({
+            "id":id, "url":url, "name":name, "title":title, "caption":caption,
+            "phase":page["phase"], "description":description
+        });
+    }
+    Ok(pages)
+}
+
+fn render_pages(
+    out: &Path,
+    site: &Json,
+    parser: &liquid::Parser,
+    layouts: &Layouts,
+    pages: Pages,
+) -> Result<Vec<String>> {
+    let mut paths = Vec::new();
+    for (page, body) in pages {
+        let url = page["url"].as_str().unwrap();
         if page["sitemap"] != false {
-            paths.push(url.clone());
+            paths.push(url.to_owned());
         }
         let mut globals = liquid::to_object(&json!({"site":site,"page":page}))?;
-        let mut html = parser.parse(body)?.render(&globals)?;
+        let mut html = parser.parse(&body)?.render(&globals)?;
         let mut layout = page["layout"].as_str();
         let mut depth = 0;
         while let Some(name) = layout {

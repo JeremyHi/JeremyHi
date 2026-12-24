@@ -52,5 +52,7 @@ for (const details of document.querySelectorAll<HTMLDetailsElement>('details[dat
     setOpen(details, !details.open || details.classList.contains('closing'))
   })
 }
-revealTarget()
+// Project URLs arrive with one disclosure already open in the HTML.
+if (location.hash) revealTarget()
+else document.querySelector('details[data-project-details][open]')?.closest('article')?.scrollIntoView()
 window.addEventListener('hashchange', revealTarget)

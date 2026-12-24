@@ -3,30 +3,32 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  {% assign description = page.og_description | default: site.description %}
-  <title>{{ page.title | escape }}</title>
-  <meta name="description" content="{{ description | escape }}">
+  {% assign card = page.card %}
+  {% capture image %}{{ site.url }}/assets/og/pier-{{ card.id }}.jpg{% endcapture %}
+  {% capture alt %}{{ card.name }} · {{ card.caption }} — Lower Manhattan from Pier 1{% endcapture %}
+  <title>{{ card.title | escape }}</title>
+  <meta name="description" content="{{ card.description | escape }}">
   <link rel="canonical" href="{{ page.url | prepend: site.url }}">
-  <meta name="theme-color" content="#d6efff">
-  <meta property="og:title" content="{{ page.og_title | default: page.title | escape }}">
-  <meta property="og:description" content="{{ description | escape }}">
+  <meta name="theme-color" content="#91bfe7">
+  {% if page.section %}<meta name="robots" content="noindex">{% endif %}
+  <meta property="og:title" content="{{ card.title | escape }}">
+  <meta property="og:description" content="{{ card.description | escape }}">
   <meta property="og:url" content="{{ page.url | prepend: site.url }}">
-  <meta property="og:type" content="website">
-  <meta property="og:site_name" content="Jeremy Hi">
+  <meta property="og:type" content="{% if page.section %}article{% else %}website{% endif %}">
+  <meta property="og:site_name" content="{{ site.name | escape }}">
   <meta property="og:locale" content="en_US">
-  {% if page.og_image %}
-  <meta property="og:image" content="{{ page.og_image | prepend: site.url }}">
+  <meta property="og:image" content="{{ image }}">
   <meta property="og:image:type" content="image/jpeg">
-  <meta property="og:image:alt" content="{{ page.og_title | default: page.title | escape }}">
+  <meta property="og:image:alt" content="{{ alt | escape }}">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  {% endif %}
-  <meta name="twitter:card" content="{% if page.og_image %}summary_large_image{% else %}summary{% endif %}">
+  <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:site" content="@Ruh_R0">
   <meta name="twitter:creator" content="@Ruh_R0">
-  <meta name="twitter:title" content="{{ page.og_title | default: page.title | escape }}">
-  <meta name="twitter:description" content="{{ description | escape }}">
-  {% if page.og_image %}<meta name="twitter:image" content="{{ page.og_image | prepend: site.url }}">{% endif %}
+  <meta name="twitter:title" content="{{ card.title | escape }}">
+  <meta name="twitter:description" content="{{ card.description | escape }}">
+  <meta name="twitter:image" content="{{ image }}">
+  <meta name="twitter:image:alt" content="{{ alt | escape }}">
   <link rel="stylesheet" href="/assets/css/style.css">
   {% include favicons.html %}
   {% if page.url == '/' %}
@@ -42,7 +44,7 @@
   <header class="mast">
     <a class="mark" href="/" aria-label="Jeremy Hi home">jh.</a>
     <nav class="primary-nav" aria-label="Main">
-      <a href="/work/"{% if page.url == '/work/' %} aria-current="page"{% endif %}>Work</a>
+      <a href="/work/"{% if page.url == '/work/' or page.section %} aria-current="page"{% endif %}>Work</a>
       <a href="https://github.com/JeremyHi" target="_blank" rel="noopener noreferrer">GitHub <span class="outbound" aria-hidden="true"></span></a>
       <a href="/contact/"{% if page.url == '/contact/' %} aria-current="page"{% endif %}>Contact</a>
     </nav>
