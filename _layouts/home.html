@@ -63,11 +63,32 @@
   </footer>
   {% if page.url == '/' %}
   </div>
+  <dialog id="alpine" aria-label="Mountain range" aria-describedby="orbit-hint">
+    <div class="bearing">Alpine <output aria-live="off"></output></div>
+    <button class="leave" autofocus>✕ &nbsp; Close</button>
+    <div class="orbit-actions">
+      <p id="orbit-hint">Drag to orbit · Scroll or pinch to zoom</p>
+      <div class="orbit-bar">
+        <button data-view="out" aria-label="Zoom out">−</button>
+        <button data-view="0">Valley</button>
+        <button data-view="1">Ridge</button>
+        <button data-view="2">Summit</button>
+        <button data-view="in" aria-label="Zoom in">+</button>
+      </div>
+    </div>
+  </dialog>
   <details class="scene-note">
     <summary>cool site, huh?</summary>
     <p>
       <strong>Even the weather runs on code.</strong>
       I mapped two photos onto 3D models that your browser renders in real time. In Light mode, watch the nearest ridge glide by. In Dark mode, look for nine leaves catching the same gust.
+      Explore follows the same mountain around to slopes modeled with Aconcagua elevation data.
+    </p>
+    <p>
+      <strong>Mountain credits</strong>
+      Rock and ice textures adapted from <a href="https://commons.wikimedia.org/wiki/File:Aconcagua_south_wall_2020.jpg">Aconcagua south wall 2020</a> by Dmitry A. Mottl.
+      The original photo and adapted textures are licensed under <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.
+      Terrain produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA&#59; all rights reserved.
     </p>
   </details>
   {% endif %}

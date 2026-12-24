@@ -20,12 +20,12 @@ try {
       addEventListener('pointerdown',e=>window.pointer=e,true)
     })
     await p.goto('http://127.0.0.1:4000/')
-    for(const theme of (compare?['light','dark']:['light','dark','light'])){
+    for(const theme of (compare?['light']:['light','dark','light'])){
       const start=Date.now()
       await p.click('[data-mode='+theme+']')
-      const selector='html[data-scene='+theme+'] .scene-drag:not([hidden]) button'
+      const selector='html[data-scene='+theme+'] '+(theme==='dark'?'#flight:not([hidden])':'.scene-drag:not([hidden]) button')
       const handle=await p.waitForSelector(selector,{visible:true})
-      const {x,y}=await handle.clickablePoint()
+      const {x,y}=theme==='dark'?{}:await handle.clickablePoint()
       console.log(width,theme,'ready',Date.now()-start)
       await new Promise(r=>setTimeout(r,1000))
       for(const moving of (compare?[false,true,true,false,false,true]:[false])){

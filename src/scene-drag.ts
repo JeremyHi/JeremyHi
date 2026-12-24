@@ -7,10 +7,18 @@ export function sceneDrag(band: HTMLElement) {
   let startX = 0, startY = 0, threshold = 0, range = 0
   let dragging = false, suppressClick = false
   let offset = 0, direction = 1
-  let animation: { start: number, from: number, target: number } | null = null
+  let animation: { start: number | null, from: number, target: number } | null = null
 
   function sample(now: number) {
     if (animation) {
+      // A busy compositor can delay the first preview frame past the
+      // whole animation. Start it on the first draw, with one frame of motion.
+      if (animation.start === null) {
+        // A queued requestAnimationFrame may still carry the timestamp
+        // from before a long task. Use the draw time on that first frame.
+        now = Math.max(now, performance.now())
+        animation.start = now - 1000 / 30
+      }
       const { start, from, target } = animation
       const elapsed = Math.max(0, now - start)
       const remaining = (ms: number) => Math.max(0, 1 - ms / 360) ** 3
@@ -98,7 +106,7 @@ export function sceneDrag(band: HTMLElement) {
   }, { signal })
   function preview(target: number) {
     if (pointer !== null || band.hidden) return
-    animation = { start: performance.now(), from: offset, target }
+    animation = { start: null, from: offset, target }
     direction = -target
   }
   button.addEventListener('click', e => {
