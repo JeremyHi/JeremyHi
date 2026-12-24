@@ -58,23 +58,32 @@ Site code is MIT licensed. The legacy fonts, logo and scale script preserve URLs
 
 ## Pier 1 preview
 
-Open `/?view=blue` to preview twilight or `/?view=live` to follow New York time. The static site uses the device clock, SunCalc and the America/New_York zone. Live recalculates the solar position at Pier 1 every 15 seconds while visible. The camera and photographic river strip stay fixed. The page uses a still for reduced motion, data saving or unavailable WebGL 2.
+Open the local preview at `/`. The camera is fixed. Every 15 seconds while the page is visible, SunCalc evaluates the solar position at Pier 1 from the current UTC instant. The clock uses `America/New_York`, including daylight saving time. Saved appearance preferences and URL parameters have no effect. The test clock in `scripts/scenes/pier-clock.mjs` supplies UTC instants to Puppeteer and stays out of the site bundle.
 
-- `src/city.ts` builds simplified oriented volumes from NYC Building Footprints with custom towers and bridge details. `node scripts/scenes/pier.mjs` refreshes the model data. Recheck the framing before accepting changes.
-- `src/harbor.ts` and `src/pier.ts` shade the view. The façades use representative samples. Each lossless WebP building atlas has 21 façade samples and the quay. The day and night atlases are each 8192 pixels wide on capable desktops and 4096 on mobile or smaller GPUs. The 4096-pixel cloud map includes the still river strip. On first load the progress bar over the river measures download bytes, texture uploads and the first draw. Only twilight needs both building atlases.
-- To rebuild the atlases offline, install Sharp in a temporary directory, copy the two bake scripts there and run these commands from the repository root. Use the two original city panoramas credited on the homepage and Poly Haven’s 8192 × 4096 tonemapped Kloofendal 48d Partly Cloudy (Pure Sky) JPEG.
+- `src/city.ts` builds oriented volumes from NYC Building Footprints, with custom landmarks, the bridge and the esplanade. The camera offset and bearing are aligned with a view from Brooklyn Bridge Park. It estimates indirect light at wall corners from nearby buildings. `node scripts/scenes/pier.mjs` refreshes the model data. Recheck framing before accepting changes.
+- `src/pier.ts` and `src/harbor.ts` render the city above the waterline. The lighting includes directional shadows, skylight, reflected clouds on glass and banks of illuminated offices. The river samples the rendered skyline at different mip levels, with ripple distortion and a stronger reflection at grazing angles. Three crossing gravity waves perturb the reflection and two river exposures. Between lighting updates, the homepage redraws only the water at up to 24 frames per second. The river pauses during scrolling and when offscreen. The footer lets visitors pause it independently of the solar clock. The gradient behind Selected work is anchored to the waterline.
+- The two lossless WebP building maps hold 63 daylight patches and 21 nighttime patches plus the quay. They are 8192 pixels wide on capable desktops and 4096 on phones and smaller GPUs. The 4096 × 2400 lossless sky and river map stores cloud coverage, cloud lightness and two river exposures. These are representative materials applied to a model. The weather and windows are simulated.
+- The first view reports download, upload and initial rendering progress over the river. Near twilight the renderer fetches the other atlas in advance, keeping the previous frame visible until it can draw the next one. Cold desktop scene transfers including the still range from about 19 MB at night to 41 MB at twilight. Reduced motion, data saving and unavailable WebGL 2 use a time-matched still. JavaScript-disabled browsers get the daylight still.
+
+### Rebuilding the photographic materials
+
+The original panoramas are [Rhododendrites’ view of Lower Manhattan](https://commons.wikimedia.org/wiki/File:Lower_Manhattan_from_BBP_\(02096p\).jpg) and [King of Hearts’ May 2015 panorama](https://commons.wikimedia.org/wiki/File:Lower_Manhattan_from_Brooklyn_May_2015_panorama.jpg). The second row of daylight textures comes from Jakub Hałun’s [wide view](https://commons.wikimedia.org/wiki/File:View_of_Manhattan_from_Brooklyn_Bridge_Park,_New_York_City,_20231005_0856_2141.jpg) and [closer view](https://commons.wikimedia.org/wiki/File:View_of_Manhattan_from_Brooklyn_Bridge_Park,_New_York_City,_20231005_0914_2148.jpg). The evening river uses [John Cunniff’s panorama](https://commons.wikimedia.org/wiki/File:NYC_Downtown_and_Brooklyn_Bridge_Panorama_\(Explored\)_\(19610363205\).jpg). Use the original JPEGs from each page. For the clouds, use the 8192 × 4096 tonemapped JPEG from [Poly Haven](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky).
+
+The final row and shoreline use Kidfly182’s June 2025 [Lower Manhattan](https://commons.wikimedia.org/wiki/File:Lower_Manhattan_Skyline_June_2025_038.jpg), [Seaport](https://commons.wikimedia.org/wiki/File:Lower_Manhattan_Skyline_June_2025_036.jpg) and [waterfront](https://commons.wikimedia.org/wiki/File:Lower_Manhattan_Skyline_June_2025_028.jpg) photographs, in that order.
+
+Install Sharp in a temporary directory, copy the two bake scripts there and run these commands from the repository root using the paths to the originals.
 
 ```bash
-node /path/to/pier-textures.mjs /path/to/02096p.jpg /path/to/2015-panorama.jpg
-node /path/to/pier-sky.mjs /path/to/kloofendal_48d_partly_cloudy_puresky.jpg /path/to/02096p.jpg /path/to/2015-panorama.jpg
+node /path/to/pier-textures.mjs /path/to/02096p.jpg /path/to/2015-panorama.jpg /path/to/2141.jpg /path/to/2148.jpg /path/to/038.jpg /path/to/036.jpg /path/to/028.jpg
+node /path/to/pier-sky.mjs /path/to/kloofendal_48d_partly_cloudy_puresky.jpg /path/to/02096p.jpg /path/to/19610363205.jpg
 ```
 
-After building, run the preview. The following scripts accept `PREVIEW_URL` and `CHROME_BIN`.
+After building, run the preview. These scripts accept `PREVIEW_URL` and `CHROME_BIN`.
 
-- `node scripts/scenes/pier-stills.mjs` generates the responsive fallback stills with Chrome and cwebp. Build again to fingerprint them.
+- `node scripts/scenes/pier-stills.mjs` generates the six responsive fallback stills with Chrome and cwebp. Build again to fingerprint them. Keep the shoreline halfway down each image to match CSS.
 - `node scripts/test-skyline-load.mjs` exercises progress on throttled connections and simulates a failed texture request.
-- `node scripts/test-pier-time.mjs` checks time zones, twilight and daylight saving transitions.
-- `node scripts/measure-scenes.mjs` measures cold scene transfers, initial draw submission and idle draws.
+- `node scripts/test-pier-time.mjs` checks time zones, twilight, obsolete overrides and daylight saving transitions.
+- `node scripts/measure-scenes.mjs` measures cold scene transfers, initial draw submission and separate city and river submissions over one second.
 - `node scripts/scenes/compare-pier.mjs` compares rendered façade crops against high quality JPEG alternatives saved by the offline bake under `test-results/`.
 
 The adapted photographic textures and skyline renders are CC BY-SA 4.0. See the homepage credits for original authors and licenses. SunCalc terms are in `assets/scenes/suncalc-LICENSE.txt`.

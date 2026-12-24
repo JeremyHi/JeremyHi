@@ -1,5 +1,6 @@
 // Offline material bake. The originals and licensing are linked in _layouts/home.html.
-// Coordinates are measured against 1600-wide reference views of each panorama.
+// Reference widths are 1600 for the panoramas, 1200 for Hałun's DSLR views
+// and 1920 or 2304 for the June 2025 studies, in order 038, 036 and 028.
 // Each pair of quads represents a material, not a second layer of synthetic windows.
 import sharp from 'sharp'
 import {mkdir} from 'node:fs/promises'
@@ -31,15 +32,39 @@ const sources=[
       [959,319,975,319,378,378],                // 18 blue glass
       [137,486,203,483,548,546],                // 19 honeycomb bays
       [469,420,521,418,534,534]                 // 20 brown masonry
+    ],
+    // Second row: daylight materials particular to the waterfront. Keep the
+    // return faces separate where the camera sees both sides of a tower.
+    details:[
+      {input:process.argv[4],width:5340,height:2528,quads:[
+        [77,206,128,199,389,390],       // 21 One New York Plaza, white return
+        [166,237,213,230,386,386],      // 22 Two New York Plaza
+        [357,184,377,195,370,370],      // 23 55 Water Street, narrow elevation
+        [483,258,532,258,395,395],      // 24 horizontal stone bands
+        [384,302,442,302,325,325],      // 25 terracotta
+        [978,254,1016,254,380,380],     // 26 concrete punched windows
+        [1083,175,1117,175,321,321],    // 27 rippling stainless steel
+        [882,166,897,166,286,286]       // 28 residential balconies
+      ]},
+      {input:process.argv[5],width:5825,height:3641,quads:[
+        [40,374,177,370,585,585],       // 29 deep bronze grid
+        [270,455,382,455,571,571],      // 30 stepped limestone
+        [470,206,533,206,454,454],      // 31 emerald glazing
+        [536,210,567,214,428,428],      // 32 adjacent reflective face
+        [716,353,805,352,438,438],      // 33 red granite spandrels
+        [920,165,953,162,294,291],      // 34 One WTC fins
+        [851,210,882,210,290,290],      // 35 steel curtain wall
+        [1087,219,1139,218,340,339]     // 36 recessed office windows
+      ]}
     ]
   },
   {
     input:process.argv[3], name:'windows', width:12800, height:4000, size:8192, rows:1024,
     quay:[53,351,1430,351,365,365],
     quads:[
-      [187,157,245,170,299,299],
+      [781,220,843,214,346,346],
       [112,225,143,225,349,349],
-      [149.8,162,185,155,349,349],
+      [185.5,155,224,166,350,350],
       [342,244,401,240,351,351],
       [284,185,305,186,343,343],
       [481,255,506,255,348,348],
@@ -47,10 +72,10 @@ const sources=[
       [678,229,719,228,335,335],
       [447,264,477,264,347,347],
       [794,215,844,215,336,336],
-      [761,148,776,146,217,207],
+      [761,146,776,144,191,191],
       [626,163,651,163,224,224],
       [1165,290,1184,290,329,329],
-      [188,158,242,170,300,300],
+      [149.8,162,185,155,349,349],
       [78,219,89,214,341,341],
       [548,153,596,158,335,336],
       [975,155,999,156,286,285],
@@ -62,18 +87,20 @@ const sources=[
   }
 ]
 await mkdir('test-results',{recursive:true})
-for(const {input,name,width,height,size,rows,quads,quay} of sources){
-  const image=sharp(input)
-  const meta=await image.metadata()
-  if(meta.width!==width||meta.height!==height)throw Error('Expected the original panorama')
-  const scale=width/1600
+for(const {input,name,width,height,size,rows,quads,quay,details} of sources){
+  async function original(path,w,h,referenceWidth){
+    const image=sharp(path)
+    const meta=await image.metadata()
+    if(meta.width!==w||meta.height!==h)throw Error('Unexpected dimensions: '+path)
+    return {data:await image.removeAlpha().raw().toBuffer(),width:w,scale:w/referenceWidth}
+  }
+  const panorama=await original(input,width,height,1600)
   const unit=size/32, apron=size/512
-  const H=rows+size/64
+  const H=rows+size/64+(details?768+1024:0)
   const atlas=Buffer.alloc(size*H*3)
-  const data=await image.removeAlpha().raw().toBuffer()
   // Bilinear reconstruction at four subpixel locations. Replicate each
   // edge into a gutter before making smaller levels to isolate neighbours.
-  function patch([l,tl,r,tr,bl,br,L=l,R=r],x,y,w,h){
+  function patch([l,tl,r,tr,bl,br,L=l,R=r],x,y,w,h,{data,width,scale}=panorama){
     const left=x+apron,right=x+w-apron,top=y+apron,bottom=y+h-apron
     for(let j=y;j<y+h;j++){
       for(let i=x;i<x+w;i++){
@@ -108,7 +135,60 @@ for(const {input,name,width,height,size,rows,quads,quay} of sources){
     offset+=span
   }
   if(offset!==size)throw Error("Incorrect atlas packing")
-  patch(quay,0,rows,size,H-rows)
+  patch(quay,0,rows,size,size/64)
+  if(details){
+    let x=0
+    for(const ref of details){
+      const photo=await original(ref.input,ref.width,ref.height,1200)
+      for(const quad of ref.quads){
+        patch(quad,x,rows+size/64,512,768,photo)
+        x+=512
+      }
+    }
+    if(x!==size)throw Error('Incorrect detail row')
+    // Rectify the two visible elevations independently, preserving changes
+    // in floor height and the deep podiums at the base of the towers.
+    const south=await original(process.argv[6],4608,2072,1920)
+    const north=await original(process.argv[7],4608,2072,1920)
+    const wide=await original(process.argv[8],4608,2072,2304)
+    const survey=[
+      [south,[435,144,519,139,519,515,427,514]], // 37 55 Water, south
+      [south,[521,140,602,181,410,410,518,598]], // 38 east
+      [south,[840,322,967,319,509,508]],         // 39 180 Maiden Lane vicinity
+      [south,[1578,270,1718,267,508,497]],       // 40 Water Street offices
+      [north,[1093,112,1227,127,497,489,1100,1234]], // 41 Pearl Street
+      [wide,[172,539,348,545,574,574]],           // 42 ferry terminal
+      [south,[195,238,244,226,393,393]],          // 43 One New York Plaza
+      [south,[335,256,389,268,493,491]],          // 44 Two New York Plaza
+      [south,[275,271,314,261,503,503,266,311]],   // 45 return
+      [south,[594,421,680,421,490,489,584,669]],   // 46 annex
+      [south,[730,321,782,321,483,483]],          // 47 Old Slip banding
+      [south,[781,200,803,202,302,302]],          // 48 smoked glass
+      [south,[881,207,910,208,309,309]],          // 49 limestone
+      [south,[1047,217,1123,216,253,253]],        // 50 silver cladding
+      [south,[1161,166,1184,166,296,296]],        // 51 Pine Street
+      [south,[1191,189,1233,177,496,496]],        // 52 green glass
+      [south,[1238,177,1264,177,496,496]],        // 53 polished bevel
+      [south,[1268,175,1310,182,490,490]],        // 54 shadowed plane
+      [south,[1384,102,1407,102,432,432]],        // 55 One Seaport
+      [south,[1440,304,1498,303,456,456]],        // 56 granite
+      [wide,[1876,245,1934,244,461,461]],         // 57 dark office glass
+      [north,[72,3,161,3,345,345,77,175]],        // 58 stainless steel
+      [north,[225,501,411,484,606,606]],          // 59 Pier 17, west
+      [north,[421,486,548,486,603,602]],          // 60 east
+      [north,[363,354,425,354,448,448]],          // 61 apartments
+      [north,[1036,124,1090,115,487,487,1041,1095]] // 62 Pearl Street return
+    ]
+    x=0
+    for(const [i,[photo,quad]] of survey.entries()){
+      const span=i<6?512:256
+      patch(quad,x,H-1024,span,1024,photo)
+      x+=span
+    }
+    if(x!==size)throw Error('Incorrect waterfront row')
+    patch([151,505,1418,506,537,536],0,rows,6144,128,south)
+    patch([800,553,1730,544,620,599],6144,rows,2048,128,north)
+  }
   const source=sharp(atlas,{raw:{width:size,height:H,channels:3}})
   await source.clone().resize(1300).png().toFile('test-results/'+name+'-proof.png')
   for(const w of new Set([size,4096])){

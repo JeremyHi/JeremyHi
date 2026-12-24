@@ -4,22 +4,28 @@ void main(){
   uv=vec2((gl_VertexID<<1)&2, gl_VertexID&2);
   gl_Position=vec4(uv*2.-1.,0.,1.);
 }`
+// Surveyed camera offset in the pier.json coordinate system, in metres.
+const eyePosition='vec2(-216.,-94.)'
 export const project = `#version 300 es
 layout(location=0) in vec3 pos;
 layout(location=1) in vec2 texcoord;
 layout(location=2) in vec4 wall;
+layout(location=3) in float accessToSky;
 uniform vec4 camera; // bearing from west, focal lengths, horizon
 flat out vec4 facade;
 out vec2 wallUV;
 out vec3 world;
+out float skylight;
 void main(){
   vec2 axis=vec2(-cos(camera.x),sin(camera.x));
-  float depth=dot(pos.xz,axis);
-  float horizontal=dot(pos.xz,axis.yx*vec2(1.,-1.));
+  vec2 offset=pos.xz-${eyePosition};
+  float depth=dot(offset,axis);
+  float horizontal=dot(offset,axis.yx*vec2(1.,-1.));
   gl_Position=vec4(horizontal*camera.y*2.,(pos.y-5.)*camera.z*2./(1.-camera.w)-depth,depth-100.,depth);
   facade=wall;
   wallUV=texcoord;
   world=pos;
+  skylight=accessToSky;
 }`
 const common=`#version 300 es
 precision highp float;
@@ -41,9 +47,9 @@ float noise(vec2 p){
 export const sky=common+`
 in vec2 uv;
 void main(){
-  float v=uv.y*(1.-camera.w);
+  float v=uv.y*.63;
   float x=atan((uv.x-.5)/camera.y)+camera.x;
-  float a=atan(v/camera.z*cos(x-camera.x));
+  float a=atan(uv.y*(1.-camera.w)/camera.z*cos(x-camera.x));
   float d=sun.z, t=sun.w;
   float g=pow(max(0.,cos(x-sun.y)),4.);
   vec3 deep=mix(vec3(.018,.049,.113),vec3(.095,.206,.403),t);
@@ -64,7 +70,7 @@ void main(){
   col+=vec3(1.,.77,.49)*(.014/(.007+radius)+1.-smoothstep(.004,.005,radius))*smoothstep(-2.,1.,sun.x);
   // The mask stores cloud coverage and lightness. Project on a hemisphere
   // using ray azimuth and elevation so portrait crops see the same cloud deck.
-  vec2 cloudPatch=texture(clouds,vec2(.5+(x-camera.x)/3.141593,min(.888,(1.-a/1.22718)*.892857))).rg;
+  vec2 cloudPatch=texture(clouds,vec2(.5+(x-camera.x)/3.141593,min(.662,(1.-a/1.22718)*.666667))).rg;
   float cloud=smoothstep(.115,.93,cloudPatch.x);
   float lift=clamp(cloudPatch.y/max(.02,cloudPatch.x),0.,1.);
   float warmth=gold*pow(g,.5);
@@ -106,111 +112,186 @@ uniform sampler2D stone,office;
 flat in vec4 facade;
 in vec2 wallUV;
 in vec3 world;
+in float skylight;
 
-// Match the edge gutters baked by scripts/scenes/pier-textures.mjs.
-vec2 mapUV(float tile,vec2 normal){
+// Pair additional daylight elevations with similarly proportioned office bays.
+const int offices[42]=int[42](0,1,13,4,11,9,16,17,3,8,15,15,7,10,18,19,
+  13,2,3,9,9,8,0,1,14,2,4,4,5,7,6,15,15,15,17,7,19,16,3,3,11,9);
+vec2 mapUV(float tile,vec2 coord){
   float start=tile<3.?tile*4.:tile<5.?12.+(tile-3.)*2.:tile+11.;
   float span=tile<3.?4.:tile<5.?2.:1.;
-  vec2 coord=clamp(wallUV,0.,1.);
-  // Use a different crop on the adjoining side. Preserve floor alignment.
-  if(abs(normal.x)<.71)coord.x=coord.x*.78+.18;
-  return vec2((start+.072+(span-.144)*coord.x)/32.,mix(.014,.986,coord.y));
+  return vec2((start+.072+(span-.144)*coord.x)/32.,mix(.017,.983,coord.y));
+}
+// The close-ups cover different numbers of floors. Mirror at floor
+// boundaries so the photographed bays keep their scale up the tower.
+float courses(float tile,float v){
+  float repeat=1.;
+  if(tile==24.||tile==27.||tile==31.||tile==32.||tile==36.)repeat=1.63;
+  if(tile==25.||tile==33.)repeat=3.7;
+  if(tile==30.)repeat=2.65;
+  if(tile==34.||tile==35.)repeat=3.1;
+  if(tile==28.)return .37+.52*abs(mod(v*3.5,2.)-1.);
+  if(tile==38.)repeat=1.35;
+  if(tile==47.)repeat=1.8;
+  if(tile==48.||tile==49.||tile==61.)repeat=2.7;
+  if(tile==50.)repeat=7.;
+  if(tile==51.)repeat=2.3;
+  if(tile==40.)return .06+v*.61;
+  return 1.-abs(mod(v*repeat,2.)-1.);
+}
+vec3 display(vec3 radiance){
+  // A soft shoulder retains color in sunlit stone and reflected highlights.
+  vec3 positive=max(vec3(0.),radiance);
+  vec3 shoulder=max(vec3(0.),positive-.65);
+  positive-=shoulder*shoulder/(.35+shoulder);
+  return mix(positive*12.92,1.055*pow(positive,vec3(1./2.4))-.055,step(.0031308,positive));
+}
+float visibility(vec3 p,float cosine){
+  vec3 q=solar(p)*.5+.5;
+  q.z-=.00017+.00035*(1.-cosine);
+  vec2 r=vec2(.65)/vec2(textureSize(occluders,0));
+  return .25*(texture(occluders,q+vec3(r,0.))+texture(occluders,q-vec3(r,0.))
+    +texture(occluders,q+vec3(r.x,-r.y,0.))+texture(occluders,q+vec3(-r.x,r.y,0.)));
 }
 void main(){
   float y=world.y, id=facade.z, k=facade.y, d=sun.z, t=sun.w;
   vec2 normal=vec2(sin(facade.x),-cos(facade.x));
   vec2 solarDir=vec2(-cos(sun.y),sin(sun.y));
-  vec2 eye=normalize(-world.xz);
-  float exposure=max(0.,dot(normal,solarDir));
+  vec2 eye=normalize(${eyePosition}-world.xz);
+  float dist=length(world.xz-${eyePosition});
+  float alt=radians(sun.x);
+  float exposure=max(0.,dot(normal,solarDir)*cos(alt));
   float direct=0.;
   if(sun.x>0. && exposure>0.){
-    vec3 lookup=solar(world)*.5+.5;
-    direct=exposure*texture(occluders,lookup-vec3(0.,0.,.00065))*smoothstep(0.,6.,sun.x);
+    direct=exposure*visibility(world,exposure)*smoothstep(0.,4.,sun.x);
   }
   float variation=hash(vec2(id,4.));
   float face=clamp(dot(normal,eye),0.,1.);
-  float up=smoothstep(0.,200.,y);
-  float horizon=smoothstep(4.,40.,sun.x);
-  vec3 beam=mix(vec3(1.,.55,.24),vec3(1.,.925,.806),horizon);
-  vec3 ambient=mix(vec3(.041,.075,.122),vec3(.35,.414,.494),d);
+  float up=smoothstep(0.,205.,y);
+  float warm=exp(-abs(sun.x-3.)*.091);
+  vec3 beam=mix(vec3(1.,.94,.83),vec3(1.,.44,.125),warm);
+  vec3 ambient=mix(vec3(.041,.065,.106),vec3(.35,.39,.45),d);
   ambient+=vec3(.032,.062,.133)*t;
   vec3 base=ambient*(.43+.44*face+.17*up)+beam*(.38*direct);
   float tile=facade.w;
   bool quay=k==9.||k==11.;
   if(k<3.5||quay){
-    vec2 dayUV=mapUV(tile,normal);
-    vec2 nightUV=dayUV;
-    dayUV.y*=1536./1664.;
+    vec2 coord=clamp(wallUV,0.,1.);
+    float officeTile=tile;
+    if(tile>=21.)officeTile=float(offices[int(tile)-21]);
+    vec2 nightUV=mapUV(officeTile,coord);
     nightUV.y*=1024./1152.;
+    vec2 dayUV=mapUV(tile,coord);
+    dayUV.y*=1536./3456.;
+    if(tile>=37.){
+      float u=tile<43.?(tile-37.+mix(.035,.965,coord.x))/16.:(tile-31.+mix(.072,.928,coord.x))/32.;
+      dayUV=vec2(u,mix(2450.,3438.,courses(tile,coord.y))/3456.);
+    }else if(tile>=21.)dayUV=vec2((tile-21.+mix(.035,.965,coord.x))/16.,mix(1682.,2414.,courses(tile,coord.y))/3456.);
     if(quay){
       float s=clamp((world.z+world.x+1700.)/3450.,.004,.996);
       float v=clamp(wallUV.y,0.,1.);
       if(k==11.){s=.006+wallUV.x*.072;v=1.-(y-5.)/11.;}
-      dayUV=vec2(s,mix(.934,.989,v));
+      else dayUV=vec2(clamp((world.x+world.z+1220.)/1940.,.003,.996),mix(1554.,1646.,v)/3456.);
       nightUV=vec2(s,mix(.905,.983,v));
     }
     vec3 day=vec3(0.),night=vec3(0.);
-    // Uniform branches let full daylight and full darkness use just one map.
     if(d>0.){
-      vec3 tex=texture(stone,dayUV).rgb;
-      float gray=dot(tex,vec3(.25,.66,.09));
-      vec3 stoneColor=mix(vec3(gray),tex,.44);
-      float glass=float(tile==4.||tile==10.||tile==12.||tile==7.||tile==15.||tile==16.||tile==17.||tile==18.||k==3.);
+      vec3 tex=texture(stone,dayUV,-.48).rgb;
+      vec3 local=texture(stone,dayUV,1.5).rgb;
+      tex=max(vec3(.001),tex+.31*(tex-local));
+      float gray=dot(tex,vec3(.2126,.7152,.0722));
+      bool curtain=tile==4.||tile==10.||tile==12.||tile==15.||tile==16.||tile==17.||tile==18.||
+          tile==28.||tile==31.||tile==32.||tile==34.||tile==35.||tile==48.||
+          (tile>=52.&&tile<=54.)||tile==57.||tile==58.||k==3.;
+      // Neutralize the baked-in sunset on the original limestone samples.
+      // Retain the hue of the emerald and bronze low-emissivity glazing.
+      vec3 albedo=mix(vec3(gray),tex,tile<21.?.30:.77);
+      if(tile==0.||tile==1.)albedo=vec3(gray)*1.22;
+      if(tile==2.)albedo*=1.52;
+      if(tile==23.)albedo*=.59;
+      if(tile==24.)albedo*=vec3(.47,.54,.63);
+      if(tile==27.||tile==28.||tile==30.)albedo*=.65;
+      if(tile>=37.)albedo=max(vec3(.003),albedo*1.34-.031);
+      if(tile==41.||tile==46.)albedo*=1.26;
+      if(tile==40.)albedo*=vec3(1.01,.93,.83);
+      if(tile==49.||tile==51.||tile==58.)albedo*=.72;
+      if(tile==48.||tile==57.)albedo*=.57;
+      if(tile==47.)albedo*=.78;
+      if(tile==55.)albedo*=.7;
+      vec3 skyFill=vec3(.47,.61,.8)*(.47+.35*up+.23*face)*skylight;
+      vec3 diffuse=albedo*(skyFill+beam*direct*1.27)*mix(.88,1.14,variation);
+      // Sample the actual cloud field along the reflected view direction.
+      // Small variations in pane tilt perturb the reflection, not the frames.
+      float along=dot(world.xz,vec2(-normal.y,normal.x));
+      vec2 pane=floor(vec2(along/1.62,y/3.84));
+      float tilt=hash(pane+id)-.5;
       vec2 mirror=reflect(-eye,normal);
-      float pitch=atan(y-5.,length(world.xz));
-      float alt=radians(sun.x);
+      float pitch=atan(y-5.,dist)+.014*tilt;
+      float bearing=atan(mirror.y,-mirror.x)+.012*tilt;
+      vec2 cloudUV=vec2(.5+sin(bearing-camera.x)*.45,clamp(.658-pitch*.78,.05,.659));
+      float cloud=textureLod(clouds,cloudUV,2.).g;
       float alignment=cos(pitch)*cos(alt)*dot(mirror,solarDir)+sin(pitch)*sin(alt);
-      float highlight=pow(max(alignment,0.),125.)*direct;
-      vec3 skyLight=mix(vec3(.15,.245,.36),vec3(.49,.67,.81),up);
-      vec3 response=vec3(.586,.714,.84)+beam*(1.08*direct);
-      day=stoneColor*response*mix(.94,1.18,variation);
-      day+=vec3(.032,.051,.073)*(.4+up);
-      // Glass has a much stronger sky component, particularly at grazing angles.
-      vec3 glassColor=skyLight*(.19+.47*gray+.36*(1.-face));
-      glassColor+=vec3(.23,.31,.37)*gray+beam*(direct*.18+highlight*.33);
-      day=mix(day,glassColor,glass*.65);
-      // A low-frequency reflected horizon and small pane-to-pane deviations
-      // add variation to the curtain walls without drawing another window grid.
-      float distortion=noise(vec2(wallUV.x*16.,y*.28)+id);
-      float reflectedSky=smoothstep(.1,.78,up+.21*distortion-.27*variation);
-      float bearing=atan(mirror.y,-mirror.x);
-      vec2 cloudUV=vec2(.5+sin(bearing-camera.x)*.45,.882-pitch*1.21);
-      vec3 reflected=mix(vec3(.043,.084,.114),vec3(.18,.31,.46),reflectedSky);
-      reflected+=textureLod(clouds,cloudUV,3.).g*.19*reflectedSky;
-      day=mix(day,day*.79+reflected*.42,glass);
-      day+=glass*beam*(.38*highlight+.035*(distortion-.5));
-      // Maintain the contrast of the frames beneath the glazing.
-      day*=mix(1.,.79+.38*gray,glass);
-      day*=.67+.24*up+.24*face;
-      day=mix(day,day/(1.+max(day-.8,vec3(0.))),.9);
-      if(k==3.){
-        float facet=.5+.5*cos(facade.x*4.);
-        day=day*(.97+.15*facet)+vec3(.034,.065,.091)*face;
+      float glint=pow(clamp(alignment,0.,1.),420.)*direct;
+      float fresnel=.045+.955*pow(1.-face,5.);
+      float skyView=smoothstep(.02,.71,up+.16*noise(vec2(along*.05,id))-.3*variation+.035*tilt);
+      vec3 env=mix(vec3(.012,.023,.036),vec3(.16,.31,.52)+.32*cloud,skyView);
+      env+=warm*max(0.,dot(mirror,solarDir))*vec3(.59,.159,.017)*(.25+up);
+      float reflectance=curtain?.17:.012;
+      // The dark panes of masonry buildings also catch some sky.
+      float paneMask=1.-smoothstep(.08,.35,gray);
+      vec3 reflected=env*(reflectance+fresnel*.51)*mix(.36,1.,paneMask)*skylight;
+      reflected+=beam*glint*(curtain?2.3:.34);
+      day=diffuse+reflected*(.7+.4*tilt);
+      if(curtain){
+        day*=.69+.55*face+.12*tilt;
+        if(tile==31.||tile==32.||(tile>=52.&&tile<=54.))day*=vec3(.52,.71,.62);
+        if(tile==53.)day*=vec3(.92,.78,.78);
+        if(k==3.)day*=.71+.33*cos(facade.x*4.);
       }
-      day+=glass*vec3(.21,.085,.026)*max(0.,dot(mirror,solarDir))*exp(-abs(sun.x-4.)*.11)*up;
-      if(quay)day=tex*vec3(.815,.858,.898)+.045;
+      // The distant glass studies lose small mullions and the dark slab
+      // behind each spandrel. Filter those features over the pixel footprint.
+      if(tile==37.||tile==38.||tile==48.||(tile>=52.&&tile<=54.)||tile==57.){
+        vec2 cell=vec2(along/1.61,y/3.93);
+        vec2 fw=max(fwidth(cell),vec2(.001));
+        vec2 edge=abs(fract(cell-.5)-.5);
+        vec2 joint=(1.-smoothstep(vec2(0.),fw*.65,edge))*min(vec2(1.),vec2(.17,.31)/fw);
+        float bay=hash(pane+vec2(variation,13.));
+        float shade=hash(vec2(floor(cell.y),id));
+        day*=.99+.105*(shade-.5)-.27*joint.y-.17*joint.x;
+        day+=vec3(.048,.061,.072)*smoothstep(.88,1.,bay)*(.12+shade)*(.25+up)*skylight;
+      }
+      if(tile==58.)day*=.76+.26*face;
+      if(quay)day=tex*vec3(.83,.88,.92)*(.76+.56*direct);
+      day=display(day);
     }
     if(d<1.){
-      vec3 tex=texture(office,nightUV).rgb;
-      vec3 lit=max(tex-vec3(.05,.039,.035),vec3(0));
-      vec3 lights=lit*mix(vec3(1.05,.92,.79),vec3(.83,1.,1.19),variation);
-      float occupancy=noise(vec2(wallUV.x*10.,y*.21)+id+normal*6.);
-      night=vec3(.013,.03,.061)+lights*(.43+.58*face)*(.49+.97*occupancy);
-      night+=t*vec3(.038,.047,.065)*up*face;
-      if(tile==4.||tile==12.)night*=.7;
-      if(k==3.)night+=vec3(.08,.14,.20)*face*up;
-      night+=vec3(.042,.08,.174)*t*(.41+up)*(1.32-.61*face);
-      if(k==3.)night*=vec3(.84,.93,1.)*(.36+.33*smoothstep(300.,410.,y));
-      if(quay)night=tex*vec3(.61,.59,.68);
+      vec3 tex=texture(office,nightUV,-.45).rgb;
+      // Light whole banks of offices at different elevations of the sun.
+      vec2 bank=floor(vec2(coord.x*5.,y/3.9));
+      float tenant=hash(bank+id+floor(normal*8.));
+      float on=1.-smoothstep(-6.+tenant*6.,-2.+tenant*6.,sun.x);
+      vec3 lamp=mix(vec3(1.34,1.03,.8),vec3(.87,1.13,1.68),variation);
+      float occupancy=(.28+.96*tenant)*mix(.045,1.,on);
+      vec3 lit=max(tex-vec3(.004,.002,.001),vec3(0.))*lamp*occupancy;
+      if(tile==31.||tile==32.||(tile>=52.&&tile<=54.))lit*=.66;
+      if(tile==0.||tile==9.||tile==28.||tile==21.)lit*=.55;
+      if(k==3.)lit*=vec3(.68,.82,1.)*(.12+.42*smoothstep(290.,418.,y));
+      night=display(lit*(.65+.62*face));
+      night+=vec3(.013,.026,.047)+vec3(.064,.102,.18)*t*(.44+up)*(1.24-.51*face);
+      if(quay)night=display(tex*(.46+.39*noise(world.xz*.19)));
     }
-    base=mix(night,day,d);
-    if(!quay)base*=.77+.23*smoothstep(3.,58.,y);
+    base=mix(night,day,smoothstep(0.,.65,d));
+    if(!quay)base*=.76+.24*smoothstep(3.,58.,y);
   }else if(k==10.){
     // Horizontal granite courses with offset vertical joints.
     vec2 cell=vec2(dot(world.xz,vec2(cos(facade.x),sin(facade.x)))/2.+.5*mod(floor(y),2.),y);
-    float tint=.79+.29*hash(floor(cell));
-    base=base*vec3(1.07,.94,.77)*tint;
-    base+=vec3(.205,.118,.04)*(1.-d)*smoothstep(33.,82.,y);
+    vec2 mortar=smoothstep(vec2(.0),vec2(.07),fract(cell));
+    float tint=(.67+.45*hash(floor(cell)))*(.84+.16*mortar.x*mortar.y);
+    base=base*vec3(1.17,.99,.76)*tint;
+    base+=vec3(.43,.26,.12)*tint*(1.-d)*smoothstep(33.,82.,y);
+  }else if(k==12.){
+    base*=vec3(1.28,1.15,.99);
+    base+=vec3(.24,.149,.063)*(1.-d)*up;
   }else if(k<4.5){
     base*=.56;
   }else{
@@ -218,38 +299,82 @@ void main(){
     if(k>7.5)base=vec3(.066,.25,.224)*(.55+d+direct);
     else base=mix(base,lamp,1.-.93*d);
   }
-  float dist=length(world.xz);
-  float haze=1.-exp(-max(0.,dist-480.)*mix(.000115,.000182,d));
+  float haze=1.-exp(-max(0.,dist-510.)*mix(.00008,.000155,d));
   vec3 air=mix(vec3(.114,.141,.215)+vec3(.31,.199,.165)*t,vec3(.808,.861,.901),d);
+  air+=warm*vec3(.23,.055,0.);
   if(dist>5000.){
     air=mix(vec3(.095,.121,.175)+t*vec3(.656,.338,.223),vec3(.848,.904,.933),d);
     haze=.84;
   }
   color=vec4(mix(base,air,haze),1.);
 }`
-// Resolve the supersampled skyline once per change. Diffuse only bright
-// highlights into the nearby air, keeping daytime window edges crisp.
+// Reflect the same resolved skyline the visitor sees. At this low camera
+// height the water is almost edge-on. Wave slopes scatter the reflection
+// vertically much more than horizontally, breaking lights into long paths.
 export const finish=common+`
 uniform sampler2D scene;
+uniform float waveTime;
 in vec2 uv;
+// Three crossing gravity waves. The frequency comes from the deep-water
+// dispersion relation omega² = g |k|. Differentiate for the reflection slope.
+vec2 swellSlope(vec2 position){
+  const vec3 kx=vec3(.55,-1.13,1.78), kz=vec3(.91,1.63,2.47);
+  vec3 phase=position.x*kx+position.y*kz-waveTime*sqrt(9.81*sqrt(kx*kx+kz*kz));
+  vec3 gradient=cos(phase)*vec3(.068,.023,.011);
+  return vec2(dot(kx,gradient),dot(kz,gradient));
+}
+vec3 river(float distanceBelowQuay){
+  float depth=distanceBelowQuay/camera.w;
+  float angle=distanceBelowQuay/camera.z;
+  float d=sun.z,t=sun.w;
+  float aspect=camera.z/camera.y;
+  float span=clamp(aspect/(camera.w*4.8),.29,1.);
+  vec2 p=vec2(uv.x*span,depth);
+  float fade=smoothstep(.0,.065,depth)*(1.-.83*smoothstep(.15,.65,depth));
+  vec2 position=vec2((p.x-.5*span)*82.,-58.)/(.36+depth);
+  vec2 drift=swellSlope(position)*fade;
+  vec2 photoUV=vec2(.5+(uv.x-.5)*span,(1616.+depth*767.)/2400.);
+  photoUV+=drift*vec2(.008,.0042);
+  vec2 film=texture(clouds,photoUV).rg;
+  float ripples=film.r-textureLod(clouds,photoUV,4.).r;
+  float range=smoothstep(.0,.21,angle);
+  p+=drift*vec2(.007,.013);
+  float swell=noise(p*vec2(17.,106.))-.5;
+  float crest=noise(p*vec2(122.,680.)+.34*swell)-.5;
+  vec2 slope=vec2(noise(p*vec2(73.,380.))-.5,.7*swell+.55*crest+2.9*ripples);
+  slope+=drift;
+  vec2 spread=vec2(.038/span,.135)*(.055+.945*sqrt(range));
+  vec2 ray=vec2(uv.x,distanceBelowQuay/(1.-camera.w))+spread*slope;
+  ray.y=abs(ray.y);
+  float roughness=3.15+range*2.7;
+  vec3 reflection=textureLod(scene,ray,roughness).rgb;
+  vec3 lights=textureLod(scene,vec2(ray.x,.008+abs(slope.y)*.039),3.4).rgb;
+  vec3 glints=textureLod(scene,ray,2.6).rgb;
+  float fresnel=.02+.98*pow(1.-sin(atan(angle)),5.);
+  vec3 surface=vec3(.025,.154,.251)+film.r*vec3(.73,.855,.946);
+  surface=mix(surface,reflection,.09+.29*fresnel);
+  surface+=ripples*vec3(.33,.42,.49)+.025*swell;
+  float gold=exp(-abs(sun.x-2.)*.129);
+  float bearing=atan((uv.x-.5)/camera.y)+camera.x;
+  float path=exp(-abs(bearing-sun.y)*13./(.36+range));
+  surface+=gold*path*vec3(1.,.59,.21)*(.35+max(0.,ripples*7.+crest));
+  vec3 dusk=vec3(.014,.039,.088)+t*vec3(.047,.084,.165);
+  dusk+=film.g*vec3(.29,.22,.192)+reflection*vec3(.31,.32,.38);
+  dusk+=max(vec3(0.),lights-.11)*(.24+.61*fresnel)*(.72+.54*crest+.8*swell);
+  dusk+=glints*(.21+.43*crest)+ripples*.19;
+  dusk+=gold*path*vec3(.61,.29,.088)*(.58+crest+2.*ripples);
+  return mix(dusk,surface,d)*(1.-.23*range+.31*drift.y);
+}
 void main(){
-  // A still strip from the two photographs below the modeled waterfront.
-  // Reuse the sky sampler. There is no simulation or reflection pass.
   if(uv.y<camera.w){
-    float v=1.-uv.y/camera.w;
-    float span=clamp(.039/camera.w,.34,1.);
-    vec2 photo=texture(clouds,vec2(.5+(uv.x-.5)*span,.899+.095*v)).rg;
-    vec3 day=vec3(.02,.128,.223)+vec3(.807,.885,.954)*photo.r;
-    vec3 night=vec3(.014,.044,.098)+vec3(.644,.497,.37)*photo.g;
-    night+=sun.w*vec3(.075,.099,.174);
-    color=vec4(mix(night,day,sun.z)*(1.-.18*v),1.);
+    color=vec4(river(camera.w-uv.y),1.);
     return;
   }
   vec2 pos=vec2(uv.x,(uv.y-camera.w)/(1.-camera.w));
-  vec3 col=texture(scene,pos,-.35).rgb;
+  vec3 col=texture(scene,pos,-.45).rgb;
   vec3 nearLight=textureLod(scene,pos,2.3).rgb;
   vec3 halo=textureLod(scene,pos,4.).rgb;
   float dusk=1.-sun.z;
-  col+=dusk*(.26*max(nearLight-.22,vec3(0))+.16*max(halo-.2,vec3(0)));
+  col+=dusk*(.28*max(nearLight-.22,vec3(0))+.19*max(halo-.2,vec3(0)));
   color=vec4(col,1.);
 }`

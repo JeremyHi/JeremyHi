@@ -20,16 +20,22 @@ for(let i=0;i<source.length;i+=3){
   source[i+1]=Math.round(255*light*mask)
   source[i+2]=0
 }
-// A fixed photographic strip under the skyline, packed into the same file.
-// Red and green contain the luminance of the two stills credited on the site.
-const clouds=await sharp(source,{raw:{width:w,height:h,channels:3}}).blur(1.15).raw().toBuffer()
+// The river uses a native-height crop of the small ripples and a long
+// exposure for the grazing light. The shader adds the reflected geometry.
+// Leave gutters so mip filtering near the shoreline never picks up clouds.
+const clouds=await sharp(source,{raw:{width:w,height:h,channels:3}}).blur(.65).raw().toBuffer()
 const strip=async(file,left,top,width,height)=>sharp(file)
-  .extract({left,top,width,height}).resize(w,192,{fit:'fill'}).greyscale().raw().toBuffer()
-const day=await strip(process.argv[3],0,6860,17404,810)
-const night=await strip(process.argv[4],180,2940,11200,540)
-const river=Buffer.alloc(w*192*3)
-for(let i=0;i<day.length;i++){
-  river[i*3]=day[i]
-  river[i*3+1]=night[i]
+  .extract({left,top,width,height}).resize(w,768,{fit:'fill'}).greyscale().raw().toBuffer()
+const day=await strip(process.argv[3],5090,6890,6200,826)
+const night=await strip(process.argv[4],0,1705,7804,875)
+const river=Buffer.alloc(w*800*3)
+for(let y=0;y<800;y++){
+  const row=Math.max(0,Math.min(767,y-16))*w
+  for(let x=0;x<w;x++){
+    const i=(y*w+x)*3
+    river[i]=day[row+x]
+    river[i+1]=night[row+x]
+  }
 }
-await sharp(Buffer.concat([clouds,river]),{raw:{width:w,height:h+192,channels:3}}).jpeg({quality:96,chromaSubsampling:'4:4:4'}).toFile('assets/scenes/clouds.jpg')
+await sharp(Buffer.concat([clouds,river]),{raw:{width:w,height:h+800,channels:3}})
+  .webp({lossless:true,effort:5}).toFile('assets/scenes/clouds.webp')

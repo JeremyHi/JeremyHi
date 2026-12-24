@@ -1,14 +1,17 @@
+import {setClock,instants} from './scenes/pier-clock.mjs'
 import { testMobileScroll } from './test-mobile-scroll.mjs'
 import assert from 'node:assert/strict'
 
-// Catch even transient redraws when clicking, tapping or dragging the skyline.
+// Track geometry independently of scissored water passes.
 async function watchDraws(page){
   await page.evaluateOnNewDocument(()=>{
     const proto=WebGL2RenderingContext.prototype
     const draw=proto.drawArrays
     window.draws=0
+    window.waves=0
     proto.drawArrays=function(...args){
-      window.draws++
+      if(args[2]>3)window.draws++
+      if(this.isEnabled(this.SCISSOR_TEST))window.waves++
       return draw.apply(this,args)
     }
   })
@@ -16,20 +19,26 @@ async function watchDraws(page){
 
 async function fixedView(page,touch){
   assert.equal(await page.$('#motion,dialog,#explore-skyline,.scene-drag,.scene-slot button'),null)
-  await page.waitForFunction(()=>window.draws>=3)
+  await page.waitForFunction(()=>window.draws>0)
   await page.waitForSelector('.sky-load[hidden]')
-  const {x,y,draws,gap}=await page.evaluate(async()=>{
+  const {x,y,draws,gap,coverage,waterline}=await page.evaluate(async()=>{
     await document.fonts.ready
     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
     const r=document.querySelector('.scene-slot').getBoundingClientRect()
-    const gap=document.querySelector('.featured').getBoundingClientRect().top-document.querySelector('#flight').getBoundingClientRect().bottom
-    return {x:r.x+r.width/2,y:r.y+r.height/2,draws:window.draws,gap}
+    const work=document.querySelector('.featured').getBoundingClientRect()
+    const canvas=document.querySelector('#flight').getBoundingClientRect()
+    const shore=parseFloat(getComputedStyle(document.querySelector('.landing')).getPropertyValue('--waterline'))
+    const gap=work.top-canvas.top-shore
+    return {x:r.x+r.width/2,y:r.y+r.height/2,draws:window.draws,gap,coverage:canvas.bottom-work.bottom,waterline:shore+canvas.top}
   })
-  assert.ok(gap>=16,'skyline overlaps Selected work')
-  const frame=()=>page.screenshot({captureBeyondViewport:false,clip:{x:x-135,y:y-40,width:270,height:128}})
-  // Allow the compositor to present the newly selected lighting preset.
+  assert.ok(gap>=55,'towers overlap Selected work')
+  assert.ok(coverage>=0,'water must continue under all project links')
+  const clip=y=>page.screenshot({captureBeyondViewport:false,encoding:'base64',clip:{x:x-135,y,width:270,height:36}})
+  const frame=()=>page.screenshot({captureBeyondViewport:false,encoding:'base64',clip:{x:x-135,y:waterline-130,width:270,height:126}})
+  // Allow the compositor to present the latest lighting.
   await new Promise(resolve=>setTimeout(resolve,250))
   const original=await frame()
+  const water=await clip(waterline+12)
   if(touch){
     await page.touchscreen.tap(x,y)
     await page.touchscreen.touchStart(x,y)
@@ -44,7 +53,24 @@ async function fixedView(page,touch){
   }
   await new Promise(resolve=>setTimeout(resolve,300))
   assert.equal(await page.evaluate(()=>window.draws),draws,'input triggered a redraw')
-  assert.ok(Buffer.from(original).equals(await frame()),'skyline moved')
+  const after=await frame()
+  assert.notEqual(await clip(waterline+12),water,'water stayed still')
+  // Chromium can re-dither the translucent gradients by one channel level
+  // when compositing a tap. Compare the actual pixels in that case.
+  if(original!==after){
+    const stable=await page.evaluate(async images=>{
+      const [a,b]=await Promise.all(images.map(async data=>{
+        const img=new Image()
+        img.src='data:image/png;base64,'+data
+        await img.decode()
+        const ctx=new OffscreenCanvas(img.width,img.height).getContext('2d')
+        ctx.drawImage(img,0,0)
+        return ctx.getImageData(0,0,img.width,img.height).data
+      }))
+      return a.length===b.length&&a.every((v,i)=>Math.abs(v-b[i])<=1)
+    },[original,after])
+    assert.ok(stable,'skyline moved')
+  }
   assert.equal(await page.evaluate(()=>location.hash),'')
   assert.equal(await page.evaluate(()=>document.querySelector('#flight').getContext('webgl2').getError()),0)
 }
@@ -54,38 +80,47 @@ export async function testMotion(browser,base) {
   const page=await context.newPage()
   await page.setViewport({width:1080,height:850})
   await watchDraws(page)
-  const selected=()=>page.$eval('[aria-pressed=true]',e=>e.dataset.mode)
+  await setClock(page,'day')
   await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'no-preference'}])
   await page.goto(base+'/')
-  await page.waitForSelector('[data-mode=live][aria-pressed=true]')
-  assert.equal(await selected(),'live')
+  await page.waitForSelector('html[data-phase=day] #ny-time:not([hidden])')
+  assert.equal(await page.$('.modes,[data-mode],input[type=range]'),null)
   const webgl=await page.evaluate(()=>!!document.createElement('canvas').getContext('webgl2'))
-  for(const mode of ['day','blue','night']){
-    await page.click('[data-mode='+mode+']')
-    await page.waitForSelector('[data-mode='+mode+'][aria-pressed=true]')
-    assert.equal(await selected(),mode)
-    if(webgl){
-      await page.waitForSelector('#flight:not([hidden])')
+  if(webgl){
+    await page.waitForSelector('#flight:not([hidden])')
+    await fixedView(page,false)
+    const waves=await page.evaluate(()=>{
+      document.querySelector('#water-toggle').click()
+      return window.waves
+    })
+    assert.ok(waves>0,'no scissored water passes')
+    await new Promise(resolve=>setTimeout(resolve,300))
+    assert.equal(await page.evaluate(()=>window.waves),waves,'river still drawing while paused')
+    await page.evaluate(()=>document.querySelector('#water-toggle').click())
+    await page.waitForFunction(n=>window.waves>n,{},waves)
+    // A single visit crosses both texture boundaries. Advancing the real
+    // solar input should redraw without hiding a working canvas.
+    await page.evaluate(()=>{
+      window.flashes=[]
+      new MutationObserver(records=>window.flashes.push(...records))
+        .observe(document.querySelector('#flight'),{attributes:true,attributeFilter:['hidden']})
+    })
+    for(const phase of ['sunset','blue','night','morning']){
+      const before=await page.evaluate(iso=>{
+        window.instant=Date.parse(iso)
+        const before=window.draws
+        document.dispatchEvent(new Event('visibilitychange'))
+        return before
+      },instants[phase])
+      await page.waitForFunction(n=>window.draws>n,{},before)
+      assert.equal(await page.evaluate(()=>window.flashes.length),0,'canvas disappeared during transition')
       await fixedView(page,false)
     }
   }
-  // Interrupt in-progress switches. Only the final choice should persist.
-  await page.evaluate(async()=>{
-    for(const scene of ['day','night','day','night','day']){
-      document.querySelector('[data-mode='+scene+']').click()
-      await new Promise(resolve=>setTimeout(resolve,90))
-    }
-  })
-  await page.waitForSelector('[data-mode=day][aria-pressed=true]')
-  if(webgl)await page.waitForSelector('#flight:not([hidden])')
-  assert.equal(await page.evaluate(()=>localStorage.getItem('pier-mode')),'day')
-  await page.click('[data-mode=night]')
-  await page.waitForSelector('[data-mode=night][aria-pressed=true]')
   await page.goto(base+'/work/')
-  assert.equal(await page.$('.scene-drag'),null)
-  await page.waitForSelector('[data-mode=night][aria-pressed=true]')
-  assert.equal(await selected(),'night')
-  if(webgl)await page.waitForSelector("#flight:not([hidden])")
+  assert.equal(await page.$('.scene-drag,[data-mode]'),null)
+  await page.waitForSelector('html[data-phase=day] #ny-time:not([hidden])')
+  if(webgl)await page.waitForSelector('#flight:not([hidden])')
   await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}])
   await page.waitForSelector('#flight[hidden]')
   assert.equal(await page.$('#motion'),null)
@@ -108,9 +143,7 @@ export async function testMotion(browser,base) {
   await page.goto(base+'/')
   assert(await page.$('#flight[hidden]'))
   assert.equal(await page.$('.scene-drag'),null)
-  await page.click('[data-mode=day]')
-  await page.waitForSelector('[data-mode=day][aria-pressed=true]')
-  assert.equal(await selected(),'day')
+  await page.waitForSelector('html[data-phase=day] #ny-time:not([hidden])')
   await context.close()
   if(webgl)await testMobileScroll(browser,base)
   if(webgl)await testTouch(browser,base)
@@ -120,9 +153,10 @@ async function testTouch(browser,base) {
   const p=await browser.newPage()
   await watchDraws(p)
   await p.setViewport({width:390,height:844,isMobile:true,hasTouch:true,deviceScaleFactor:3})
-  await p.goto(base+'/')
   for(const mode of ['night','day']){
-    await p.tap('[data-mode='+mode+']')
+    const reset=await setClock(p,mode)
+    await p.goto(base+'/')
+    await reset()
     await p.waitForSelector('html[data-phase='+mode+'] #flight:not([hidden])')
     await fixedView(p,true)
     assert.equal(await p.evaluate(()=>scrollY),0)
@@ -137,5 +171,9 @@ async function testTouch(browser,base) {
   await p.waitForFunction(()=>scrollY>10)
   await p.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}])
   await p.waitForSelector('#flight[hidden]')
+  assert.ok(await p.$('#water-toggle[hidden]'))
+  const waves=await p.evaluate(()=>window.waves)
+  await new Promise(resolve=>setTimeout(resolve,250))
+  assert.equal(await p.evaluate(()=>window.waves),waves,'water continued after reduced motion')
   await p.close()
 }

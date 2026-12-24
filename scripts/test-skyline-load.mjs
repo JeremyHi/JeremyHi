@@ -1,3 +1,4 @@
+import {setClock} from './scenes/pier-clock.mjs'
 // Validate the initial experience on a throttled connection and on asset failure.
 import assert from 'node:assert/strict'
 import puppeteer from 'puppeteer-core'
@@ -11,7 +12,8 @@ try{
     await p.setViewport({width,height,isMobile:width<760,hasTouch:width<760})
     await p.setCacheEnabled(false)
     await p.emulateNetworkConditions({download:1800000,upload:500000,latency:70})
-    await p.goto(url+'?view='+mode,{waitUntil:'domcontentloaded'})
+    await setClock(p,mode)
+    await p.goto(url,{waitUntil:'domcontentloaded'})
     await p.waitForFunction(()=>document.querySelector('progress').value>=32)
     const mid=await p.$eval('progress',bar=>bar.value)
     assert.ok(mid<100,'expected partial transfer')
@@ -27,7 +29,7 @@ try{
   await failed.setCacheEnabled(false)
   await failed.setRequestInterception(true)
   failed.on('request',r=>r.url().includes('/maps/clouds.')?r.abort():r.continue())
-  await failed.goto(url+'?view=day',{waitUntil:'networkidle0'})
+  await failed.goto(url,{waitUntil:'networkidle0'})
   assert.ok(await failed.$('.sky-load[hidden]'))
   assert.ok(await failed.$('#flight[hidden]'))
   assert.ok(await failed.$('.featured-project'))

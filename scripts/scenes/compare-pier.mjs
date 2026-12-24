@@ -1,3 +1,4 @@
+import {setClock} from './pier-clock.mjs'
 // Compare the final visible façades with the JPEG alternative.
 // Requires the test-results files from pier-textures.mjs and a local preview.
 import puppeteer from 'puppeteer-core'
@@ -24,11 +25,13 @@ try{
       const shots=[]
       for(jpeg of [false,true]){
         asset=undefined
-        await page.goto((process.env.PREVIEW_URL||'http://127.0.0.1:4000/')+'?view='+mode)
+        const reset=await setClock(page,mode)
+        await page.goto(process.env.PREVIEW_URL||'http://127.0.0.1:4000/')
+        await reset()
         await page.waitForSelector('#flight:not([hidden])')
         assert.equal(asset,(mode==='blue'?'windows':'walls')+(width===390?'-phone':''))
         await new Promise(r=>setTimeout(r,250))
-        const line=await page.$eval('#flight',c=>c.clientHeight-Math.round(Math.max(28,Math.min(51,c.clientWidth*.029))))
+        const line=await page.$eval('.landing',c=>parseFloat(c.style.getPropertyValue('--waterline')))
         shots.push(await page.screenshot({captureBeyondViewport:false,encoding:'base64',clip:{x:Math.round(width*.14),y:line-155,width:Math.floor(width*.72),height:155}}))
       }
       const metrics=await page.evaluate(async images=>{

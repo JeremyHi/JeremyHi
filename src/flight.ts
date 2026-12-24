@@ -4,66 +4,100 @@ import {openingProgress} from './skyline-progress'
 
 const root=document.documentElement
 const canvas=document.querySelector<HTMLCanvasElement>('#flight')!
-const modes=document.querySelectorAll<HTMLButtonElement>('[data-mode]')
-const clock=document.querySelector<HTMLElement>('#ny-time')!
+const clock=document.querySelector<HTMLTimeElement>('#ny-time')!
 const format=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit'})
 const reduced=matchMedia('(prefers-reduced-motion: reduce)')
 const saveData=(navigator as Navigator & {connection?:{saveData?:boolean}}).connection?.saveData
 let staticMode=reduced.matches||!!saveData
 const progress=openingProgress(document.querySelector('.sky-load'))
 const slot=document.querySelector<HTMLElement>('.scene-slot')
-const params=new URLSearchParams(location.search)
-let mode=params.get('view')
-try{mode??=localStorage.getItem('pier-mode')}catch{}
-if(!['day','blue','night'].includes(mode||''))mode='live'
+const landing=document.querySelector<HTMLElement>('.landing')
+const waterToggle=document.querySelector<HTMLButtonElement>('#water-toggle')
 let light:number[]=[],gpu:ReturnType<typeof renderer>|undefined
 let ready=false,lastKey=''
+let activeView:number[]=[],inView=false,paused=false
+let frame=0,lastFrame=0,seconds=0,resumeAt=0
+function animate(now:number){
+  frame=0
+  if(!gpu||!ready||!inView||paused||document.hidden||staticMode)return
+  if(now<resumeAt)lastFrame=0
+  else if(now-lastFrame>=1000/24){
+    // Never catch up with a jump after scrolling or returning to the page.
+    if(lastFrame)seconds+=Math.min(now-lastFrame,100)/1000
+    lastFrame=now
+    gpu.waves(activeView,light,seconds)
+  }
+  frame=requestAnimationFrame(animate)
+}
+function schedule(){
+  if(!frame&&ready&&inView&&!paused&&!document.hidden&&!staticMode){
+    lastFrame=0
+    frame=requestAnimationFrame(animate)
+  }
+}
+if(waterToggle){
+  waterToggle.addEventListener('click',()=>{
+    paused=!paused
+    waterToggle.textContent=paused?'Resume water':'Pause water'
+    schedule()
+  })
+  const observer=new IntersectionObserver(([entry])=>{
+    inView=entry.isIntersecting
+    schedule()
+  },{rootMargin:'120px 0px'})
+  observer.observe(document.querySelector('.featured')!)
+  window.addEventListener('scroll',()=>{resumeAt=performance.now()+150},{passive:true})
+}
 function smooth(a:number,b:number,x:number){
   const s=Math.max(0,Math.min(1,(x-a)/(b-a)))
   return s*s*(3-2*s)
 }
 function update(){
   const now=new Date()
-  const pos=getPosition(now,40.7015,-73.99744)
-  const elevation=mode==='day'?38:mode==='blue'?-4:mode==='night'?-25:pos.altitude
-  const bearing=mode==='live'?pos.azimuth:mode==='day'?148:294
-  const day=smooth(-3,9,elevation)
-  light=[elevation,(bearing-270)*Math.PI/180,day,smooth(-14,-4,elevation)*(1-day)]
-  root.dataset.scene=elevation>2?'light':'dark'
-  root.dataset.phase=elevation>2?'day':elevation< -9?'night':'blue'
-  clock.textContent=mode==='live'?'NYC · '+format.format(now):''
-  modes.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)))
-  prepare()
+  const {altitude,azimuth}=getPosition(now,40.7015,-73.99744)
+  const day=smooth(-5,10,altitude)
+  const next=[altitude,(azimuth-270)*Math.PI/180,day,smooth(-14,-4,altitude)*(1-day)]
+  root.dataset.scene=altitude>2?'light':'dark'
+  root.dataset.phase=altitude>2?'day':altitude< -9?'night':'blue'
+  clock.textContent='NYC · '+format.format(now)
+  clock.dateTime=now.toISOString()
+  clock.hidden=false
+  prepare(next)
 }
 
-// Keep the full skyline and the still river above the project list.
-// Keep the whole scene registered to the document when a phone toolbar moves.
+// The waterline is registered to the content, including on phones where
+// retracting the browser toolbar can change the visible viewport height.
 function render(){
-  const rect=slot?.getBoundingClientRect()
-  const top=rect?Math.round(rect.bottom+scrollY):innerHeight*.65
-  root.style.setProperty('--work-top',top+'px')
-  if(rect)root.style.setProperty('--scene-bottom',(top-(innerWidth<=760?18:24))+'px')
-  const river=rect?Math.round(Math.max(28,Math.min(51,document.documentElement.clientWidth*.029))):0
-  root.style.setProperty('--river-height',river+'px')
   canvas.hidden=!ready
+  if(waterToggle)waterToggle.hidden=!ready
+  const rect=slot?.getBoundingClientRect()
+  const river=Math.round(Math.max(60,Math.min(89,root.clientWidth*.053)))
+  const line=rect?Math.round(rect.bottom+scrollY)-river:Math.round(canvas.clientHeight*.64)
+  if(landing&&rect){
+    landing.style.setProperty('--intro-end',Math.round(rect.top+scrollY)+'px')
+    landing.style.setProperty('--waterline',line+'px')
+    landing.style.setProperty('--river-height',river+'px')
+  }
   if(!ready||!gpu||document.hidden)return
   const w=canvas.clientWidth,h=canvas.clientHeight
   if(!w||!h)return
-  const ratio=Math.min(devicePixelRatio,3,Math.sqrt((w<=760?3600000:8400000)/(w*h)))
+  const ratio=Math.min(devicePixelRatio,3,Math.sqrt((w<=760?4200000:12600000)/(w*h)))
   const W=Math.round(w*ratio),H=Math.round(h*ratio)
-  const line=h-river
-  const focal=rect?Math.min((line-top+rect.height-23)*3.21,Math.max(w*.72,h*1.18)):h*1.05
-  const view=[34*Math.PI/180,Math.max(focal/w,.41),focal/h,1-line/h]
+  const focal=rect?Math.min((rect.height-river-18)*3.02,Math.max(w*.78,line*1.31)):h*1.05
+  const view=[41*Math.PI/180,Math.max(focal/w,.41),focal/h,1-line/h]
   const key=[W,H,...view,...light].join()
-  if(key===lastKey)return
+  if(key===lastKey){schedule();return}
   if(canvas.width!==W||canvas.height!==H){canvas.width=W;canvas.height=H}
   try{
-    gpu.draw(view,light)
+    gpu.draw(view,light,seconds)
+    activeView=view
+    schedule()
     lastKey=key
     progress.finish(true)
   }catch(error){
     ready=false
     canvas.hidden=true
+    if(waterToggle)waterToggle.hidden=true
     progress.finish(false)
     console.warn(String(error))
   }
@@ -94,11 +128,10 @@ function material(unit:number,file:string,stage:Promise<ReturnType<typeof render
   pending.set(unit,promise)
   return promise
 }
-async function prepare(){
+async function prepare(next:number[]){
   const request=++generation
-  ready=false
-  if(staticMode){progress.finish(false);lastKey='';render();return}
-  const gl=canvas.getContext('webgl2',{alpha:false,antialias:false})
+  if(staticMode){ready=false;progress.finish(false);lastKey='';render();return}
+  const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,preserveDrawingBuffer:!!landing})
   if(!gl||gl.isContextLost()||gl.getParameter(gl.MAX_TEXTURE_SIZE)<4096){render();return}
   if(!stage){
     const current:Promise<ReturnType<typeof renderer>>=fetch('/assets/scenes/pier.json').then(r=>{
@@ -115,18 +148,26 @@ async function prepare(){
     })
     stage=current
   }
-  const day=light[2]
+  const [altitude,,day]=next
   const full=innerWidth>760&&gl.getParameter(gl.MAX_TEXTURE_SIZE)>=8192
+  const walls=full?'walls.webp':'walls-phone.webp'
+  const windows=full?'windows.webp':'windows-phone.webp'
   progress.begin([4,...(day>0?[2]:[]),...(day<1?[3]:[])])
-  if((day>0&&!uploaded.has(2))||(day<1&&!uploaded.has(3))){lastKey='';render()}
+  // Keep the previous fully lit frame until every map needed for the new
+  // solar position is resident. Never flash the poster at dusk or dawn.
+  if(!ready)render()
   try{
     await Promise.all([stage,
-      material(4,'clouds.jpg',stage),
-      day>0&&material(2,full?'walls.webp':'walls-phone.webp',stage),
-      day<1&&material(3,full?'windows.webp':'windows-phone.webp',stage)
+      material(4,'clouds.webp',stage),
+      day>0&&material(2,walls,stage),
+      day<1&&material(3,windows,stage)
     ])
     if(request!==generation)return
+    light=next
     ready=true
+    // Start the second atlas a few degrees before the transition.
+    if(day===1&&altitude<13)material(3,windows,stage)?.catch(console.warn)
+    if(day===0&&altitude> -8)material(2,walls,stage)?.catch(console.warn)
   }catch(error){
     if(request!==generation)return
     progress.finish(false)
@@ -134,16 +175,6 @@ async function prepare(){
   }
   render()
 }
-modes.forEach(b=>b.onclick=()=>{
-  mode=b.dataset.mode!
-  try{localStorage.setItem('pier-mode',mode)}catch{}
-  if(params.has('view')){
-    const url=new URL(location.href)
-    url.searchParams.delete('view')
-    history.replaceState(null,'',url)
-  }
-  sync()
-})
 canvas.addEventListener('webglcontextlost',e=>{
   e.preventDefault()
   progress.finish(false)
@@ -156,20 +187,23 @@ canvas.addEventListener('webglcontextlost',e=>{
   ready=false
   render()
 })
-canvas.addEventListener('webglcontextrestored',prepare)
-reduced.addEventListener('change',event=>{
-  staticMode=event.matches||!!saveData
-  prepare()
-})
 let timer=0
 function sync(){
   clearTimeout(timer)
   if(document.hidden)return
   update()
-  if(mode==='live')timer=window.setTimeout(sync,15000-Date.now()%15000)
+  timer=window.setTimeout(sync,15000-Date.now()%15000)
 }
+canvas.addEventListener('webglcontextrestored',sync)
+reduced.addEventListener('change',event=>{
+  staticMode=event.matches||!!saveData
+  sync()
+})
 document.addEventListener('visibilitychange',sync)
 window.addEventListener('resize',render)
-if(slot)new ResizeObserver(render).observe(slot)
-document.querySelector<HTMLElement>('.modes')!.hidden=false
+if(landing&&slot){
+  const resize=new ResizeObserver(render)
+  resize.observe(slot)
+  resize.observe(landing)
+}
 sync()
