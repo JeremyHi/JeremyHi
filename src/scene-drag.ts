@@ -13,7 +13,12 @@ export function sceneDrag(band: HTMLElement) {
     if (animation) {
       // A busy compositor can delay the first preview frame past the
       // whole animation. Start it on the first draw, with one frame of motion.
-      animation.start ??= now - 1000 / 30
+      if (animation.start === null) {
+        // A queued requestAnimationFrame may still carry the timestamp
+        // from before a long task. Use the draw time on that first frame.
+        now = Math.max(now, performance.now())
+        animation.start = now - 1000 / 30
+      }
       const { start, from, target } = animation
       const elapsed = Math.max(0, now - start)
       const remaining = (ms: number) => Math.max(0, 1 - ms / 360) ** 3
