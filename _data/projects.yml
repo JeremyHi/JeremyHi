@@ -1,5 +1,7 @@
 professional:
 - slug: mural
+  phase: day
+  caption: APIs and ledgers for global payments
   name: Mural Pay
   category: Global payments
   summary: I build APIs and ledgers for cross-border payments.
@@ -10,6 +12,8 @@ professional:
   - "Our work helped Mural grow beyond its Series A. We’re now building the financial infrastructure that lets AI agents make payments and the system of record that businesses use to track compliance."
 products:
 - slug: propheseer
+  phase: blue
+  caption: One API for prediction markets
   name: Propheseer
   category: Prediction market API
   summary: One API for comparing markets across Polymarket, Kalshi and Gemini.
@@ -19,6 +23,8 @@ products:
   - "I built Propheseer so developers can compare prediction markets without writing a separate integration for each exchange. One key gives access to more than 2,400 markets in a common format."
   - "An Express.js backend serves REST requests and streams live prices over WebSockets. The Next.js app highlights price differences across platforms and offers tiered API plans."
 - slug: propheseer-marketing
+  phase: day
+  caption: Scheduling and analytics for X
   name: Propheseer marketing
   category: analytics & automation
   summary: A tool that uses engagement data to schedule posts and test changes.
@@ -27,6 +33,8 @@ products:
   - "I built a system that identifies conversations about prediction markets on X and schedules replies. It logs the account, message template and engagement for each interaction."
   - "A daily report feeds a weekly analysis of timing, copy and audience. The system tests proposed changes in a dry run before updating template weights and account priorities."
 - slug: jhipro
+  phase: day
+  caption: Live crowd levels at VITAL Brooklyn
   name: jhipro.com
   category: climbing gym occupancy
   summary: Live and historical occupancy for VITAL Brooklyn.
@@ -36,6 +44,8 @@ products:
   - "A Python backend supplies the data for interactive Plotly charts."
 previous:
 - slug: gemini
+  phase: night
+  caption: Event-driven identity verification
   name: Gemini
   category: Identity verification
   summary: I led the shift to event-driven identity verification.
@@ -45,6 +55,8 @@ previous:
   - "As lead engineer and product manager for the redesign, I moved customer verification from a state-based system to an event-driven one. That let other services receive verification updates in real time."
   - "On the identity team I also built data pipelines and compliance tools, migrated services and prepared the identity service for sudden spikes in exchange traffic."
 - slug: edmunds
+  phase: blue
+  caption: Matching algorithms and automotive APIs
   name: Edmunds
   category: automotive APIs
   summary: Matching algorithms and a shared API platform for automotive services.
@@ -52,6 +64,8 @@ previous:
   details:
   - "I worked on matching and distance calculations and helped maintain the platform other engineers used to build and scale microservice APIs."
 - slug: cryptosym
+  phase: night
+  caption: Practicing trades with virtual funds
   name: CryptoSym
   category: crypto trading simulator
   summary: A simulator for practicing cryptocurrency trades with virtual funds.
@@ -59,7 +73,10 @@ previous:
   details:
   - "As CEO of CryptoSym, I helped beginners learn how an exchange works. They could practice a bank transfer in a guided tutorial and then trade in real time with a simulated balance of $1 to $100,000."
 - slug: bcg-dappathon
+  phase: blue
+  caption: A hotel payment prototype in 48 hours
   name: BCG Digital Ventures Dappathon
+  card_name: BCG Dappathon
   category: 48-hour hackathon
   summary: A hotel payment prototype built during a 48-hour hackathon.
   url: https://pollen.bcgdv.com/spotlight-digital-ventures-first-dappathon

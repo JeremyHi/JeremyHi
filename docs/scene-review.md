@@ -1,4 +1,6 @@
-# Portfolio scene review
+# Archived mountain and forest review
+
+For the current site, see the [Pier 1 screenshots](cloud-handoff.md#current-review) and [share links](share-previews.md). The following measurements and controls apply to the previous renderer.
 
 Open http://127.0.0.1:4000/ with npm run dev. Switch the two modes in the masthead, pause from the footer and navigate to Work. Share URLs and project disclosures remain ordinary HTML.
 
@@ -45,7 +47,7 @@ The lowest of 24 scores was 0.9224. The projected textures share source detail w
 
 ## Cloud review after 9facd38
 
-Checked Home and the expanded Mural Pay project in both themes in headless Chromium at 320 × 568, 390 × 844, 844 × 390 and 1440 × 900 with reduced motion. Neither page scrolled horizontally. The narrow layout now keeps the two independent product links together. Project arrows and motion controls use CSS shapes so they remain visible without symbol fonts. See the [updated phone captures](cloud-handoff.md#current-review).
+Checked Home and the expanded Mural Pay project in both themes in headless Chromium at 320 × 568, 390 × 844, 844 × 390 and 1440 × 900 with reduced motion. Neither page scrolled horizontally. The narrow layout now keeps the two independent product links together. Project arrows and motion controls use CSS shapes so they remain visible without symbol fonts. See the [original phone captures](https://github.com/JeremyHi/JeremyHi/blob/54b146eaecd7d4ef0e3e25186e8dd9f51164b1e3/docs/cloud-handoff.md#current-review).
 
 At 390 × 844 with WebGL and motion paused, five alternating choices ended on the requested scene with Play still available, both with View Transitions and with the fallback fade. The automated motion test now checks rapid switching and saved mode. Physical iOS Safari and Android Chrome remain unverified.
 
@@ -57,7 +59,7 @@ Compared background frames in Chromium at 390 × 844 and 1440 × 900 with the re
 
 ## Release checks
 
-Compare the [mountain](preview/mountains.jpg) and [forest](preview/rainforest.jpg) layouts. The scene note follows the first screen so the text stays aligned with the shading. The [Work entry](preview/light390work.jpg) describes both engineering and management.
+Compare the [mountain](https://github.com/JeremyHi/JeremyHi/blob/54b146eaecd7d4ef0e3e25186e8dd9f51164b1e3/docs/preview/mountains.jpg) and [forest](https://github.com/JeremyHi/JeremyHi/blob/54b146eaecd7d4ef0e3e25186e8dd9f51164b1e3/docs/preview/rainforest.jpg) layouts. The scene note follows the first screen so the text stays aligned with the shading. The [Work entry](https://github.com/JeremyHi/JeremyHi/blob/54b146eaecd7d4ef0e3e25186e8dd9f51164b1e3/docs/preview/light390work.jpg) describes both engineering and management.
 
 Headless Chromium on a CPU-only Cloud computer used SwiftShader. Three-second samples after warmup measured 20–21 mountain and 24 forest updates per second at 1440 × 900, and 27–28 mountain and 29 forest updates per second at an emulated 390 × 844 with DPR 3. The software path limits the buffer to 250,000 pixels, uses two cloud samples, and skips per-pixel mist and refraction. Accelerated browsers retain their previous effects. These measurements do not establish performance on a physical phone.
 

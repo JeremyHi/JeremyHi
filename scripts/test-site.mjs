@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs';
 import { resolve, extname, sep } from 'node:path';
 import assert from 'node:assert/strict';
 import puppeteer from 'puppeteer-core';
+import { cards, links, hash, gallery } from './share-cards.cjs';
 import { testMotion } from './test-motion.mjs';
 
 const root = resolve(process.env.TEST_SITE_DIR || '_site');
@@ -41,16 +42,68 @@ try {
   assert.ok(Number.isFinite(Date.parse(feed.match(/<updated>(.*?)<\/updated>/)?.[1])));
   const images = new Set()
   const imagePage = await browser.newPage()
-  for (const path of [...pages, ...slugs.map(slug => '/work/' + slug + '/')]) {
-    const html = await output(path.slice(1) + 'index.html');
-    assert.ok(html.includes('<link rel="canonical" href="' + origin + path + '">'), path);
-    assert.ok(!html.includes('{%') && !html.includes('{{'), 'unrendered Liquid in ' + path);
-    const imagePath = '/assets/og/' + (path.split('/').at(-2) || 'home') + '.jpg'
-    assert.ok(html.includes('property="og:image" content="' + origin + imagePath + '"'),path)
-    assert.ok(html.includes('name="twitter:image" content="' + origin + imagePath + '"'),path)
-    const bytes = await readFile(resolve(root, imagePath.slice(1)))
+  const routes = [...pages, ...slugs.map(slug => '/work/' + slug + '/')]
+  const shares = new Map(cards.map(card => [card.url, links(card).share]))
+  assert.deepEqual([...shares.keys()].sort(), [...routes].sort())
+  assert.equal(await readFile('docs/share-previews.md','utf8'), gallery(), 'Run npm run og:generate')
+  const manifest = JSON.parse(await output('site.webmanifest'))
+  for (const icon of manifest.icons) {
+    assert.match(icon.src,/^\/assets\/favicon\/android-chrome-\d+x\d+\.[0-9a-f]{16}\.png$/)
+    assert.ok((await fetch(base + icon.src)).ok)
+  }
+  for (const path of routes) {
+    const html = await output(path.slice(1) + 'index.html')
+    assert.ok(!html.includes('{%') && !html.includes('{{'), 'unrendered Liquid in ' + path)
+    // Read raw HTML like a preview client. Do not execute scripts or follow redirects.
+    const {meta,canonical,title,anchors,icons,open,refresh} = await imagePage.evaluate(html => {
+      const doc = new DOMParser().parseFromString(html, 'text/html')
+      const meta = {}
+      for (const tag of doc.querySelectorAll('meta[name],meta[property]')) {
+        const key = tag.name || tag.getAttribute('property')
+        if (key in meta) throw Error('Duplicate metadata: ' + key)
+        meta[key] = tag.content
+      }
+      return {meta, title:doc.title, canonical:doc.querySelector('[rel=canonical]').href,
+        anchors:[...doc.querySelectorAll('a[href^="/"]')].map(a=>a.getAttribute('href')),
+        icons:[...doc.querySelectorAll('link[rel*=icon]')].map(a=>a.getAttribute('href')),
+        open:[...doc.querySelectorAll('article:has(details[open])')].map(a=>a.id),
+        refresh:!!doc.querySelector('meta[http-equiv=refresh]')}
+    }, html)
+    const id = path.split('/').at(-2) || 'home'
+    const project = slugs.includes(id)
+    const card = cards.find(c => c.url === path)
+    assert.equal(refresh,false,path)
+    assert.equal(canonical,origin+path)
+    assert.equal(meta['og:url'],canonical)
+    assert.equal(meta['og:type'],project?'article':'website')
+    assert.equal(meta.robots,project?'noindex':undefined)
+    assert.deepEqual(open,project?[id]:[])
+    assert.equal(title, card.title)
+    assert.equal(meta.description,card.description)
+    assert.equal(meta['twitter:card'],'summary_large_image')
+    assert.ok(meta['og:image:alt'].includes(card.name) && meta['og:image:alt'].includes(card.caption))
+    for (const key of ['title','description','image','image:alt']) {
+      assert.ok(meta['og:'+key])
+      assert.equal(meta['twitter:'+key],meta['og:'+key])
+    }
+    assert.equal(meta['og:title'],title)
+    assert.equal(meta['og:description'],meta.description)
+    assert.equal(meta['og:image:type'],'image/jpeg')
+    assert.equal(meta['og:image:width'],'1200')
+    assert.equal(meta['og:image:height'],'630')
+    for (const href of anchors) assert.equal(href,shares.get(new URL(href,origin).pathname),href)
+    assert.equal(icons.length,4)
+    for (const icon of icons) assert.match(icon,/\.[0-9a-f]{16}\.(png|ico)$/)
+    const imagePath = links(card).image
+    assert.equal(meta['og:image'],origin+imagePath)
+    const response = await fetch(base+imagePath)
+    assert.equal(response.status,200)
+    assert.equal(response.headers.get('content-type'),'image/jpeg')
+    const bytes = Buffer.from(await response.arrayBuffer())
+    assert.equal(imagePath,'/assets/og/pier-'+id+'.'+hash(bytes)+'.jpg')
     assert.ok(bytes.length < 100000, imagePath + ' exceeds 100 KB')
-    images.add(bytes.toString('base64'))
+    assert.ok(bytes.equals(await readFile(resolve(root,'assets/og/'+id+'.jpg'))),'lost legacy JPEG')
+    images.add(hash(bytes))
     const dimensions = await imagePage.evaluate(async url => {
       const img = new Image()
       img.src = url
@@ -60,15 +113,9 @@ try {
     assert.deepEqual(dimensions, [1200, 630], imagePath)
   }
   await imagePage.close()
-  assert.equal(images.size, pages.length + slugs.length, 'duplicate preview image')
+  assert.equal(images.size, routes.length, 'duplicate preview image')
   for (const name of ['_config.yml', 'CNAME', 'package.json', 'deploy', 'scripts', 'docs', '_generator']) {
     assert.ok(!existsSync(resolve(root, name)), 'private build input published: ' + name);
-  }
-  // Check share metadata before following redirect, and exact stable targets.
-  for (const slug of slugs) {
-    const r=await fetch(base+'/work/'+slug+'/');assert.equal(r.status,200);
-    const html=await r.text();
-    assert.ok(html.includes('/work/#'+slug),slug+' target')
   }
   for (const [name,width,height] of [['desktop',1440,1000],['mobile',390,844]]) {
     const context=await browser.createBrowserContext();
@@ -132,7 +179,11 @@ try {
     await p.evaluate(()=>{location.hash='jhipro'});
     await p.waitForFunction(()=>document.querySelector('#jhipro details').open);
     await p.goto(base+'/work/jhipro/',{waitUntil:'networkidle0'});
-    await p.waitForFunction(()=>location.pathname==='/work/'&&location.hash==='#jhipro'&&document.querySelector('#jhipro details')?.open);
+    assert.equal(p.url(),base+'/work/jhipro/')
+    assert.ok(await p.$('#jhipro details[open]'))
+    assert.ok(await p.$eval('#jhipro',el=>el.getBoundingClientRect().top<innerHeight))
+    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth))
+    await p.screenshot({path:resolve(report,'project-'+name+'.png')})
     await p.focus('#mural summary');await p.keyboard.press('Enter');
     assert.equal(await p.$eval('#mural details',e=>e.open),true,'keyboard disclosure failed');
     assert.deepEqual(errors,[]);
@@ -154,7 +205,7 @@ try {
   assert.equal(await page.$('.modes,[data-mode]'),null)
   assert.match(await page.$eval('#ny-time',e=>e.textContent),/^NYC · /)
   await Promise.all([page.waitForNavigation(), page.click('.featured-project')])
-  assert.equal(page.url(), base + '/work/#mural')
+  assert.equal(page.url(), base + shares.get('/work/mural/'))
   assert(await page.$('#mural details[open]'))
   await page.click('#mural summary')
   await page.waitForSelector('#mural details:not([open])')
@@ -172,20 +223,21 @@ try {
   for (const slug of slugs) {
     const selector = '#' + slug + ' [data-copy-link]'
     await page.click(selector)
-    assert.equal(await page.evaluate(() => window.copiedValue), base + '/work/' + slug + '/')
+    assert.equal(await page.evaluate(() => window.copiedValue), base + shares.get('/work/' + slug + '/'))
     assert.equal(await page.$eval(selector, e => e.textContent), 'copied ✓')
   }
   await page.evaluate(() => { window.denyCopy = true })
   await page.click('#mural [data-copy-link]')
   const field = await page.waitForSelector('#mural .manual-copy')
-  assert.equal(await field.evaluate(e => e.value.slice(e.selectionStart,e.selectionEnd)),base + '/work/mural/')
-  assert.equal(page.url(), base + '/work/#mural')
+  assert.equal(await field.evaluate(e => e.value.slice(e.selectionStart,e.selectionEnd)),base + shares.get('/work/mural/'))
+  assert.equal(page.url(), base + shares.get('/work/mural/'))
   await page.keyboard.press('Escape')
   assert.equal(await page.$('.manual-copy'), null)
   for (const slug of slugs) {
-    await page.goto(base + '/work/' + slug + '/', {waitUntil:'domcontentloaded'})
-    await page.waitForFunction(id => location.pathname === '/work/' && location.hash === '#' + id &&
-      document.getElementById(id)?.querySelector('details')?.open, {}, slug)
+    await page.goto(base + shares.get('/work/' + slug + '/'), {waitUntil:'domcontentloaded'})
+    assert.equal(page.url(),base + shares.get('/work/' + slug + '/'))
+    assert.ok(await page.$('#'+slug+' details[open]'))
+    assert.ok(await page.$eval('#'+slug,el=>el.getBoundingClientRect().top<innerHeight))
   }
   await page.goto(base + '/crypto/')
   const wallets = await page.$$('.wallet')
@@ -207,6 +259,9 @@ try {
   await p.click('.scene-credits summary')
   assert.ok(await p.$('.scene-credits[open] a'))
   await p.goto(base+'/work/');await p.click('#mural summary');assert.ok(await p.$('#mural details[open]'));
+  await p.goto(base+shares.get('/work/gemini/'))
+  assert.ok(await p.$('#gemini details[open]'))
+  assert.equal(await p.$$eval('article details[open]',all=>all.length),1)
   await noJS.close();
   // JS module unavailable: no persistent inline CSS visibility gate.
   const blocked=await browser.createBrowserContext();const q=await blocked.newPage();

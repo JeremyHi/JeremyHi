@@ -161,7 +161,7 @@ body:has(.landing)::before,body:has(.landing)::after{display:none}
 .subpage{width:min(820px,92%);padding:clamp(22px,5vw,65px);background:var(--paper);margin:3vh auto 6vh;border-radius:24px;color:var(--text)}
 .subpage a,.toggle{color:var(--accent)}
 .subpage-header{margin-bottom:32px}
-.page-title{font-size:clamp(44px,6vw,78px);color:var(--ink);text-transform:capitalize;margin-bottom:16px}
+.page-title{font-size:clamp(44px,6vw,78px);color:var(--ink);margin-bottom:16px}
 .page-description{max-width:56ch}
 .work-group{margin-bottom:32px}
 .section-heading{font-size:21px;margin-bottom:12px;letter-spacing:-.03em}

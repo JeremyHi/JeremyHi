@@ -9,7 +9,7 @@
     </h3>
     <a class="share-link" href="/work/{{ include.project.slug | escape }}/" data-copy-link aria-label="project link for {{ include.project.name | escape }}">link <span class="outbound" aria-hidden="true"></span></a>
   </div>
-  <details class="project-details" data-project-details>
+  <details class="project-details" data-project-details{% if page.section == include.project.slug %} open{% endif %}>
     <summary><span>{{ include.project.summary | escape }}</span><span class="toggle" aria-hidden="true"></span></summary>
     <div class="project-detail-body">
       {% for paragraph in include.project.details %}
