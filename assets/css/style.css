@@ -87,14 +87,73 @@ h1{font:var(--display);letter-spacing:-.075em}
 .landing{position:relative;display:flex;flex-direction:column;min-height:calc(100svh - 44px)}
 body:has(.landing)::before,body:has(.landing)::after{display:none}
 .scene-note{color:#ffffffdf;text-align:center;font-size:14px;line-height:1.6;background:#041426}
-.scene-note summary{
+.scene-fallback>summary,#scene-open{
   width:fit-content;margin:auto;list-style:none;cursor:pointer;
   padding:10px 12px;line-height:24px;text-decoration:underline;text-underline-offset:4px;
 }
 .scene-note summary::-webkit-details-marker{display:none}
-.scene-note summary:hover,.scene-note[open] summary{color:white;text-decoration-thickness:2px}
-.scene-note p{max-width:min(88%,62ch);margin:auto;padding:12px 0 30px;text-wrap:pretty}
-.scene-note strong{display:block;color:white;font-size:16px;margin-bottom:4px}
+#scene-open:hover,.scene-fallback>summary:hover{text-decoration-thickness:2px}
+#scene-open:hover{color:white}
+#scene-open:focus-visible{outline-offset:-3px}
+:root:has(#scene-dialog[open]){overflow:hidden}
+#scene-dialog,.scene-fallback[open]{
+  --gutter:clamp(20px,5vw,32px);
+  width:min(590px,calc(100% - 28px));max-width:none;
+  margin:auto;padding:0;border:0;border-radius:22px;
+  text-align:left;color:var(--text);background:#f7fbff;
+}
+[data-scene=dark] :is(#scene-dialog,.scene-fallback[open]){background:#091d33}
+#scene-dialog{
+  max-height:calc(100vh - 40px);max-height:calc(100dvh - 40px);
+  overflow:hidden;box-shadow:0 28px 95px #00101f66;
+}
+#scene-dialog[open]{display:flex;flex-direction:column}
+#scene-dialog::backdrop{background:#021324a3;backdrop-filter:blur(6px)}
+.scene-heading{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:14px calc(var(--gutter) - 10px) 14px var(--gutter);color:var(--ink);
+}
+.scene-heading h2{font:var(--display);font-size:clamp(23px,5vw,30px);letter-spacing:-.045em}
+#scene-close{
+  display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:50%;
+}
+#scene-close:hover{background:var(--hover)}
+#scene-close svg{width:24px;height:24px}
+.scene-fallback #scene-close{display:none}
+.scene-body{overflow-y:auto;overscroll-behavior:contain}
+.scene-panorama{
+  height:clamp(156px,30vw,190px);display:flex;align-items:flex-end;gap:7px;
+  color:white;padding:0 var(--gutter) 14px;font-size:13px;line-height:18px;
+  background:linear-gradient(transparent 56%,#021529ed),var(--photo) center 40% / cover,#173f61;
+}
+.scene-panorama svg{flex:none}
+.scene-time{margin-left:auto;font-variant-numeric:tabular-nums;white-space:nowrap}
+.scene-story{padding:26px var(--gutter) 6px;font-size:15px;line-height:1.5}
+.scene-story section{display:flex;gap:15px;margin-bottom:21px}
+.scene-story section svg{color:var(--accent);width:23px;height:23px;flex:none}
+.scene-story h3{font-size:17px;line-height:23px;color:var(--ink);letter-spacing:-.02em;margin-bottom:4px}
+.scene-story p{margin:0;text-wrap:pretty}
+.scene-story a{color:var(--accent)}
+.scene-credits{border-top:1px solid var(--line);font-size:14px;padding-bottom:2px}
+.scene-credits summary{
+  display:flex;align-items:center;justify-content:space-between;cursor:pointer;
+  list-style:none;padding:16px 0;font-weight:600;color:var(--ink);
+}
+.scene-credits summary:focus-visible{outline-offset:-2px}
+.scene-credits summary:hover{color:var(--accent)}
+.scene-credits ul{list-style:none;margin:0;padding:0}
+.scene-credits li{margin-bottom:14px}
+.scene-credits p{border-top:1px solid var(--line);padding:16px 0}
+@media(max-width:540px){
+  .scene-panorama{height:56vw;background-position:center,center 41.5%;font-size:12px;gap:4px}
+  .scene-story{padding-top:20px;font-size:14px}
+  .scene-story section{gap:11px;margin-bottom:18px}
+  .scene-heading{padding-block:8px}
+}
+@media(max-height:450px){
+  .scene-heading{padding-block:5px}
+  .scene-panorama{height:144px;background-position:center,center 43%}
+}
 .base nav{margin-left:auto;gap:22px}
 #water-toggle{line-height:1.4;position:relative}
 #water-toggle::before{content:"";position:absolute;inset:-10px -4px}

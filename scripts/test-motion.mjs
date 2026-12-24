@@ -18,7 +18,7 @@ async function watchDraws(page){
 }
 
 async function fixedView(page,touch){
-  assert.equal(await page.$('#motion,dialog,#explore-skyline,.scene-drag,.scene-slot button'),null)
+  assert.equal(await page.$('#motion,dialog[open],#explore-skyline,.scene-drag,.scene-slot button'),null)
   await page.waitForFunction(()=>window.draws>0)
   await page.waitForSelector('.sky-load[hidden]')
   const {x,y,draws,gap,coverage,waterline}=await page.evaluate(async()=>{
@@ -98,6 +98,15 @@ export async function testMotion(browser,base) {
     assert.equal(await page.evaluate(()=>window.waves),waves,'river still drawing while paused')
     await page.evaluate(()=>document.querySelector('#water-toggle').click())
     await page.waitForFunction(n=>window.waves>n,{},waves)
+    const behindStory=await page.evaluate(()=>{
+      document.querySelector('#scene-open').click()
+      return window.waves
+    })
+    await page.waitForSelector('#scene-dialog[open]')
+    await new Promise(resolve=>setTimeout(resolve,250))
+    assert.equal(await page.evaluate(()=>window.waves),behindStory,'river kept drawing behind dialog')
+    await page.keyboard.press('Escape')
+    await page.waitForFunction(n=>window.waves>n,{},behindStory)
     // A single visit crosses both texture boundaries. Advancing the real
     // solar input should redraw without hiding a working canvas.
     await page.evaluate(()=>{

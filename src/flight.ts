@@ -1,6 +1,7 @@
 import {getPosition} from 'suncalc'
 import {renderer} from './pier'
 import {openingProgress} from './skyline-progress'
+import {sceneStory} from './scene-story'
 
 const root=document.documentElement
 const canvas=document.querySelector<HTMLCanvasElement>('#flight')!
@@ -17,9 +18,11 @@ let light:number[]=[],gpu:ReturnType<typeof renderer>|undefined
 let ready=false,lastKey=''
 let activeView:number[]=[],inView=false,paused=false
 let frame=0,lastFrame=0,seconds=0,resumeAt=0
+const story=sceneStory(schedule)
+const storyTime=document.querySelector<HTMLTimeElement>('.scene-time')
 function animate(now:number){
   frame=0
-  if(!gpu||!ready||!inView||paused||document.hidden||staticMode)return
+  if(!gpu||!ready||!inView||paused||story?.open||document.hidden||staticMode)return
   if(now<resumeAt)lastFrame=0
   else if(now-lastFrame>=1000/24){
     // Never catch up with a jump after scrolling or returning to the page.
@@ -30,7 +33,7 @@ function animate(now:number){
   frame=requestAnimationFrame(animate)
 }
 function schedule(){
-  if(!frame&&ready&&inView&&!paused&&!document.hidden&&!staticMode){
+  if(!frame&&ready&&inView&&!paused&&!story?.open&&!document.hidden&&!staticMode){
     lastFrame=0
     frame=requestAnimationFrame(animate)
   }
@@ -62,6 +65,11 @@ function update(){
   clock.textContent='NYC · '+format.format(now)
   clock.dateTime=now.toISOString()
   clock.hidden=false
+  if(storyTime){
+    storyTime.textContent=format.format(now)
+    storyTime.dateTime=clock.dateTime
+    storyTime.hidden=false
+  }
   prepare(next)
 }
 

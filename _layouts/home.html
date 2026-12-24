@@ -57,36 +57,68 @@
   </footer>
   {% if page.url == '/' %}
   </div>
-  <details class="scene-note">
-    <summary>cool site, huh?</summary>
-    <p>
-      <strong>Lower Manhattan from Pier 1, Brooklyn</strong>
-      The light follows the sun over New York. I built this 3D view with roof heights and building locations from
-      <a href="https://data.cityofnewyork.us/d/5zhs-2jue">NYC Open Data</a>.
-      I simulate the sky, office lights and ripples on the East River.
-    </p>
-    <p>
-      <strong>Photographic textures</strong>
-      Daylight façades adapted from <a href="https://commons.wikimedia.org/wiki/File:Lower_Manhattan_from_BBP_(02096p).jpg">Lower Manhattan from BBP</a> by Rhododendrites
-      (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>).
-      Additional façades adapted from Jakub Hałun’s
-      <a href="https://commons.wikimedia.org/wiki/File:View_of_Manhattan_from_Brooklyn_Bridge_Park,_New_York_City,_20231005_0856_2141.jpg">wide view</a> and
-      <a href="https://commons.wikimedia.org/wiki/File:View_of_Manhattan_from_Brooklyn_Bridge_Park,_New_York_City,_20231005_0914_2148.jpg">detail of Manhattan from Brooklyn Bridge Park</a>
-      (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>).
-      Façades, piers and shoreline adapted from Kidfly182’s June 2025 photographs of
-      <a href="https://commons.wikimedia.org/wiki/File:Lower_Manhattan_Skyline_June_2025_038.jpg">Lower Manhattan</a>,
-      <a href="https://commons.wikimedia.org/wiki/File:Lower_Manhattan_Skyline_June_2025_036.jpg">the Seaport</a> and
-      <a href="https://commons.wikimedia.org/wiki/File:Lower_Manhattan_Skyline_June_2025_028.jpg">the waterfront</a>
-      (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>).
-      River textures adapted from the daylight panorama and John Cunniff’s
-      <a href="https://commons.wikimedia.org/wiki/File:NYC_Downtown_and_Brooklyn_Bridge_Panorama_(Explored)_(19610363205).jpg">NYC Downtown and Brooklyn Bridge Panorama</a>
-      (<a href="https://creativecommons.org/licenses/by/2.0/">CC BY 2.0</a>).
-      Windows and waterfront adapted from <a href="https://commons.wikimedia.org/wiki/File:Lower_Manhattan_from_Brooklyn_May_2015_panorama.jpg">Lower Manhattan from Brooklyn, May 2015</a>
-      by King of Hearts / Wikimedia Commons (<a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>).
-      Clouds adapted from <a href="https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky">Kloofendal 48d Partly Cloudy</a> by Greg Zaal and Jarod Guest / Poly Haven (CC0).
-      Cropped, rectified and relit textures and resulting skyline renders are available under <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.
-    </p>
-  </details>
+  <div class="scene-note">
+    <details class="scene-fallback">
+      <summary>cool site, huh?</summary>
+      <header class="scene-heading">
+        <h2 id="scene-title">Behind the skyline</h2>
+        <button type="button" id="scene-close" aria-label="Close skyline story">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+      </header>
+      <div class="scene-body">
+        <div class="scene-panorama">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.7"/></svg>
+          Pier 1, Brooklyn Bridge Park
+          <time class="scene-time" hidden></time>
+        </div>
+        <div class="scene-story">
+          <section>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 21h20M4 21V9h5m0 12V3h7v18m0-10h4v10M12.5 7v1m0 3v1m0 3v1"/></svg>
+            <div>
+              <h3>Building Lower Manhattan</h3>
+              <p>I used <a href="https://data.cityofnewyork.us/d/5zhs-2jue">NYC Open Data</a> to place 775 buildings, then shaped the landmark rooftops by hand. Photos taken from Brooklyn give the façades their texture.</p>
+            </div>
+          </section>
+          <section>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
+            <div>
+              <h3>Following the sun</h3>
+              <p>Every 15 seconds, the site calculates the sun’s position over New York. Shadows shift across the towers and office lights come on in clusters at dusk.</p>
+            </div>
+          </section>
+          <section>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 7q2.5-3 5 0t5 0 5 0 5 0M2 12q2.5-3 5 0t5 0 5 0 5 0M2 17q2.5-3 5 0t5 0 5 0 5 0"/></svg>
+            <div>
+              <h3>Ripples on the East River</h3>
+              <p>The river reflects the skyline your browser draws in WebGL. Three crossing waves break the reflected lights into moving streaks.</p>
+            </div>
+          </section>
+          <details class="scene-credits">
+            <summary>Photography &amp; credits <span class="toggle" aria-hidden="true"></span></summary>
+            <ul>
+              <li><strong>Rhododendrites</strong> · <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a><br>
+                Daylight façades and water from <a href="https://commons.wikimedia.org/wiki/File:Lower_Manhattan_from_BBP_(02096p).jpg">Lower Manhattan from BBP</a>.</li>
+              <li><strong>Jakub Hałun</strong> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a><br>
+                Façades from a <a href="https://commons.wikimedia.org/wiki/File:View_of_Manhattan_from_Brooklyn_Bridge_Park,_New_York_City,_20231005_0856_2141.jpg">wide view</a> and
+                <a href="https://commons.wikimedia.org/wiki/File:View_of_Manhattan_from_Brooklyn_Bridge_Park,_New_York_City,_20231005_0914_2148.jpg">detail of Manhattan</a>.</li>
+              <li><strong>Kidfly182</strong> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a><br>
+                June 2025 views of <a href="https://commons.wikimedia.org/wiki/File:Lower_Manhattan_Skyline_June_2025_038.jpg">Lower Manhattan</a>,
+                <a href="https://commons.wikimedia.org/wiki/File:Lower_Manhattan_Skyline_June_2025_036.jpg">the Seaport</a> and
+                <a href="https://commons.wikimedia.org/wiki/File:Lower_Manhattan_Skyline_June_2025_028.jpg">the waterfront</a>.</li>
+              <li><strong>John Cunniff</strong> · <a href="https://creativecommons.org/licenses/by/2.0/">CC BY 2.0</a><br>
+                Evening river texture from <a href="https://commons.wikimedia.org/wiki/File:NYC_Downtown_and_Brooklyn_Bridge_Panorama_(Explored)_(19610363205).jpg">NYC Downtown and Brooklyn Bridge Panorama</a>.</li>
+              <li><strong>King of Hearts / Wikimedia Commons</strong> · <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a><br>
+                Windows and waterfront from <a href="https://commons.wikimedia.org/wiki/File:Lower_Manhattan_from_Brooklyn_May_2015_panorama.jpg">Lower Manhattan from Brooklyn, May 2015</a>.</li>
+              <li><strong>Greg Zaal and Jarod Guest / Poly Haven</strong> · CC0<br>
+                Clouds from <a href="https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky">Kloofendal 48d Partly Cloudy</a>.</li>
+            </ul>
+            <p>The cropped, rectified and relit textures and the resulting skyline renders are available under <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.</p>
+          </details>
+        </div>
+      </div>
+    </details>
+  </div>
   {% endif %}
   <script type="module" src="/assets/js/dist/flight.js"></script>
 </body>
