@@ -20,9 +20,7 @@ Use the Node version in `.node-version`, stable Rust with Cargo and Chrome or Ch
 
 ~~~sh
 npm ci --ignore-scripts
-npm run typecheck
-npm run build
-npm test
+npm run check
 npm run preview
 ~~~
 
