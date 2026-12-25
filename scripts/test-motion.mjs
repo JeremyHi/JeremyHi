@@ -142,6 +142,69 @@ async function testHomepageMotion(browser,base,webgl) {
   await context.close()
 }
 
+async function checkAbsorption(page){
+  const result=await page.evaluate(async()=>{
+    const card=document.querySelector('.work-window')
+    const liquid=document.querySelector('.work-meniscus')
+    const box=card.querySelector('.work-group').getBoundingClientRect()
+    const start=box.top+scrollY-liquid.offsetTop-52
+    const end=start+box.height
+    const paint=async y=>{
+      scrollTo(0,y)
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+    }
+    const state=()=>[card.style.clipPath,liquid.toDataURL()]
+    await paint(start+16)
+    const first=state()
+    await paint(start+54)
+    const second=state()
+
+    // Touch scrolling can move the page before the next animation frame.
+    // Measure both directions synchronously, before a redraw can hide drift.
+    const offset=()=>liquid.getBoundingClientRect().top-card.getBoundingClientRect().top
+    const before=offset()
+    let drift=0
+    for(const dy of [14,-10,0]){
+      scrollTo(0,start+54+dy)
+      drift=Math.max(drift,Math.abs(offset()-before))
+    }
+
+    const scale=liquid.height/liquid.offsetHeight
+    const rowAt=y=>liquid.getContext('2d').getImageData(0,Math.round(
+      (liquid.offsetTop-liquid.getBoundingClientRect().top+y)*scale),liquid.width,1).data
+    // The canvas must cover the card before it is hidden. A hard handoff
+    // would change most of this row in just a couple of pixels of scroll.
+    const coverage=async left=>{
+      await paint(end-left)
+      const row=rowAt(62)
+      let opaque=0
+      for(let i=3;i<row.length;i+=4)if(row[i]>200)opaque++
+      return opaque/liquid.width
+    }
+    const widths=[]
+    for(const left of [49,47,37,35])widths.push(await coverage(left))
+    await paint(end)
+    const row=rowAt(10)
+    let runs=0
+    for(let i=3;i<row.length;i+=4)if(row[i] && !row[i-4])runs++
+    const centered=runs===1&&!!row[4*Math.floor(liquid.width/2)+3]
+    await paint(end+60)
+    const staysHidden=card.style.clipPath.startsWith('inset(100%')
+    await paint(start+16)
+    const back=state()
+    return {drift,widths,centered,staysHidden,
+      reversible:first[0].startsWith('inset')&&first[0]!==second[0]&&first[1]!==second[1]&&
+        first.every((item,i)=>item===back[i])}
+  })
+  assert.ok(result.drift<1,'card and rim drifted between animation frames')
+  const [a,b,c,d]=result.widths
+  assert.ok(a>.9&&b>.9&&Math.abs(c-d)<.09,'abrupt change in glass coverage: '+result.widths)
+  assert.ok(result.centered,'expected one centered drop')
+  assert.ok(result.staysHidden,'absorbed card shadow reappeared')
+  assert.ok(result.reversible,'liquid edge must retrace the gesture')
+  await page.screenshot({path:'test-results/work-rim-'+page.viewport().width+'.png'})
+}
+
 export async function testWorkMotion(browser,base,webgl=undefined) {
   if(webgl===undefined) webgl=await detectWebgl(browser)
   const context=await browser.createBrowserContext()
@@ -160,30 +223,10 @@ export async function testWorkMotion(browser,base,webgl=undefined) {
     const rim=await page.$eval('.reflections canvas',c=>c.toDataURL())
     await page.waitForFunction(previous=>document.querySelector('.reflections canvas').toDataURL()!==previous,{},rim)
   }
-  const reversible=await page.evaluate(async()=>{
-    const card=document.querySelector('.work-window')
-    const liquid=document.querySelector('.work-meniscus')
-    const box=card.querySelector('.work-group').getBoundingClientRect()
-    // Start on the leading edge, even on desktop where the role is short.
-    const start=box.top+scrollY-100
-    async function sample(y){
-      scrollTo(0,y)
-      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
-      return [card.style.clipPath,liquid.toDataURL()]
-    }
-    const first=await sample(start)
-    const second=await sample(start+40)
-    // At the end there is one continuous centered drop and no satellites.
-    await sample(box.bottom-liquid.getBoundingClientRect().top-52)
-    const row=liquid.getContext('2d').getImageData(0,32,liquid.width,1).data
-    let runs=0
-    for(let i=3;i<row.length;i+=4)if(row[i] && !row[i-4])runs++
-    if(runs!==1||!row[4*Math.floor(liquid.width/2)+3])return false
-    const back=await sample(start)
-    return first[0].startsWith('inset') && first[0]!==second[0] && first[1]!==second[1] &&
-      first.every((item,i)=>item===back[i])
-  })
-  assert.ok(reversible,'liquid edge and central drop must follow scroll in both directions')
+  await checkAbsorption(page)
+  await page.setViewport({width:390,height:844,deviceScaleFactor:2,isMobile:true,hasTouch:true})
+  await page.waitForSelector('.work-meniscus')
+  await checkAbsorption(page)
   await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}])
   await page.waitForFunction(()=>!document.querySelector('.work-window').style.clipPath)
   await page.evaluate(()=>scrollTo(0,0))

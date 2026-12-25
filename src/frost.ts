@@ -33,7 +33,7 @@ export function frost(main:HTMLElement){
   scene.addEventListener('skylinepaint',capture)
   if(!scene.hidden)capture()
   return {
-    move(boxes:DOMRect[],mobile:boolean,cut:number){
+    move(boxes:DOMRect[],corner:number,cut:number,foldAt:number){
       if(!valid||scene.hidden){stop();return}
       const w=layer.width,h=layer.height
       mask.setTransform(1,0,0,1,0,0)
@@ -41,11 +41,9 @@ export function frost(main:HTMLElement){
       mask.save()
       mask.scale(1/3,1/3)
       mask.beginPath()
-      mask.rect(0,cut,w*3,h*3)
-      mask.clip()
-      mask.beginPath()
       for(const box of boxes){
-        if(box.bottom>=cut+36&&box.top<3*h)mask.roundRect(box.x,box.y,box.width,box.height,mobile?24:32)
+        const top=Math.max(box.top,cut)
+        if(box.bottom>cut+foldAt&&top<3*h)mask.roundRect(box.x,top,box.width,box.bottom-top,corner)
       }
       mask.clip()
       mask.drawImage(source,0,0,w*3,h*3)
