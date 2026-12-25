@@ -99,7 +99,7 @@ async function checkInteraction(browser, base, shares) {
   assert.equal(await page.$('.modes,[data-mode]'),null)
   assert.match(await page.$eval('#ny-time',e=>e.textContent),/^NYC · /)
   await Promise.all([page.waitForNavigation(), page.click('.featured-project')])
-  assert.equal(page.url(), base + shares.get('/work/mural/'))
+  assert.equal(page.url(), base + '/work/mural/')
   assert(await page.$('#mural details[open]'))
   if (await page.evaluate(() => matchMedia('(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference)').matches)) {
     await page.hover('#mural summary')
@@ -122,15 +122,27 @@ async function checkInteraction(browser, base, shares) {
     !document.querySelector('#mural .project-detail-body').getAnimations().length)
   for (const slug of slugs) {
     const selector = '#' + slug + ' [data-copy-link]'
+    // Observe the transient label in-page. A GPU-bound runner can take longer
+    // than the 2.2 s reset timer to return the next protocol response.
+    await page.$eval(selector, control => {
+      window.copyResult = null
+      const observer = new MutationObserver(() => {
+        if (control.textContent !== 'copied ✓') return
+        window.copyResult = [window.copiedValue, control.textContent]
+        observer.disconnect()
+      })
+      observer.observe(control, {childList:true})
+    })
     await page.click(selector)
-    assert.equal(await page.evaluate(() => window.copiedValue), base + shares.get('/work/' + slug + '/'))
-    assert.equal(await page.$eval(selector, e => e.textContent), 'copied ✓')
+    await page.waitForFunction(() => window.copyResult !== null)
+    assert.deepEqual(await page.evaluate(() => window.copyResult),
+      [base + shares.get('/work/' + slug + '/'), 'copied ✓'])
   }
   await page.evaluate(() => { window.denyCopy = true })
   await page.click('#mural [data-copy-link]')
   const field = await page.waitForSelector('#mural .manual-copy')
   assert.equal(await field.evaluate(e => e.value.slice(e.selectionStart,e.selectionEnd)),base + shares.get('/work/mural/'))
-  assert.equal(page.url(), base + shares.get('/work/mural/'))
+  assert.equal(page.url(), base + '/work/mural/')
   await page.keyboard.press('Escape')
   assert.equal(await page.$('.manual-copy'), null)
   for (const slug of slugs) {
@@ -213,7 +225,7 @@ export async function testSite(browser, base) {
         meta[key] = tag.content
       }
       return {meta, title:doc.title, canonical:doc.querySelector('[rel=canonical]').href,
-        anchors:[...doc.querySelectorAll('a[href^="/"]')].map(a=>a.getAttribute('href')),
+        anchors:[...doc.querySelectorAll('a[href^="/"]')].map(a=>[a.getAttribute('href'),a.hasAttribute('data-copy-link')]),
         icons:[...doc.querySelectorAll('link[rel*=icon]')].map(a=>a.getAttribute('href')),
         open:[...doc.querySelectorAll('article:has(details[open])')].map(a=>a.id),
         refresh:!!doc.querySelector('meta[http-equiv=refresh]')}
@@ -240,7 +252,11 @@ export async function testSite(browser, base) {
     assert.equal(meta['og:image:type'],'image/jpeg')
     assert.equal(meta['og:image:width'],'1200')
     assert.equal(meta['og:image:height'],'630')
-    for (const href of anchors) assert.equal(href,shares.get(new URL(href,origin).pathname),href)
+    for (const [href,copy] of anchors) {
+      const pathname=new URL(href,origin).pathname
+      assert(shares.has(pathname),href)
+      assert.equal(href,copy?shares.get(pathname):pathname,href)
+    }
     assert.equal(icons.length,4)
     for (const icon of icons) assert.match(icon,/\.[0-9a-f]{16}\.(png|ico)$/)
     const imagePath = links(card).image

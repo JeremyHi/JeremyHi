@@ -36,7 +36,7 @@ The [benchmark](docs/benchmark.md) covers generator performance and parity. IONO
 - `src/`: native disclosure/share enhancement and optional ambient background
 - `assets/favicon/`, `site.webmanifest`, `assets/og/`: actual served assets
 - `scripts/generate-og-image.cjs`: after changing card copy or the Pier 1 stills, run `npm run og:generate`, inspect the JPEGs (1200×630, <100 KB) and icons, and commit them. For one card, use `npm run og:generate -- mural`. Commit the regenerated [gallery](docs/share-previews.md) too. Run `npm run render` to copy the updated assets into the preview.
-- `scripts/cache-scenes.mjs` fingerprints the JPEGs and icons and assigns share links a version based on the image, title and description. Existing plain URLs, legacy JPEG names and fragment bookmarks still work.
+- `scripts/cache-scenes.mjs` fingerprints the JPEGs and icons and keeps navigation clean and assigns explicit copy links a version based on the image, title and description. Existing plain URLs, legacy JPEG names and fragment bookmarks still work.
 
 Private `Documentation/`, credentials, dependencies, bundles' build cache and `_site/` stay excluded.
 
@@ -61,9 +61,9 @@ Site code is MIT licensed. The legacy fonts, logo and scale script preserve URLs
 
 ## Pier 1 preview
 
-Open the local preview at `/`. The camera is fixed. Every 15 seconds while the page is visible, SunCalc evaluates the solar position at Pier 1 from the current UTC instant. The clock uses `America/New_York`, including daylight saving time. Saved appearance preferences and URL parameters have no effect. The test clock in `scripts/scenes/pier-clock.mjs` supplies UTC instants to Puppeteer and stays out of the site bundle.
+Open the local preview at `/`. The camera is fixed. A small inline build of `src/opening.ts` uses the renderer’s solar clock before CSS selects a still. Without JavaScript the daylight still remains available. Every 15 seconds while the page is visible, SunCalc evaluates the solar position at Pier 1 from the current UTC instant. The clock uses `America/New_York`, including daylight saving time. Saved appearance preferences and URL parameters have no effect. The test clock in `scripts/scenes/pier-clock.mjs` supplies UTC instants to Puppeteer and stays out of the site bundle.
 
-- `src/city.ts` builds oriented volumes from NYC Building Footprints, with custom landmarks, the bridge and the esplanade. The camera offset and bearing are aligned with a view from Brooklyn Bridge Park. It estimates indirect light at wall corners from nearby buildings. `node scripts/scenes/pier.mjs` refreshes the model data. Recheck framing before accepting changes.
+- `src/city.ts` extrudes surveyed rings, including courtyards, from NYC Building Footprints, with custom landmarks, the bridge and the esplanade. The camera offset and bearing are aligned with a view from Brooklyn Bridge Park. It estimates indirect light at wall corners from nearby buildings. The baked model needs no extra runtime dependencies. To refresh it, install `shapely==2.2.0` in a Python 3 virtual environment and run `node scripts/scenes/pier.mjs [local-response.json]`. The bake snaps to 5 cm, fits rooftop supports and checks roof coverage. Custom landmark profiles take priority over ground footprints. Recheck framing before accepting changes.
 - `src/pier.ts` and `src/harbor.ts` render the city above the waterline. The lighting includes directional shadows, skylight, reflected clouds on glass and banks of illuminated offices. The river samples the rendered skyline at different mip levels, with ripple distortion and a stronger reflection at grazing angles. Three crossing gravity waves perturb the reflection and two river exposures. Between lighting updates, the homepage redraws only the water at up to 24 frames per second. The river pauses during scrolling and when offscreen. The footer lets visitors pause it independently of the solar clock. The gradient behind Selected work is anchored to the waterline.
 - The two lossless WebP building maps hold 63 daylight patches and 21 nighttime patches plus the quay. They are 8192 pixels wide on capable desktops and 4096 on phones and smaller GPUs. The 4096 × 2400 lossless sky and river map stores cloud coverage, cloud lightness and two river exposures. These are representative materials applied to a model. The weather and windows are simulated.
 - The first view reports download, upload and initial rendering progress over the river. Near twilight the renderer fetches the other atlas in advance, keeping the previous frame visible until it can draw the next one. Cold desktop scene transfers including the still range from about 19 MB at night to 41 MB at twilight. Reduced motion, data saving and unavailable WebGL 2 use a time-matched still. JavaScript-disabled browsers get the daylight still.
@@ -90,3 +90,11 @@ After building, run the preview. These scripts accept `PREVIEW_URL` and `CHROME_
 - `node scripts/scenes/compare-pier.mjs` compares rendered façade crops against high quality JPEG alternatives saved by the offline bake under `test-results/`.
 
 The adapted photographic textures, skyline renders and link preview artwork are CC BY-SA 4.0. See the homepage credits for original authors and licenses. SunCalc terms are in `assets/scenes/suncalc-LICENSE.txt`.
+
+### Native skyline zoom
+
+The browser handles gestures. After 150 ms at rest, `src/zoom.ts` intersects the visual viewport with the skyline above the shoreline. The renderer reprojects the existing mesh and sky into a bounded crop. A noninteractive layer retains the new pixels while the usual water pass uses the original city texture. There is no second WebGL context. The overlay is capped at 3 million pixels on phones and 5 million on larger screens.
+
+At roughly 3× or higher on phones in daylight, a visible landmark can request `detail.webp` once per zoom session. This optional atlas contains elevations from the existing desktop texture. Run `node scripts/scenes/detail-atlas.cjs` with sharp available after replacing walls.webp. Missing detail retains the normal map. Zooming out, hiding the page, losing context or switching to reduced motion releases the layer. Data saving and reduced motion retain the still.
+
+Run `node scripts/test-pier-zoom.mjs` against a built preview with CHROME_BIN set for native pinch and pan checks. The ordinary test suite also verifies projection, clipping, and pixel budgets.

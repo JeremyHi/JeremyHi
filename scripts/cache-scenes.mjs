@@ -5,7 +5,7 @@ const root='_site/assets'
 const bundle=root+'/js/dist/flight.js', style=root+'/css/style.css'
 let js=await readFile(bundle,'utf8'),css=await readFile(style,'utf8')
 await mkdir(root+'/scenes/maps',{recursive:true})
-for(const name of ['pier.json','clouds.webp','windows.webp','windows-phone.webp','walls.webp','walls-phone.webp','pier-night-phone.webp','pier-day-phone.webp','pier-blue-phone.webp','pier-day.webp','pier-night.webp','pier-blue.webp']){
+for(const name of ['pier.json','detail.webp','clouds.webp','windows.webp','windows-phone.webp','walls.webp','walls-phone.webp','pier-night-phone.webp','pier-day-phone.webp','pier-blue-phone.webp','pier-day.webp','pier-night.webp','pier-blue.webp']){
   const source=root+'/scenes/'+name
   const url='maps/'+name.replace('.', '.'+hash(await readFile(source))+'.')
   if(!js.includes(name)&&!css.includes(name))throw Error('Missing scene reference '+name)
@@ -16,7 +16,14 @@ for(const name of ['pier.json','clouds.webp','windows.webp','windows-phone.webp'
 await writeFile(bundle,js)
 await writeFile(style,css)
 
-// Version every local document link, leaving clean canonical and og:url values.
+// Inline only the solar clock. Navigation stays canonical, copy links retain card versions.
+const {build}=await import('vite')
+const result=await build({configFile:false,logLevel:'silent',build:{
+  write:false,lib:{entry:'src/opening.ts',name:'opening',formats:['iife']}
+}})
+const clock=(Array.isArray(result)?result[0]:result).output[0].code
+if (!clock || /<\/script/i.test(clock)) throw Error('Invalid opening clock')
+
 // Keep the old JPEG paths usable for clients holding a previous HTML response.
 const replacements = new Map()
 for (const card of cards) {
@@ -24,7 +31,7 @@ for (const card of cards) {
   await copyFile('_site'+source, root+'/og/'+card.id+'.jpg')
   await rename('_site'+source, '_site'+image)
   replacements.set(source, image)
-  replacements.set('href="'+card.url+'"', 'href="'+share+'"')
+  replacements.set('href="'+card.url+'" data-copy-link', 'href="'+share+'" data-copy-link')
 }
 
 // Keep the OS defaults available while updating explicit icon and manifest URLs.
@@ -45,5 +52,6 @@ for (const card of cards) {
   const file = '_site'+card.url+'index.html'
   let html = await readFile(file,'utf8')
   for (const [source,versioned] of replacements) html = html.replaceAll(source,versioned)
-  await writeFile(file,html)
+  if(!html.includes('<!-- opening-phase -->'))throw Error('Missing clock in '+file)
+  await writeFile(file,html.replace('<!-- opening-phase -->',()=>'<script>'+clock+'</script>'))
 }

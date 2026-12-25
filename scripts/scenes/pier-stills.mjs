@@ -3,7 +3,7 @@ import puppeteer from 'puppeteer-core'
 import {execFileSync} from 'node:child_process'
 import {mkdir} from 'node:fs/promises'
 import {setClock} from './pier-clock.mjs'
-const browser=await puppeteer.launch({executablePath:process.env.CHROME_BIN||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',args:['--enable-unsafe-swiftshader']})
+const browser=await puppeteer.launch({executablePath:process.env.CHROME_BIN||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',args:['--enable-unsafe-swiftshader',...(process.env.CI?['--no-sandbox']:[])]})
 try{
   const p=await browser.newPage()
   await mkdir('test-results',{recursive:true})
@@ -29,7 +29,7 @@ try{
       await new Promise(resolve=>setTimeout(resolve,250))
       const path='test-results/still-'+phase+suffix+'.png'
       await p.screenshot({path,clip:{x:0,y:0,width,height:captureHeight}})
-      execFileSync('cwebp',['-quiet','-lossless',path,'-o','assets/scenes/pier-'+phase+suffix+'.webp'])
+      execFileSync('cwebp',['-quiet','-q','90','-m','6','-sharp_yuv',path,'-o','assets/scenes/pier-'+phase+suffix+'.webp'])
     }
   }
 }finally{await browser.close()}
