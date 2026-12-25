@@ -1,9 +1,9 @@
 import {setClock,instants} from './scenes/pier-clock.mjs'
-import { testMobileScroll } from './test-mobile-scroll.mjs'
 import assert from 'node:assert/strict'
+import { detectWebgl, isDirectRun, withSite } from './browser.mjs'
 
 // Track geometry independently of scissored water passes.
-async function watchDraws(page){
+export async function watchDraws(page){
   await page.evaluateOnNewDocument(()=>{
     const proto=WebGL2RenderingContext.prototype
     const draw=proto.drawArrays
@@ -17,7 +17,7 @@ async function watchDraws(page){
   })
 }
 
-async function fixedView(page,touch){
+export async function fixedView(page,touch){
   assert.equal(await page.$('#motion,dialog[open],#explore-skyline,.scene-drag,.scene-slot button'),null)
   await page.waitForFunction(()=>window.draws>0)
   await page.waitForSelector('.sky-load[hidden]')
@@ -75,7 +75,7 @@ async function fixedView(page,touch){
   assert.equal(await page.evaluate(()=>document.querySelector('#flight').getContext('webgl2').getError()),0)
 }
 
-export async function testMotion(browser,base) {
+async function testHomepageMotion(browser,base,webgl) {
   const context=await browser.createBrowserContext()
   const page=await context.newPage()
   await page.setViewport({width:1080,height:850})
@@ -85,7 +85,6 @@ export async function testMotion(browser,base) {
   await page.goto(base+'/')
   await page.waitForSelector('html[data-phase=day] #ny-time:not([hidden])')
   assert.equal(await page.$('.modes,[data-mode],input[type=range]'),null)
-  const webgl=await page.evaluate(()=>!!document.createElement('canvas').getContext('webgl2'))
   if(webgl){
     await page.waitForSelector('#flight:not([hidden])')
     await fixedView(page,false)
@@ -126,6 +125,17 @@ export async function testMotion(browser,base) {
       await fixedView(page,false)
     }
   }
+  await context.close()
+}
+
+export async function testWorkMotion(browser,base,webgl=undefined) {
+  if(webgl===undefined) webgl=await detectWebgl(browser)
+  const context=await browser.createBrowserContext()
+  const page=await context.newPage()
+  await page.setViewport({width:1080,height:850})
+  await watchDraws(page)
+  await setClock(page,'day')
+  await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'no-preference'}])
   await page.goto(base+'/work/')
   assert.equal(await page.$('.scene-drag,[data-mode]'),null)
   await page.waitForSelector('html[data-phase=day] #ny-time:not([hidden])')
@@ -154,35 +164,61 @@ export async function testMotion(browser,base) {
   assert.equal(await page.$('.scene-drag'),null)
   await page.waitForSelector('html[data-phase=day] #ny-time:not([hidden])')
   await context.close()
-  if(webgl)await testMobileScroll(browser,base)
-  if(webgl)await testTouch(browser,base)
 }
 
-async function testTouch(browser,base) {
-  const p=await browser.newPage()
-  await watchDraws(p)
-  await p.setViewport({width:390,height:844,isMobile:true,hasTouch:true,deviceScaleFactor:3})
-  for(const mode of ['night','day']){
-    const reset=await setClock(p,mode)
-    await p.goto(base+'/')
-    await reset()
-    await p.waitForSelector('html[data-phase='+mode+'] #flight:not([hidden])')
-    await fixedView(p,true)
-    assert.equal(await p.evaluate(()=>scrollY),0)
-  }
+async function openTouchPage(browser, base, mode) {
+  const page=await browser.newPage()
+  await watchDraws(page)
+  await page.setViewport({width:390,height:844,isMobile:true,hasTouch:true,deviceScaleFactor:3})
+  const reset=await setClock(page,mode)
+  await page.goto(base+'/')
+  await reset()
+  await page.waitForSelector('html[data-phase='+mode+'] #flight:not([hidden])')
+  return page
+}
+
+export async function testTouchNight(browser,base) {
+  const page=await openTouchPage(browser,base,'night')
+  await fixedView(page,true)
+  assert.equal(await page.evaluate(()=>scrollY),0)
+  await page.close()
+}
+
+export async function testTouchDay(browser,base) {
+  const page=await openTouchPage(browser,base,'day')
+  await fixedView(page,true)
+  assert.equal(await page.evaluate(()=>scrollY),0)
   // Vertical swipes starting on scenery must scroll normally on a short phone.
-  await p.setViewport({width:320,height:568,isMobile:true,hasTouch:true})
-  const {x,y}=await (await p.waitForSelector('.scene-slot')).clickablePoint()
-  await p.touchscreen.touchStart(x,y)
-  await p.touchscreen.touchMove(x,y-50)
-  await p.touchscreen.touchMove(x,y-150)
-  await p.touchscreen.touchEnd()
-  await p.waitForFunction(()=>scrollY>10)
-  await p.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}])
-  await p.waitForSelector('#flight[hidden]')
-  assert.ok(await p.$('#water-toggle[hidden]'))
-  const waves=await p.evaluate(()=>window.waves)
+  await page.setViewport({width:320,height:568,isMobile:true,hasTouch:true})
+  const {x,y}=await (await page.waitForSelector('.scene-slot')).clickablePoint()
+  await page.touchscreen.touchStart(x,y)
+  await page.touchscreen.touchMove(x,y-50)
+  await page.touchscreen.touchMove(x,y-150)
+  await page.touchscreen.touchEnd()
+  await page.waitForFunction(()=>scrollY>10)
+  await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}])
+  await page.waitForSelector('#flight[hidden]')
+  assert.ok(await page.$('#water-toggle[hidden]'))
+  const waves=await page.evaluate(()=>window.waves)
   await new Promise(resolve=>setTimeout(resolve,250))
-  assert.equal(await p.evaluate(()=>window.waves),waves,'water continued after reduced motion')
-  await p.close()
+  assert.equal(await page.evaluate(()=>window.waves),waves,'water continued after reduced motion')
+  await page.close()
+}
+
+export async function testTouch(browser,base) {
+  await testTouchNight(browser,base)
+  await testTouchDay(browser,base)
+}
+
+export async function testMotion(browser,base) {
+  const webgl=await detectWebgl(browser)
+  await testHomepageMotion(browser,base,webgl)
+  console.log('PASS: homepage WebGL motion, pause, dialog and solar texture transitions')
+  return webgl
+}
+
+if (isDirectRun(import.meta.url)) {
+  const started = Date.now()
+  await withSite(testMotion)
+  console.error('TIME motion', ((Date.now()-started)/1000).toFixed(2)+'s')
 }
