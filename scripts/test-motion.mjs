@@ -161,9 +161,11 @@ export async function testWorkMotion(browser,base,webgl=undefined) {
     await page.waitForFunction(previous=>document.querySelector('.reflections canvas').toDataURL()!==previous,{},rim)
   }
   const reversible=await page.evaluate(async()=>{
-    const card=document.querySelector('.work-group')
+    const card=document.querySelector('.work-window')
     const liquid=document.querySelector('.work-meniscus')
-    const start=card.getBoundingClientRect().top+scrollY
+    const box=card.querySelector('.work-group').getBoundingClientRect()
+    // Start on the leading edge, even on desktop where the role is short.
+    const start=box.top+scrollY-100
     async function sample(y){
       scrollTo(0,y)
       await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
@@ -171,13 +173,19 @@ export async function testWorkMotion(browser,base,webgl=undefined) {
     }
     const first=await sample(start)
     const second=await sample(start+40)
+    // At the end there is one continuous centered drop and no satellites.
+    await sample(box.bottom-liquid.getBoundingClientRect().top-52)
+    const row=liquid.getContext('2d').getImageData(0,32,liquid.width,1).data
+    let runs=0
+    for(let i=3;i<row.length;i+=4)if(row[i] && !row[i-4])runs++
+    if(runs!==1||!row[4*Math.floor(liquid.width/2)+3])return false
     const back=await sample(start)
-    return first[0].startsWith('polygon') && first[0]!==second[0] && first[1]!==second[1] &&
+    return first[0].startsWith('inset') && first[0]!==second[0] && first[1]!==second[1] &&
       first.every((item,i)=>item===back[i])
   })
-  assert.ok(reversible,'liquid edge and beads must follow scroll in both directions')
+  assert.ok(reversible,'liquid edge and central drop must follow scroll in both directions')
   await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}])
-  await page.waitForFunction(()=>!document.querySelector('.work-group').style.clipPath)
+  await page.waitForFunction(()=>!document.querySelector('.work-window').style.clipPath)
   await page.evaluate(()=>scrollTo(0,0))
   await page.waitForSelector('#flight[hidden]')
   assert.equal(await page.$('#motion'),null)

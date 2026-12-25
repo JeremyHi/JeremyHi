@@ -77,7 +77,17 @@ function schedule(){
     frame=requestAnimationFrame(animate)
   }
 }
-window.addEventListener('scroll',()=>{resumeAt=performance.now()+150},{passive:true})
+// Clock-driven shadow and facade rebuilds must not compete with a gesture.
+// Keep the latest scheduled update and run it once scrolling settles.
+let deferredSun=0
+function refreshSun(){
+  clearTimeout(deferredSun)
+  const wait=resumeAt-performance.now()
+  if(ready&&!staticMode&&wait>0){
+    deferredSun=window.setTimeout(refreshSun,Math.ceil(wait))
+  }else if(!document.hidden)update()
+}
+window.addEventListener('scroll',()=>{resumeAt=performance.now()+380},{passive:true})
 
 function bindScene(){
   glass.mount()
@@ -144,6 +154,7 @@ function render(){
     lastKey=key
     progress.finish(true)
     glass.update(light,view)
+    canvas.dispatchEvent(new Event("skylinepaint"))
   }catch(error){
     ready=false
     canvas.hidden=true
@@ -153,6 +164,7 @@ function render(){
     console.warn(String(error))
   }
 }
+let textureLimit=0
 let stage:Promise<ReturnType<typeof renderer>>|undefined
 let generation=0
 const uploaded=new Set<number>()
@@ -183,7 +195,9 @@ async function prepare(next:number[]){
   const request=++generation
   if(staticMode){ready=false;progress.finish(false);lastKey='';render();return}
   const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,preserveDrawingBuffer:true})
-  if(!gl||gl.isContextLost()||gl.getParameter(gl.MAX_TEXTURE_SIZE)<4096){render();return}
+  if(!gl||gl.isContextLost()){render();return}
+  textureLimit ||= gl.getParameter(gl.MAX_TEXTURE_SIZE)
+  if(textureLimit<4096){render();return}
   if(!stage){
     const current:Promise<ReturnType<typeof renderer>>=fetch('/assets/scenes/pier.json').then(r=>{
       if(!r.ok)throw Error('Skyline model unavailable')
@@ -200,7 +214,7 @@ async function prepare(next:number[]){
     stage=current
   }
   const [altitude,,day]=next
-  const full=innerWidth>760&&gl.getParameter(gl.MAX_TEXTURE_SIZE)>=8192
+  const full=innerWidth>760&&textureLimit>=8192
   const walls=full?'walls.webp':'walls-phone.webp'
   const windows=full?'windows.webp':'windows-phone.webp'
   progress.begin([4,...(day>0?[2]:[]),...(day<1?[3]:[])])
@@ -230,6 +244,7 @@ canvas.addEventListener('webglcontextlost',e=>{
   e.preventDefault()
   progress.finish(false)
   generation++
+  textureLimit=0
   lastKey=''
   stage=undefined
   gpu=undefined
@@ -242,7 +257,7 @@ let timer=0
 function sync(){
   clearTimeout(timer)
   if(document.hidden)return
-  update()
+  refreshSun()
   timer=window.setTimeout(sync,15000-Date.now()%15000)
 }
 canvas.addEventListener('webglcontextrestored',sync)
