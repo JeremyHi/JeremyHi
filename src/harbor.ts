@@ -379,6 +379,42 @@ void main(){
     }
     base=mix(night,day,smoothstep(0.,.65,d));
     if(!quay)base*=.76+.24*smoothstep(3.,58.,y);
+  }else if(k==20.){
+    float seam=wallUV.x*27.;
+    float line=(1.-smoothstep(.015,.04+fwidth(seam),abs(fract(seam)-.5)))*min(1.,.12/max(.001,fwidth(seam)));
+    base=vec3(.19,.23,.26)*(.18+.68*d+.59*direct+.27*line);
+  }else if(k==19.){
+    vec2 grid=vec2(wallUV.x*mix(28.,40.,step(.8,abs(cos(facade.x)))),y/4.);
+    vec2 edge=abs(fract(grid)-.5);
+    vec2 fw=max(vec2(.001),fwidth(grid));
+    vec2 frame=smoothstep(vec2(.46,.38)-fw*.5,vec2(.46,.38)+fw*.5,edge);
+    float officeShade=hash(floor(grid)+id);
+    vec3 glass=vec3(.33,.44,.56)*(.56+.38*face+.24*officeShade);
+    vec3 daylight=mix(glass,vec3(.66,.67,.68),max(frame.x,frame.y))*(.68+.4*direct+.25*up);
+    base=mix(vec3(.04,.06,.095)+vec3(.54,.42,.26)*step(.84,officeShade)*(1.-max(frame.x,frame.y)),daylight,d);
+  }else if(k==14.){
+    // Glazing behind physical reveals. Each office has a stable shade,
+    // split sash and occupancy. Average the sash when it is subpixel.
+    vec2 cell=fract(wallUV);
+    float room=hash(floor(wallUV)+id);
+    float fw=max(fwidth(wallUV.y),.001);
+    float bar=1.-smoothstep(.016,.016+fw,abs(cell.y-.52));
+    float shade=1.-smoothstep(.02,.02+fw,abs(cell.y-.82+room*.37));
+    vec3 glass=mix(vec3(.112,.16,.185),vec3(.32,.414,.48),up)*(.72+room*.44);
+    glass+=vec3(.08,.073,.064)*shade;
+    glass*=1.-.44*bar*min(1.,.07/fw);
+    float lit=smoothstep(.72,.79,room);
+    base=mix(vec3(.018,.03,.052)+lit*vec3(.69,.49,.27)*(.7+.3*cell.y),glass,d);
+  }else if(k==15.||k==16.){
+    float joint=hash(floor(world.xz*.44)+floor(y*1.3));
+    vec3 stone=tile==51.?vec3(.86,.83,.78):vec3(1.07,.99,.85);
+    base=stone*(vec3(.43,.46,.49)*(.85+.15*face)+beam*direct*.54)*(.96+.08*joint);
+    base=mix(vec3(.052,.061,.083)+vec3(.11,.077,.039)*up,base,d);
+    if(k==16.)base*=.56;
+  }else if(k==17.){
+    base*=vec3(.56,.59,.61);
+  }else if(k==18.){
+    base=mix(vec3(1.,.79,.42),vec3(.32,.43,.51),d);
   }else if(k==13.){
     float rib=fract(y/.34);
     float screen=mix(.5,smoothstep(.2,.5,rib),1.-smoothstep(.4,1.,fwidth(y/.34)));

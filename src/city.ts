@@ -83,6 +83,82 @@ export function city(rows:number[][]) {
         if(j%3===0)bay(u,v,top,.32,.32,top+2+j,6)
       }
     }
+    // Model the visible elevations as intersecting courses and jambs.
+    // One continuous glass plane behind each face keeps the mesh cost
+    // proportional to rows + columns, not the number of windows.
+    function masonry(b:number,t:number,w:number,d:number,pine:boolean){
+      const c=Math.cos(a),s=Math.sin(a)
+      const X=(u:number,v:number)=>x+c*u-s*v
+      const Z=(u:number,v:number)=>z+s*u+c*v
+      const cols=Math.max(2,Math.round((pine?d:w)/(pine?2.35:2.96)))
+      const floors=Math.max(1,Math.round((t-b)/(pine?3.76:3.55)))
+      for(let face=0;face<4;face++){
+        const length=face%2?d:w
+        const u=(l:number,r:number)=>[l,w/2+r,-l,-w/2-r][face]
+        const v=(l:number,r:number)=>[-d/2-r,l,d/2+r,-l][face]
+        const point=(l:number,r:number)=>[X(u(l,r),v(l,r)),Z(u(l,r),v(l,r))]
+        const edge=length/2
+        const facing=pine?face===1:face===2||face===3
+        if(!facing){
+          const [A,B]=point(-edge,0),[C,D]=point(edge,0)
+          wall(A,B,b,C,D,t,0,id)
+          continue
+        }
+        const n=face===(pine?1:2)?cols:Math.max(2,Math.round(length/2.9))
+        const pitch=(length-1.1)/n, rise=(t-b)/floors
+        const inset=pine?.34:.27
+        // Texture coordinates on the pane count bays and storeys.
+        function strip(l:number,r:number,L:number,R:number,y:number,Y:number,k:number){
+          const [A,B]=point(l,r),[C,D]=point(L,R)
+          const angle=Math.atan2(D-B,C-A)
+          for(const j of [0,1,2,0,2,3]){
+            const end=j===1||j===2,level=j<2?y:Y
+            vertices.push(end?C:A,level,end?D:B,((end?L:l)+edge-.55)/pitch,
+              (level-b)/rise,angle,k,id+b,pine?51:30,1)
+          }
+        }
+        strip(-edge,-inset,edge,-inset,b,t,14)
+        for(let j=0;j<=n;j++){
+          const mid=-edge+.55+j*pitch,half=pitch*(pine?.18:.239)
+          const l=j?mid-half:-edge,r=j===n?edge:mid+half
+          const lip=j%3===0?.16:.045
+          strip(l,-inset,l,lip,b,t,16)
+          strip(l,lip,r,lip,b,t,15)
+          strip(r,lip,r,-inset,b,t,16)
+        }
+        // Continuous spandrels, with the underside and sill closing
+        // each opening all the way back to the glazing.
+        for(let j=0;j<=floors;j++){
+          const mid=b+j*rise,lo=j?mid-rise*.18:b,hi=j===floors?t:mid+rise*.24
+          strip(-edge,0,edge,0,lo,hi,pine?17:15)
+          for(const level of [lo,hi]){
+            if(level===b||level===t)continue
+            for(const k of [0,1,2,0,2,3]){
+              const [A,B]=point(k===1||k===2?edge:-edge,k<2?0:-inset)
+              vertices.push(A,level,B,0,0,a,level===lo?16:15,id,30,1)
+            }
+          }
+        }
+      }
+      for(const j of [0,1,2,0,2,3]){
+        const u=(j===1||j===2?1:-1)*w/2,v=(j<2?-1:1)*d/2
+        vertices.push(X(u,v),t,Z(u,v),0,0,0,4,id,0,1)
+      }
+      // Shadow line, projecting stone fascia and thin coping.
+      for(const [y,Y,over,k] of [[-1.06,-.79,.44,17],[-.79,-.2,.74,15],[-.2,.14,1.08,12]])
+        bay(0,0,t+y,w+over,d+over,t+Y,k)
+    }
+    // Screened air handlers with a plinth, overhanging hood and paired
+    // exhaust collars. Dimensions are estimates in local roof coordinates.
+    function plant(u:number,v:number,y:number){
+      bay(u,v,y,4.5,3.4,y+.38,4)
+      bay(u,v,y+.38,4,3,y+2.3,13)
+      bay(u,v,y+2.3,4.25,3.23,y+2.55,15)
+      for(const side of [-1,1]){
+        bay(u+side,v,y+2.55,1.45,1.45,y+3.1,17)
+        bay(u+side,v,y+3.1,1.58,1.58,y+3.25,4)
+      }
+    }
     if(bin===1085792||bin===1000003){
       // Ferry terminals have recessed windows and a projecting roofline.
       material=42
@@ -151,8 +227,8 @@ export function city(rows:number[][]) {
       bay(0,0,h-1,87,62,h+.5,12)
       bay(-2,2,h,48,31,h+4,4)
       bay(-7,6,h+4,17,23,h+7,4)
-      for(let j=-3;j<=3;j++)bay(j*5,-7,h+4,2,9,h+6+j%2,4)
-      rooftop(42,30,h+4)
+      for(let j=-3;j<=3;j++)plant(j*6,-9,h+4)
+      for(let j=0;j<40;j++)random() // preserve the seeded skyline
       // Shear all the vertices of the annex along the long axis so the
       // inclined columns stay continuous across floor plates.
       material=46
@@ -212,6 +288,8 @@ export function city(rows:number[][]) {
         }
       }
       tower(h,h+1,.54,4)
+      tower(h+1,h+3.5,.39,13)
+      for(let i=-1;i<=1;i++)plant(i*5,0,h+3.5)
       continue
     }
     if(bin===1000830||bin===1001007){
@@ -222,23 +300,61 @@ export function city(rows:number[][]) {
       for(const [i,fraction] of profile.entries()){
         const w=(pine?[64,44,33,27,19,13,8]:[58,43,31,28,24,21])[i]
         const t=top*fraction
-        block(x,z,bottom,w,Math.min(depth,w),t,a,0,id)
-        tower(t-.7,t,w/width+.015,12)
+        if(pine)masonry(bottom,t,w,Math.min(depth,w),true)
+        else{
+          block(x,z,bottom,w,Math.min(depth,w),t,a,0,id)
+          tower(t-.7,t,w/width+.015,12)
+        }
         bottom=t
       }
-      const count=pine?9:4
+      if(pine){
+        // Faceted lantern and tapering ribs of the Art Deco spire.
+        const rings=[[0,3.7],[4,3.7],[6,2.75],[10,1.9],[15,.72]]
+        for(let i=0;i<8;i++){
+          const r=a+i*Math.PI/4
+          for(let j=1;j<rings.length;j++){
+            for(const k of [0,1,2,0,2,3]){
+              const [y,radius]=rings[k<2?j-1:j]
+              const angle=r+(k===1||k===2?Math.PI/4:0)
+              vertices.push(x+Math.cos(angle)*radius,top+y,z+Math.sin(angle)*radius,
+                0,0,r+5*Math.PI/8,j===1?18:15,id,51,1)
+            }
+          }
+          bay(3.7*Math.cos(r),3.7*Math.sin(r),top,.38,.38,top+4.4,12)
+        }
+        for(const [y,Y,w] of [[15,19,1.5],[19,24,.86],[24,35,.46]])bay(0,0,top+y,w,w,top+Y,4)
+        continue
+      }
+      const count=4
       for(let i=0;i<count;i++)tower(top+1.4*i,top+1.4*(i+1),.11-i*.011,4)
-      tower(top,top+(pine?35:10),.009,6)
+      tower(top,top+10,.009,6)
       continue
     }
     if(bin===1001004){
-      tower(0,h-20,.94,1)
+      // 60 Wall: paired corner bays flank a continuous recessed curtain wall.
+      tower(0,h-20,.94,19)
+      for(const i of [-9,-7,-5,-3,3,5,7,9]){
+        bay(i*width*.046,depth*.47,0,.79,.96,h-20,15)
+        bay(-width*.47,i*depth*.046,0,.96,.79,h-20,15)
+      }
       for(const u of [-.45,.45])for(const v of [-.45,.45]){
         bay(u*width,v*depth,0,3,3,h-18,12)
       }
       tower(h-21,h-18,.99,12)
-      for(let i=0;i<18;i++)tower(h-18+i,h-17+i,.96-i*.033,4)
-      tower(h,h+2,.42,4)
+      // A folded hipped roof with standing seams instead of stacked slabs.
+      for(let i=0;i<4;i++){
+        const corner=(j:number,scale:number)=>{
+          const u=(j===1||j===2?1:-1)*width*scale/2,v=(j<2?-1:1)*depth*scale/2
+          return [x+u*Math.cos(a)-v*Math.sin(a),z+u*Math.sin(a)+v*Math.cos(a)]
+        }
+        for(const j of [0,1,2,0,2,3]){
+          const end=j===1||j===2
+          const [X,Z]=corner(end?(i+1)%4:i,j<2?.97:.41)
+          vertices.push(X,j<2?h-18:h,Z,end?1:0,j<2?0:1,a+i*Math.PI/2,20,id,50,1)
+        }
+      }
+      tower(h,h+2,.42,13)
+      for(const u of [-6,6])plant(u,0,h+2)
       tower(h+2,h+9,.033,8)
       continue
     }
@@ -247,14 +363,13 @@ export function city(rows:number[][]) {
       const steps=[0,.46,.55,.63,.70,.77,.85,.94,1]
       for(let i=1;i<steps.length;i++){
         const b=h*steps[i-1],top=h*steps[i],scale=1.11-.105*i
-        tower(b,top,scale,0)
-        tower(top-.8,top+.18,scale+.012,12)
-        // Limestone corner piers and a recessed dark course below each cap.
-        tower(top-1.14,top-.8,scale+.005,4)
+        masonry(b,top,width*scale,depth*scale,false)
         for(const sign of [-1,1])for(const side of [-1,1])
           bay(sign*(width*scale/2-.46),side*(depth*scale/2-.46),b,1.26,1.26,top-.8,12)
       }
-      tower(h,h+3,.19,4)
+      bay(0,0,h,11,6,h+3,13)
+      bay(0,0,h+3,11.4,6.4,h+3.36,15)
+      for(const side of [-1,1])plant(side*2.55,0,h+3.36)
       continue
     }
     if(bin===1000874){
@@ -280,7 +395,10 @@ export function city(rows:number[][]) {
         bay(j*3,0,h,.21,depth*.47+.22,h+11.1,4)
         bay(0,j*3,h,width*.47+.2,.25,h+11.1,4)
       }
-      for(let j=0;j<6;j++)bay(-6.2+2.3*j,1,h+11.1,2,7,h+12.3+j%2*.35,4)
+      for(let j=-2;j<=2;j++)plant(j*5,1,h+11.1)
+      for(const side of [-1,1]){
+        for(let j=1;j<=3;j++)bay(0,side*depth*.235,h+j*2.8,width*.47,.45,h+j*2.8+.18,4)
+      }
       // Keep the eight former rooftop fixtures' seeded draws stable.
       for(let j=0;j<8*5;j++)random()
       continue
