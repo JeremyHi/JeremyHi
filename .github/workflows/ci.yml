@@ -7,6 +7,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: validate-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -39,6 +40,13 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run typecheck
       - run: npm run build
+      - name: Upload generator binary
+        uses: actions/upload-artifact@v6
+        with:
+          name: generator-bin
+          path: _generator/target/release/site
+          if-no-files-found: error
+          retention-days: 1
       - name: Check committed generated bundles
         run: |
           git diff --exit-code -- assets/js/dist
@@ -72,16 +80,12 @@ jobs:
         with:
           node-version-file: .node-version
           cache: npm
-      - name: Restore Rust build cache
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: _generator
-          cache-workspace-crates: true
-          shared-key: site
-          add-job-id-key: false
-          save-if: false
       - run: npm ci --ignore-scripts
-      - run: npm run build
+      - name: Wait for generator binary
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci-wait-generator.sh
+      - run: bash scripts/ci-render.sh
       - run: npm run test:pages
       - name: Upload review screenshots
         if: always()
@@ -101,16 +105,12 @@ jobs:
         with:
           node-version-file: .node-version
           cache: npm
-      - name: Restore Rust build cache
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: _generator
-          cache-workspace-crates: true
-          shared-key: site
-          add-job-id-key: false
-          save-if: false
       - run: npm ci --ignore-scripts
-      - run: npm run build
+      - name: Wait for generator binary
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci-wait-generator.sh
+      - run: bash scripts/ci-render.sh
       - run: npm run test:motion
       - name: Upload review evidence
         if: always()
@@ -130,16 +130,12 @@ jobs:
         with:
           node-version-file: .node-version
           cache: npm
-      - name: Restore Rust build cache
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: _generator
-          cache-workspace-crates: true
-          shared-key: site
-          add-job-id-key: false
-          save-if: false
       - run: npm ci --ignore-scripts
-      - run: npm run build
+      - name: Wait for generator binary
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci-wait-generator.sh
+      - run: bash scripts/ci-render.sh
       - run: npm run test:work-motion
       - name: Upload review evidence
         if: always()
@@ -159,16 +155,12 @@ jobs:
         with:
           node-version-file: .node-version
           cache: npm
-      - name: Restore Rust build cache
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: _generator
-          cache-workspace-crates: true
-          shared-key: site
-          add-job-id-key: false
-          save-if: false
       - run: npm ci --ignore-scripts
-      - run: npm run build
+      - name: Wait for generator binary
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci-wait-generator.sh
+      - run: bash scripts/ci-render.sh
       - run: npm run test:mobile
       - name: Upload review evidence
         if: always()
@@ -188,16 +180,12 @@ jobs:
         with:
           node-version-file: .node-version
           cache: npm
-      - name: Restore Rust build cache
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: _generator
-          cache-workspace-crates: true
-          shared-key: site
-          add-job-id-key: false
-          save-if: false
       - run: npm ci --ignore-scripts
-      - run: npm run build
+      - name: Wait for generator binary
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci-wait-generator.sh
+      - run: bash scripts/ci-render.sh
       - run: npm run test:touch-night
       - name: Upload review evidence
         if: always()
@@ -217,16 +205,12 @@ jobs:
         with:
           node-version-file: .node-version
           cache: npm
-      - name: Restore Rust build cache
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: _generator
-          cache-workspace-crates: true
-          shared-key: site
-          add-job-id-key: false
-          save-if: false
       - run: npm ci --ignore-scripts
-      - run: npm run build
+      - name: Wait for generator binary
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci-wait-generator.sh
+      - run: bash scripts/ci-render.sh
       - run: npm run test:touch-day
       - name: Upload review evidence
         if: always()

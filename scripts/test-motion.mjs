@@ -75,7 +75,8 @@ export async function fixedView(page,touch){
   assert.equal(await page.evaluate(()=>document.querySelector('#flight').getContext('webgl2').getError()),0)
 }
 
-async function testHomepageMotion(browser,base,webgl) {
+async function testHomepageMotion(browser,base) {
+  let webgl=false
   const context=await browser.createBrowserContext()
   const page=await context.newPage()
   await page.setViewport({width:1080,height:850})
@@ -85,6 +86,7 @@ async function testHomepageMotion(browser,base,webgl) {
   await page.goto(base+'/')
   await page.waitForSelector('html[data-phase=day] #ny-time:not([hidden])')
   assert.equal(await page.$('.modes,[data-mode],input[type=range]'),null)
+  webgl=await page.evaluate(()=>!!document.createElement('canvas').getContext('webgl2'))
   if(webgl){
     await page.waitForSelector('#flight:not([hidden])')
     await fixedView(page,false)
@@ -211,10 +213,8 @@ export async function testTouch(browser,base) {
 }
 
 export async function testMotion(browser,base) {
-  const webgl=await detectWebgl(browser)
-  await testHomepageMotion(browser,base,webgl)
+  await testHomepageMotion(browser,base)
   console.log('PASS: homepage WebGL motion, pause, dialog and solar texture transitions')
-  return webgl
 }
 
 if (isDirectRun(import.meta.url)) {
