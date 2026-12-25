@@ -46,3 +46,24 @@ assert.equal(mesh.length%(3*stride),0)
 assert.ok(mesh.every(Number.isFinite))
 assert.deepEqual(city(rows),mesh)
 console.log(rows.length,'buildings,',holes,'courtyard rings,',mesh.length/(3*stride),'deterministic triangles')
+
+// The waterfront façades use one recessed pane per elevation and setback.
+// For every pane check the following jamb starts at the glass and returns
+// to a projecting stone pier. A flat substitute would lose this depth.
+const panes=new Map()
+for(let i=0;i<mesh.length;i+=stride*3){
+  const kind=mesh[i+6]
+  if(kind!==14)continue
+  const tile=mesh[i+8]
+  const jamb=i+stride*6
+  assert.equal(mesh[jamb+6],16)
+  assert.deepEqual(mesh.slice(jamb,jamb+3),mesh.slice(i,i+3))
+  const dx=mesh[jamb+stride]-mesh[jamb],dz=mesh[jamb+stride+2]-mesh[jamb+2]
+  const outward=dx*Math.sin(mesh[i+5])-dz*Math.cos(mesh[i+5])
+  assert(outward>.4&&outward<.52,'incorrect jamb depth')
+  panes.set(tile,(panes.get(tile)||0)+1)
+  i+=stride*3
+}
+assert.equal(panes.get(30),16,'two visible walls on each of eight 120 Wall tiers')
+assert.equal(panes.get(51),7,'seven 70 Pine tiers')
+assert(mesh.length/(stride*3)<80000,'review the Pier 1 geometry budget')
