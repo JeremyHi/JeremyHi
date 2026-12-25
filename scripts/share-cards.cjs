@@ -1,12 +1,15 @@
 // Use the same routes and copy for the renderer, card artwork and share links.
 const {execFileSync} = require('node:child_process')
 const {createHash} = require('node:crypto')
-const {readFileSync} = require('node:fs')
+const {existsSync, readFileSync} = require('node:fs')
 const path = require('node:path')
 const root = path.resolve(__dirname, '..')
-const {cards, url} = JSON.parse(execFileSync('cargo', [
-  'run', '--quiet', '--locked', '--release', '--manifest-path', '_generator/Cargo.toml', '--', '--cards'
-], {cwd:root, encoding:'utf8'}))
+const binary = path.join(root, '_generator/target/release/site' + (process.platform === 'win32' ? '.exe' : ''))
+const {cards, url} = JSON.parse(existsSync(binary)
+  ? execFileSync(binary, ['--cards'], {cwd:root, encoding:'utf8'})
+  : execFileSync('cargo', [
+    'run', '--quiet', '--locked', '--release', '--manifest-path', '_generator/Cargo.toml', '--', '--cards'
+  ], {cwd:root, encoding:'utf8'}))
 
 const hash = data => createHash('sha256').update(data).digest('hex').slice(0,16)
 function links(card) {

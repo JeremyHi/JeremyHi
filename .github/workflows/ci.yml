@@ -11,7 +11,7 @@ concurrency:
   group: validate-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  build-and-preview:
+  build:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
@@ -22,12 +22,12 @@ jobs:
           node-version-file: .node-version
           cache: npm
       - name: Cache Rust build dependencies
-        uses: actions/cache@v6.1.0
+        uses: Swatinem/rust-cache@v2
         with:
-          path: |
-            ~/.cargo/registry
-            _generator/target
-          key: site-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('_generator/Cargo.lock', '_generator/Cargo.toml') }}
+          workspaces: _generator
+          cache-workspace-crates: true
+          shared-key: site
+          add-job-id-key: false
       - name: Record checkout and PR head
         env:
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
@@ -39,21 +39,17 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run typecheck
       - run: npm run build
-      - run: npm test
-      - name: Upload review evidence and compiled assets
-        if: always()
-        uses: actions/upload-artifact@v6
-        with:
-          name: site-review-${{ github.run_id }}
-          path: |
-            _site/
-            test-results/
-            assets/js/dist/
-          if-no-files-found: warn
       - name: Check committed generated bundles
         run: |
           git diff --exit-code -- assets/js/dist
           test -z "$(git ls-files --others --exclude-standard -- assets/js/dist)"
+      - name: Upload review metadata
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: site-review-build-${{ github.run_id }}
+          path: test-results/
+          if-no-files-found: warn
       - name: Package validated site
         if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
         run: tar -czf "$RUNNER_TEMP/site.tar.gz" -C _site .
@@ -65,6 +61,166 @@ jobs:
           path: ${{ runner.temp }}/site.tar.gz
           if-no-files-found: error
           retention-days: 7
+
+  test-pages:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - name: Restore Rust build cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: _generator
+          cache-workspace-crates: true
+          shared-key: site
+          add-job-id-key: false
+          save-if: false
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - run: npm run test:pages
+      - name: Upload review screenshots
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: site-review-pages-${{ github.run_id }}
+          path: test-results/
+          if-no-files-found: warn
+
+  test-motion:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - name: Restore Rust build cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: _generator
+          cache-workspace-crates: true
+          shared-key: site
+          add-job-id-key: false
+          save-if: false
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - run: npm run test:motion
+      - name: Upload review evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: site-review-motion-${{ github.run_id }}
+          path: test-results/
+          if-no-files-found: warn
+
+  test-work-motion:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - name: Restore Rust build cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: _generator
+          cache-workspace-crates: true
+          shared-key: site
+          add-job-id-key: false
+          save-if: false
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - run: npm run test:work-motion
+      - name: Upload review evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: site-review-work-motion-${{ github.run_id }}
+          path: test-results/
+          if-no-files-found: warn
+
+  test-mobile:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - name: Restore Rust build cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: _generator
+          cache-workspace-crates: true
+          shared-key: site
+          add-job-id-key: false
+          save-if: false
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - run: npm run test:mobile
+      - name: Upload review evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: site-review-mobile-${{ github.run_id }}
+          path: test-results/
+          if-no-files-found: warn
+
+  test-touch:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - name: Restore Rust build cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: _generator
+          cache-workspace-crates: true
+          shared-key: site
+          add-job-id-key: false
+          save-if: false
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - run: npm run test:touch
+      - name: Upload review evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: site-review-touch-${{ github.run_id }}
+          path: test-results/
+          if-no-files-found: warn
+
+  build-and-preview:
+    needs: [build, test-pages, test-motion, test-work-motion, test-mobile, test-touch]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require every validation job
+        run: |
+          set -euo pipefail
+          test "${{ needs.build.result }}" = success
+          test "${{ needs.test-pages.result }}" = success
+          test "${{ needs.test-motion.result }}" = success
+          test "${{ needs.test-work-motion.result }}" = success
+          test "${{ needs.test-mobile.result }}" = success
+          test "${{ needs.test-touch.result }}" = success
 
   deploy:
     needs: build-and-preview
