@@ -1,7 +1,10 @@
+import type {Crop} from './zoom'
 import {city,stride} from './city'
 import {screen,project,shadow,building,sky,finish} from './harbor'
 
 export function renderer(gl:WebGL2RenderingContext,rows:number[][]){
+  const full=[0,0,1,1]
+  let cw=0,ch=0
   function program(v:string,f:string){
     const p=gl.createProgram()!
     for(const [type,source] of [[gl.VERTEX_SHADER,v],[gl.FRAGMENT_SHADER,f]] as const){
@@ -14,14 +17,20 @@ export function renderer(gl:WebGL2RenderingContext,rows:number[][]){
     gl.linkProgram(p)
     if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p)+' '+gl.getAttachedShaders(p)?.map(s=>gl.getShaderInfoLog(s)))
     const camera=gl.getUniformLocation(p,'camera'),sun=gl.getUniformLocation(p,'sun')
+    const atlas=gl.getUniformLocation(p,'useDetail')
     const clock=gl.getUniformLocation(p,'waveTime')
+    const crop=gl.getUniformLocation(p,'region'),size=gl.getUniformLocation(p,'skySize')
     gl.useProgram(p)
     gl.uniform1i(gl.getUniformLocation(p,'occluders'),1)
     gl.uniform1i(gl.getUniformLocation(p,'stone'),2)
     gl.uniform1i(gl.getUniformLocation(p,'office'),3)
     gl.uniform1i(gl.getUniformLocation(p,'clouds'),4)
-    return (view:number[],light:number[],seconds=0)=>{
+    gl.uniform1i(gl.getUniformLocation(p,'detailMap'),5)
+    return (view:number[],light:number[],seconds=0,region=full)=>{
       gl.useProgram(p)
+      if(atlas)gl.uniform1i(atlas,+(region!==full&&hasDetail))
+      if(crop)gl.uniform4fv(crop,region)
+      if(size)gl.uniform2f(size,cw,ch)
       gl.uniform4fv(camera,view)
       gl.uniform4fv(sun,light)
       if(clock)gl.uniform1f(clock,seconds)
@@ -52,7 +61,9 @@ export function renderer(gl:WebGL2RenderingContext,rows:number[][]){
   // One texel is sufficient for inactive samplers. In particular, a visit at
   // noon doesn't allocate or fetch an entire night texture (and vice versa).
   const materials=new Map<number,WebGLTexture>()
+  let hasDetail=false
   function upload(unit:number,image?:ImageBitmap){
+    if(unit===5)hasDetail=!!image
     const old=materials.get(unit)
     if(old)gl.deleteTexture(old)
     materials.set(unit,texture(unit))
@@ -70,6 +81,7 @@ export function renderer(gl:WebGL2RenderingContext,rows:number[][]){
   }
   upload(2)
   upload(3)
+  upload(5)
   function framebuffer(){
     const frame=gl.createFramebuffer()!
     gl.bindFramebuffer(gl.FRAMEBUFFER,frame)
@@ -96,7 +108,6 @@ export function renderer(gl:WebGL2RenderingContext,rows:number[][]){
   gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,depth)
   gl.bindFramebuffer(gl.FRAMEBUFFER,null)
   let previousLight:number[]|undefined
-  let cw=0,ch=0
   function draw(view:number[],light:number[],seconds:number){
     const {width,height}=gl.canvas
     const bottom=Math.round(height*view[3])
@@ -148,5 +159,27 @@ export function renderer(gl:WebGL2RenderingContext,rows:number[][]){
     gl.drawArrays(gl.TRIANGLES,0,3)
     gl.disable(gl.SCISSOR_TEST)
   }
-  return {draw,upload,waves}
+  // Borrow the default framebuffer for one synchronous crop. The full city
+  // texture and shadows remain untouched. Restore before the next composite.
+  function detail(view:number[],light:number[],seconds:number,crop:Crop,target:CanvasRenderingContext2D){
+    const {W,H,region}=crop
+    const canvas=gl.canvas as HTMLCanvasElement
+    if(gl.isContextLost()||!gl.getContextAttributes()?.depth)throw Error('No depth buffer')
+    try{
+      gl.viewport(0,0,W,H)
+      air(view,light,seconds,region)
+      gl.drawArrays(gl.TRIANGLES,0,3)
+      gl.enable(gl.DEPTH_TEST)
+      gl.clear(gl.DEPTH_BUFFER_BIT)
+      towers(view,light,seconds,region)
+      gl.drawArrays(gl.TRIANGLES,0,mesh.length/stride)
+      target.drawImage(canvas,0,canvas.height-H,W,H,0,0,W,H)
+    }finally{
+      gl.disable(gl.DEPTH_TEST)
+      gl.viewport(0,0,canvas.width,canvas.height)
+      resolve(view,light,seconds)
+      gl.drawArrays(gl.TRIANGLES,0,3)
+    }
+  }
+  return {draw,upload,waves,detail}
 }

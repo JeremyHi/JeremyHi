@@ -11,6 +11,7 @@ layout(location=0) in vec3 pos;
 layout(location=1) in vec2 texcoord;
 layout(location=2) in vec4 wall;
 layout(location=3) in float accessToSky;
+uniform vec4 region;
 uniform vec4 camera; // bearing from west, focal lengths, horizon
 flat out vec4 facade;
 out vec2 wallUV;
@@ -22,6 +23,7 @@ void main(){
   float depth=dot(offset,axis);
   float horizontal=dot(offset,axis.yx*vec2(1.,-1.));
   gl_Position=vec4(horizontal*camera.y*2.,(pos.y-5.)*camera.z*2./(1.-camera.w)-depth,depth-100.,depth);
+  gl_Position.xy=(gl_Position.xy+(1.-region.zw-2.*region.xy)*depth)/region.zw;
   facade=wall;
   wallUV=texcoord;
   world=pos;
@@ -45,11 +47,14 @@ float noise(vec2 p){
 }
 `
 export const sky=common+`
+uniform vec4 region;
+uniform vec2 skySize;
 in vec2 uv;
 void main(){
-  float v=uv.y*.63;
-  float x=atan((uv.x-.5)/camera.y)+camera.x;
-  float a=atan(uv.y*(1.-camera.w)/camera.z*cos(x-camera.x));
+  vec2 full=region.xy+uv*region.zw;
+  float v=full.y*.63;
+  float x=atan((full.x-.5)/camera.y)+camera.x;
+  float a=atan(full.y*(1.-camera.w)/camera.z*cos(x-camera.x));
   float d=sun.z, t=sun.w;
   float g=pow(max(0.,cos(x-sun.y)),4.);
   vec3 deep=mix(vec3(.018,.049,.113),vec3(.095,.206,.403),t);
@@ -87,7 +92,7 @@ void main(){
   cloudLight=mix(cloudLight,daylightCloud,d);
   col=mix(col,cloudLight,cloud*(.72+.20*d));
   col+=lowSun*vec3(.24,.092,.018)*exp(-radius*2.6);
-  col+=smoothstep(.99942,1.,hash(floor(gl_FragCoord.xy)))*.46*(1.-max(t,d))*(1.-cloud)*smoothstep(.16,.44,v);
+  col+=smoothstep(.99942,1.,hash(floor(full*skySize)))*.46*(1.-max(t,d))*(1.-cloud)*smoothstep(.16,.44,v);
   color=vec4(col+(hash(gl_FragCoord.xy)-.5)/255.,1.);
 }`
 // Orthographic projection from the sun into a city-scale shadow map.
@@ -107,8 +112,10 @@ uniform vec4 sun;
 `+solarProjection+`
 void main(){gl_Position=vec4(solar(pos),1.);}`
 export const building=common+solarProjection+`
+uniform highp vec4 region;
 uniform highp sampler2DShadow occluders;
-uniform sampler2D stone,office;
+uniform sampler2D stone,office,detailMap;
+uniform bool useDetail;
 flat in vec4 facade;
 in vec2 wallUV;
 in vec3 world;
@@ -211,6 +218,14 @@ void main(){
     if(d>0.){
       vec3 tex=texture(stone,dayUV,-.48).rgb;
       vec3 local=texture(stone,dayUV,1.5).rgb;
+      if(useDetail&&(tile==39.||tile==47.||tile==48.||tile==30.||tile==37.)){
+        // Same UVs and gutters as the desktop atlas, packed by detail-atlas.cjs.
+        vec2 origin=tile==39.?vec2(1024.,2432.):tile==30.?vec2(3584.,1664.):
+                    tile==37.?vec2(-1536.,2432.):vec2(3584.,2432.);
+        vec2 patchUV=(dayUV*vec2(8192.,3456.)-origin)/vec2(2048.,1024.);
+        tex=texture(detailMap,patchUV,-.48).rgb;
+        local=texture(detailMap,patchUV,1.5).rgb;
+      }
       tex=max(vec3(.001),tex+.31*(tex-local));
       float gray=dot(tex,vec3(.2126,.7152,.0722));
       bool curtain=tile==4.||tile==10.||tile==12.||tile==15.||tile==16.||tile==17.||tile==18.||
@@ -329,6 +344,13 @@ void main(){
         vec3 finish=glass*(.64+.36*skylight)*(.87+.45*beam*direct)+.18*reflected;
         float coverage=1.-smoothstep(.65,1.65,max(sw.x,sw.y));
         day=mix(day,finish,.55+.45*coverage);
+        // Resolve the narrow highlight on each glass stop only when a bay
+        // covers enough pixels. Keep the mechanical screen above it intact.
+        if(region.z<1.&&(!concrete||drop>10.92)){
+          float reveal=1.-smoothstep(.08,.24,sw.x);
+          float lip=1.-smoothstep(.008,.025+sw.x*.5,abs(cell.x-.065));
+          day+=reveal*lip*(.018+.052*direct)*vec3(.84,.91,1.);
+        }
       }
       day=display(day);
     }

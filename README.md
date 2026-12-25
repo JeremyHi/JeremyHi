@@ -90,3 +90,11 @@ After building, run the preview. These scripts accept `PREVIEW_URL` and `CHROME_
 - `node scripts/scenes/compare-pier.mjs` compares rendered façade crops against high quality JPEG alternatives saved by the offline bake under `test-results/`.
 
 The adapted photographic textures, skyline renders and link preview artwork are CC BY-SA 4.0. See the homepage credits for original authors and licenses. SunCalc terms are in `assets/scenes/suncalc-LICENSE.txt`.
+
+### Native skyline zoom
+
+The browser handles gestures. After 150 ms at rest, `src/zoom.ts` intersects the visual viewport with the skyline above the shoreline. The renderer reprojects the existing mesh and sky into a bounded crop. A noninteractive layer retains the new pixels while the usual water pass uses the original city texture. There is no second WebGL context. The overlay is capped at 3 million pixels on phones and 5 million on larger screens.
+
+At roughly 3× or higher on phones in daylight, a visible landmark can request `detail.webp` once per zoom session. This optional atlas contains elevations from the existing desktop texture. Run `node scripts/scenes/detail-atlas.cjs` with sharp available after replacing walls.webp. Missing detail retains the normal map. Zooming out, hiding the page, losing context or switching to reduced motion releases the layer. Data saving and reduced motion retain the still.
+
+Run `node scripts/test-pier-zoom.mjs` against a built preview with CHROME_BIN set for native pinch and pan checks. The ordinary test suite also verifies projection, clipping, and pixel budgets.

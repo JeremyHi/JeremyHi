@@ -1,3 +1,4 @@
+import {zoomLayer,hasAtlasFace,type Crop} from './zoom'
 import {lighting} from './phase'
 import {renderer} from './pier'
 import {openingProgress} from './skyline-progress'
@@ -18,6 +19,44 @@ let light:number[]=[],gpu:ReturnType<typeof renderer>|undefined
 let ready=false,lastKey=''
 let activeView:number[]=[],inView=false,paused=false
 let frame=0,lastFrame=0,seconds=0,resumeAt=0
+// One optional 2 MP patch replaces a second full-size desktop atlas on phones.
+let detailRequest:AbortController|undefined
+let detailOwner:typeof gpu
+function releaseDetail(){
+  detailRequest?.abort()
+  detailRequest=undefined
+  if(detailOwner&&detailOwner===gpu)detailOwner.upload(5)
+  detailOwner=undefined
+}
+async function requestDetail(engine:NonNullable<typeof gpu>,crop:Crop){
+  if(innerWidth>760||light[2]<=0||crop.region[2]>.36||!hasAtlasFace(crop,activeView)){
+    releaseDetail()
+    return
+  }
+  if(detailRequest||detailOwner===engine)return
+  const request=detailRequest=new AbortController()
+  try{
+    const response=await fetch('/assets/scenes/detail.webp',{signal:request.signal,priority:'low'})
+    if(!response.ok)throw Error('Detail atlas unavailable')
+    const image=await createImageBitmap(await response.blob())
+    try{
+      if(request.signal.aborted||engine!==gpu||!ready||staticMode)return
+      engine.upload(5,image)
+      detailOwner=engine
+      refreshZoom()
+    }finally{image.close()}
+  }catch(error){
+    if(!request.signal.aborted)console.warn(String(error))
+  }
+}
+const refreshZoom=zoomLayer(canvas,()=>{
+  const engine=gpu
+  if(!engine||!ready||staticMode||canvas.hidden)return
+  return {view:activeView,paint:(crop,target)=>{
+    engine.detail(activeView,light,seconds,crop,target)
+    void requestDetail(engine,crop)
+  }}
+},releaseDetail)
 const story=sceneStory(schedule)
 const storyTime=document.querySelector<HTMLTimeElement>('.scene-time')
 function animate(now:number){
@@ -84,7 +123,7 @@ function render(){
     landing.style.setProperty('--waterline',line+'px')
     landing.style.setProperty('--river-height',river+'px')
   }
-  if(!ready||!gpu||document.hidden)return
+  if(!ready||!gpu||document.hidden){refreshZoom();return}
   const w=canvas.clientWidth,h=canvas.clientHeight
   if(!w||!h)return
   const ratio=Math.min(devicePixelRatio,3,Math.sqrt((w<=760?4200000:12600000)/(w*h)))
@@ -97,12 +136,14 @@ function render(){
   try{
     gpu.draw(view,light,seconds)
     activeView=view
+    refreshZoom()
     schedule()
     lastKey=key
     progress.finish(true)
   }catch(error){
     ready=false
     canvas.hidden=true
+    refreshZoom()
     if(waterToggle)waterToggle.hidden=true
     progress.finish(false)
     console.warn(String(error))
