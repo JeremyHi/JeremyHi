@@ -114,11 +114,7 @@ function smooth(a:number,b:number,x:number){
   const s=Math.max(0,Math.min(1,(x-a)/(b-a)))
   return s*s*(3-2*s)
 }
-function update(){
-  const now=new Date()
-  const {altitude,azimuth}=lighting(now)
-  const day=smooth(-5,10,altitude)
-  const next=[altitude,(azimuth-270)*Math.PI/180,day,smooth(-14,-4,altitude)*(1-day)]
+function showTime(now:Date){
   clock.textContent='NYC · '+format.format(now)
   clock.dateTime=now.toISOString()
   clock.hidden=false
@@ -127,6 +123,13 @@ function update(){
     storyTime.dateTime=clock.dateTime
     storyTime.hidden=false
   }
+}
+function update(){
+  const now=new Date()
+  const {altitude,azimuth}=lighting(now)
+  const day=smooth(-5,10,altitude)
+  const next=[altitude,(azimuth-270)*Math.PI/180,day,smooth(-14,-4,altitude)*(1-day)]
+  showTime(now)
   prepare(next)
 }
 
@@ -271,4 +274,7 @@ navigation(bindScene)
 // Present the static HTML and CSS before creating a GL context or compiling
 // shaders. The inline opening clock has already picked the correct poster.
 if(staticMode)sync()
-else requestAnimationFrame(()=>requestAnimationFrame(sync))
+else {
+  showTime(new Date())
+  requestAnimationFrame(()=>requestAnimationFrame(sync))
+}
