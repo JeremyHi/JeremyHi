@@ -69,7 +69,7 @@ svg{fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-
 .home-page{flex:1;display:flex;flex-direction:column;--scene-space:max(280px,calc(var(--waterline) - 217px))}
 .hero{isolation:isolate;text-align:center;padding-top:1svh;font-size:clamp(16px,1.35vw,22px);line-height:1.55;letter-spacing:-.018em}
 h1{font:var(--display);letter-spacing:-.075em}
-.hero h1,.work-page .page-title{font-size:clamp(68px,min(9vw,13svh),152px)}
+.hero h1{font-size:clamp(68px,min(9vw,13svh),152px)}
 [data-scene=dark] h1{letter-spacing:-.055em}
 .role{font-size:clamp(23px,2.15vw,36px);font-weight:500;letter-spacing:-.04em;margin:10px 0 15px}
 .hero p span{display:block;text-wrap:balance}
@@ -203,7 +203,7 @@ details[open]:not(.closing) .toggle::after { transform:rotate(0); }
   .mast{grid-template-columns:auto 1fr;row-gap:5px;padding:13px 0 0}
   .primary-nav{grid-row:2;grid-column:1/-1;justify-content:center;font-size:15px}
   .hero{font-size:clamp(14px,3.85vw,18px)}
-  .hero h1,.work-page .page-title{font-size:clamp(55px,16vw,90px)}
+  .hero h1{font-size:clamp(55px,16vw,90px)}
   .role{margin:6px 0 12px;font-size:clamp(20px,5.5vw,26px)}
   .home-page{--scene-space:max(220px,calc(var(--waterline) - 199px))}
   .featured-list{grid-template-columns:1fr;margin-top:8px}
@@ -282,18 +282,61 @@ details[open]:not(.closing) .toggle::after { transform:rotate(0); }
 
 body:has(.work-page){--mast-height:86px}
 body:has(.work-page) .mast{height:var(--mast-height);position:relative;padding:0}
-.work-page{width:min(88%,1080px);margin:auto}
-.work-page .subpage-header{
-  display:flex;flex-direction:column;
-  min-height:calc(var(--waterline) - var(--mast-height) + clamp(60px,5.3vw,89px));
-  text-align:center;margin:0;padding-top:6px;
+/* Keep the title sticky through the last project, beyond the intro. */
+:root:has(.work-page){
+  --work-bar:clamp(48px,8svh,68px);
+  scroll-padding-top:calc(var(--work-bar) + 40px);
 }
-.work-page .scene-slot{flex:1 0 200px}
-.work-page .page-title{margin-bottom:12px}
+.main-content:has(.work-page){overflow-x:clip}
+.work-page{
+  --work-title:clamp(68px,min(9vw,13svh),152px);
+  --work-gap:clamp(64px,15svh,160px);
+  width:min(88%,1080px);margin:auto;padding-top:6px;
+}
+.work-page .subpage-header{display:contents}
+.work-page .page-title{
+  position:sticky;top:0;z-index:2;text-align:center;
+  height:var(--work-bar);line-height:var(--work-bar);font-size:32px;
+  margin-bottom:12px;
+}
+.work-page .page-title::before,.work-page .page-title::after{
+  content:"";position:absolute;z-index:-1;pointer-events:none;
+}
+.work-page .page-title::before{
+  inset:0 -50vw 0;background:var(--sky);
+}
+.work-page .page-title::after{
+  inset:auto 0 0;height:1px;
+  background:linear-gradient(90deg,transparent,currentColor,transparent);opacity:.35;
+}
 .work-page .page-description{
-  max-width:48ch;margin-inline:auto;text-wrap:balance;font-size:clamp(16px,1.4vw,20px);
-  letter-spacing:-.02em;line-height:1.4;
+  max-width:48ch;margin-inline:auto;text-wrap:balance;text-align:center;
+  font-size:clamp(16px,1.4vw,20px);letter-spacing:-.02em;line-height:1.4;
 }
+.work-page .scene-slot{height:var(--work-gap)}
+@media(max-width:760px){
+  .work-page{--work-title:clamp(55px,16vw,90px);--work-gap:clamp(38px,11svh,104px)}
+}
+/* The box stays the same height so scrolling never moves the cards. */
+@supports (animation-timeline:scroll(root)){
+  @media(prefers-reduced-motion:no-preference){
+    .work-page .page-title{
+      height:var(--work-title);line-height:var(--work-title);
+      top:calc((var(--work-bar) - var(--work-title)) / 2);
+      animation:work-title auto linear both;
+      animation-timeline:scroll(root);animation-range:0px var(--mast-height);
+    }
+    .work-page .page-title::before,.work-page .page-title::after{
+      --offset:calc((var(--work-title) - var(--work-bar)) / 2);
+      bottom:var(--offset);
+      animation:work-glass auto linear both;
+      animation-timeline:scroll(root);animation-range:var(--mast-height) calc(var(--mast-height) + 16px);
+    }
+    .work-page .page-title::before{top:var(--offset)}
+  }
+}
+@keyframes work-title{from{font-size:var(--work-title)}to{font-size:32px}}
+@keyframes work-glass{from{opacity:0}}
 .work-group,.work-page .page-footer{
   --ink:white;--text:#e1edfc;--accent:#badeff;--muted:#bfd2e6;--line:#ffffff40;
   color:var(--ink);border-top:1px solid var(--line);
@@ -421,4 +464,10 @@ body:has(.work-page) .mast{height:var(--mast-height);position:relative;padding:0
   .project-header{padding-left:44px}
   .project-header h3{font-size:clamp(18px,5.6vw,24px);overflow-wrap:anywhere}
   .project-details summary{font-size:15px;gap:12px}
+}
+
+/* Overlay only the narrow space between the pinned title and the glass. */
+.work-meniscus{
+  position:absolute;left:0;top:calc(50% + var(--work-bar) / 2);
+  width:100%;height:52px;pointer-events:none;
 }
