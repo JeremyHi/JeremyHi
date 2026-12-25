@@ -1,5 +1,7 @@
-// Scroll distance is the simulation clock. Reversing a gesture retraces
-// the same capillary waves, pinch-off and accelerated rise without inertia.
+import {frost} from './frost'
+// A single connected surface. Scroll position, including reverse scroll,
+// controls the neck, the retreating shoulders and the final contraction.
+const seam=52
 const clamp = (x:number) => Math.max(0,Math.min(1,x))
 function smooth(x:number) {
   const t=clamp(x)
@@ -10,6 +12,15 @@ export function mountLiquid(main:HTMLElement) {
   const title=main.querySelector<HTMLElement>('.work-page .page-title')
   if(!title)return
   const cards=[...main.querySelectorAll<HTMLElement>('.work-group')]
+  // Clip a lightweight wrapper, not the filtered panel. Keeping them
+  // separate lets the compositor reuse the card's text and icon layers.
+  const windows=cards.map(card=>{
+    const frame=document.createElement('div')
+    frame.className='work-window'
+    card.before(frame)
+    frame.append(card)
+    return frame
+  })
   const quiet=matchMedia('(prefers-reduced-motion:reduce), (forced-colors:active)')
   const strip=document.createElement('canvas')
   strip.className='work-meniscus'
@@ -17,16 +28,23 @@ export function mountLiquid(main:HTMLElement) {
   const ctx=strip.getContext('2d')
   if(!ctx)return
   title.append(strip)
+  const cache=frost(main)
+  let moved=false
   let frame=0
   function reset(){
-    for(const card of cards)card.style.removeProperty('clip-path')
+    cache?.stop()
+    for(const frame of windows)frame.style.clipPath=''
+    strip.hidden=true
     ctx?.clearRect(0,0,strip.width,strip.height)
   }
   const draw=()=>{
     frame=0
     if(quiet.matches){reset();return}
+    if(strip.hidden)strip.hidden=false
     const {width,top,height}=strip.getBoundingClientRect()
     const boxes=cards.map(card=>card.getBoundingClientRect())
+    if(moved)cache?.move(boxes,innerWidth<=760,top+seam)
+    moved=false
     const scale=Math.min(devicePixelRatio,2)
     const w=Math.round(width*scale),h=Math.round(height*scale)
     if(!w||!h)return
@@ -35,88 +53,22 @@ export function mountLiquid(main:HTMLElement) {
     ctx.clearRect(0,0,width,height)
     const night=document.documentElement.dataset.scene==='dark'
     for(const [i,box] of boxes.entries()){
-      const distance=top+40-box.top
-      const remaining=box.bottom-top-40
-      if(distance<=0||remaining< -18){
-        // Clear offscreen clips so a jump back can hit links before the next frame.
-        cards[i].style.clipPath=distance>0&&box.bottom>top?'inset(100% 0 0)':''
+      const entered=top+seam-box.top
+      const left=box.bottom-top-seam
+      const frame=windows[i]
+      if(entered<=0||box.bottom<=top){
+        frame.style.clipPath=''
         continue
       }
-      // Pull the last beads clear while the bottom corners close.
-      const release=smooth((18-remaining)/36)
-      const strength=smooth(distance/22)*smooth(remaining/22)
-      const count=Math.max(4,Math.round(width/68))
-      const drops:{x:number,t:number,r:number}[]=[]
-      for(let j=0;j<count;j++){
-        const seed=j+7*i
-        const phase=((distance+Math.min(0,remaining-18))/(96+17*Math.sin(seed*4))+.618*seed)%1
-        const t=phase+(1-phase)*release
-        const x=width*(j+.5+.14*Math.sin(seed*3.7))/count
-        const r=(5.4+2.2*Math.cos(seed*5.1))*smooth(distance/22)
-        drops.push({x,t,r})
-      }
-      // Both the DOM clip and the reflective rim share this surface.
-      const surface=(x:number)=>{
-        let y=2*Math.sin(.038*x+.043*distance)+1.4*Math.sin(.081*x-.057*distance)
-        for(const d of drops){
-          const u=(x-d.x)/11
-          if(Math.abs(u)<4)y-=12*Math.exp(-u*u)*Math.sin(Math.PI*clamp(d.t/.54))
-        }
-        const side=Math.min(x,width-x)
-        const corner=9*Math.exp(-side/5)
-        return 40+strength*(y+corner)+(1-smooth(remaining/22))*10*(2*x/width-1)**2
-      }
-      const edge=new Path2D()
-      const points=[]
-      for(let x=0;x<width+3;x+=3){
-        const px=Math.min(width,x),y=surface(px)
-        points.push(px+'px '+(y+distance-40).toFixed(1)+'px')
-        edge.lineTo(px,y)
-      }
-      cards[i].style.clipPath=remaining<=0?'inset(100% 0 0)':'polygon('+points.join(',')+',100% 100%,0 100%)'
-      ctx.save()
-      ctx.globalAlpha=strength
-      const metal=ctx.createLinearGradient(0,0,width,0)
-      for(const [n,color] of ['#7491b4','#fff','#98c9ef','#f5fcff','#7397bc','#fff','#9cbbdc'].entries())
-        metal.addColorStop(n/6,color)
-      ctx.strokeStyle='#09264699'
-      ctx.lineWidth=3.8
-      ctx.stroke(edge)
-      ctx.strokeStyle=metal
-      ctx.lineWidth=2.2
-      ctx.stroke(edge)
-      ctx.globalAlpha=1-release**6
-      for(const {x,t,r} of drops){
-        // The neck stretches first. The detached bead contracts and
-        // accelerates toward the header, leaving a smaller satellite.
-        const rise=clamp((t-.22)/.78)
-        const y=surface(x)*(1-smooth(t/.44))+(29-37*rise*rise)*smooth(t/.44)
-        const cx=x+(width/2-x)*.068*rise*rise
-        const size=r*smooth(t/.3)*(1-.38*rise)
-        if(size<.15)continue
-        if(t<.54){
-          const neck=surface(x)+1
-          const width=size*1.7*(1-smooth((t-.35)/.19))
-          ctx.fillStyle=metal
-          ctx.beginPath()
-          ctx.moveTo(x-width,neck)
-          ctx.quadraticCurveTo(x,neck-1,cx-width*.45,y)
-          ctx.lineTo(cx+width*.45,y)
-          ctx.quadraticCurveTo(x,neck-1,x+width,neck)
-          ctx.fill()
-        }
-        bead(ctx,cx,y,size,night)
-        if(t>.55)bead(ctx,(cx+x)/2,y+8,size*.42*Math.sin(Math.PI*(t-.55)/.45),night)
-        if(t>.76){
-          const pull=Math.sin(Math.PI*(t-.76)/.24)*size
-          ctx.fillStyle=metal
-          ctx.beginPath()
-          ctx.moveTo(cx-4*pull,0)
-          ctx.bezierCurveTo(cx,0,cx,pull*3,cx+4*pull,0)
-          ctx.fill()
-        }
-      }
-      ctx.restore()
+      // The final 36px become the rounded underside of the drop.
+      frame.style.clipPath=left<36?'inset(100% 0 0)':'inset('+entered.toFixed(2)+'px -55px -65px)'
+      if(left<=-18)continue
+      const pull=smooth(entered/58)
+      const fold=smooth((36-left)/28)
+      const half=width/2
+      const side=(half-23)*fold
+      const absorb=smooth((8-left)/26)
+      if(pull>0)drawMetal(ctx,half,half-side,pull,fold,absorb,night,smooth(entered/box.height),left)
     }
   }
   const schedule=()=>{
@@ -125,31 +77,76 @@ export function mountLiquid(main:HTMLElement) {
   const preference=()=>quiet.matches?reset():schedule()
   const observer=new ResizeObserver(schedule)
   for(const node of [title,...cards])observer.observe(node)
-  window.addEventListener('scroll',schedule,{passive:true})
+  const scroll=()=>{moved=true;schedule()}
+  window.addEventListener('scroll',scroll,{passive:true})
   window.addEventListener('resize',schedule)
   quiet.addEventListener('change',preference)
   schedule()
   return ()=>{
     cancelAnimationFrame(frame)
     observer.disconnect()
-    window.removeEventListener('scroll',schedule)
+    window.removeEventListener('scroll',scroll)
+    cache?.release()
     window.removeEventListener('resize',schedule)
     quiet.removeEventListener('change',preference)
     reset()
     strip.remove()
+    windows.forEach((frame,i)=>frame.replaceWith(cards[i]))
   }
 }
 
-function bead(ctx:CanvasRenderingContext2D,x:number,y:number,r:number,night:boolean){
-  if(r<.1)return
-  const shine=ctx.createRadialGradient(x-r*.32,y-r*.45,0,x,y,r)
-  shine.addColorStop(0,'white')
-  shine.addColorStop(.25,'#daefff')
-  shine.addColorStop(.55,night?'#40547b':'#527ba3')
-  shine.addColorStop(.76,'#0c2544')
-  shine.addColorStop(1,'#c6e5ff')
-  ctx.fillStyle=shine
-  ctx.beginPath()
-  ctx.ellipse(x,y,r,r*1.16,0,0,Math.PI*2)
-  ctx.fill()
+function drawMetal(ctx:CanvasRenderingContext2D,center:number,radius:number,
+                   pull:number,fold:number,absorb:number,night:boolean,progress:number,left:number){
+  ctx.save()
+  ctx.translate(center,0)
+  const scale=1-absorb
+  ctx.scale(scale,scale)
+  const y=seam-12*fold**4
+  const tip=seam*(1-pull)
+  const neck=5+6*Math.sin(progress*Math.PI)+3*fold
+  const flare=Math.min(radius*(.72+.28*fold),120-55*progress)
+  const outline=new Path2D()
+  outline.moveTo(-radius,y)
+  outline.bezierCurveTo(-flare,y-4-14*fold,-neck, y-6-13*fold,-neck,tip+14*pull)
+  outline.quadraticCurveTo(-neck,tip,-24*pull,tip)
+  outline.lineTo(24*pull,tip)
+  outline.quadraticCurveTo(neck,tip,neck,tip+14*pull)
+  outline.bezierCurveTo(neck,y-6-13*fold,flare,y-4-14*fold,radius,y)
+
+  // Blend the card into the rounded bottom of the drop before lift-off.
+  const body=new Path2D(outline)
+  const bottom=seam+(left<36?Math.max(8,left):1)
+  const corner=Math.min(radius,(bottom-y)*.85)
+  body.lineTo(radius,bottom-corner)
+  body.quadraticCurveTo(radius,bottom,radius-corner,bottom)
+  body.lineTo(-radius+corner,bottom)
+  body.quadraticCurveTo(-radius,bottom,-radius,bottom-corner)
+  body.closePath()
+  const silver=ctx.createLinearGradient(-28,0,28,0)
+  for(const [i,c] of ['#253d5d','#95bada','#f8fdff','#5381ad','#092343','#c5ebff','#375779'].entries())
+    silver.addColorStop(i/6,c)
+  ctx.globalAlpha=smooth(pull*4)
+  ctx.fillStyle=silver
+  ctx.fill(body)
+  const glass=ctx.createLinearGradient(0,0,0,bottom)
+  glass.addColorStop(0,'#b1dfff00')
+  glass.addColorStop(.5,night?'#0b203a88':'#31567888')
+  glass.addColorStop(.85,night?'#0c223e':'#23405f')
+  glass.addColorStop(1,'#7295bc')
+  ctx.fillStyle=glass
+  ctx.fill(body)
+  const rim=ctx.createLinearGradient(-radius,0,radius,0)
+  for(const [i,c] of ['#a3c9ef','#fff','#87acd0','#f4fcff','#8eadd2','#fff','#94bae2'].entries())
+    rim.addColorStop(i/6,c)
+  ctx.strokeStyle=rim
+  ctx.lineWidth=2.4
+  ctx.stroke(left<36?body:outline)
+  ctx.clip(body)
+  const highlight=ctx.createRadialGradient(-8,31,0,-8,31,19)
+  highlight.addColorStop(0,'#ffffffcf')
+  highlight.addColorStop(.35,'#d1edff47')
+  highlight.addColorStop(1,'#d1edff00')
+  ctx.fillStyle=highlight
+  ctx.fillRect(-28,10,48,42)
+  ctx.restore()
 }

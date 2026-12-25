@@ -121,14 +121,19 @@ export function reflections(scene:HTMLCanvasElement){
         pixels=ctx.createImageData(w,h)
         buffers.set(rim,pixels)
       }
+      // A 3px rim only samples two 5px grid rows. Keep the full eight
+      // samples near the 32px rounded corners, skip the masked interior.
       const band=featured?2:8
       for(let j=0;j<h;j++){
         const y=rect.top+j*5
         if(y< -10||y>height+10)continue
+        const v=(y-shore)/depth
+        const city=(1-day)*Math.exp(-3*v*v)
+        const edge=j<band||j>=h-band?band:2
         for(let i=0;i<w;i++){
-          if(j>=band&&j<h-band&&i===band)i=Math.max(i,w-band)
+          if(j>=2&&j<h-2&&i===edge)i=Math.max(i,w-edge)
           const x=rect.left+i*5
-          const u=(x-width/2)/depth,v=(y-shore)/depth
+          const u=(x-width/2)/depth
           // Two travelling slopes disturb the silvered edge. The half-vector
           // of the eye and sun locates the moving specular reflection.
           const ripple=Math.sin(x*.023+y*.016-time*.85)+.46*Math.sin(y*.057-x*.043+time*1.3)
@@ -140,7 +145,6 @@ export function reflections(scene:HTMLCanvasElement){
           const specular=glint*(day+.5*twilight)
           const column=Math.round(Math.max(0,Math.min(95,95*x/width+3*ripple)))
           const offset=4*(column+96*Math.round(3.5+2*ripple))
-          const city=(1-day)*Math.exp(-3*v*v)
           const k=4*(j*w+i)
           for(let c=0;c<3;c++){
             const film=.89-.11*Math.cos(path/wavelengths[c])
