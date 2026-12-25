@@ -10,6 +10,8 @@ export function reflections(scene:HTMLCanvasElement){
   let sun:number[]=[],view:number[]=[]
   let panels:HTMLElement[]=[]
   let frame=0,last=0,time=0,velocity=0,previousY=0
+  let work=false
+  const size=new ResizeObserver(schedule)
   const visible=new Set<HTMLElement>()
   const observer=new IntersectionObserver(entries=>{
     for(const entry of entries){
@@ -32,6 +34,7 @@ export function reflections(scene:HTMLCanvasElement){
     const shore=scene.height*(1-view[3])
     sampler.drawImage(scene,0,shore*.79,scene.width,shore*.2,0,0,96,8)
     facade=sampler.getImageData(0,0,96,8).data
+    schedule()
   }
   function schedule(){
     if(!frame&&visible.size&&!document.hidden&&!quiet.matches&&sun.length)
@@ -39,47 +42,57 @@ export function reflections(scene:HTMLCanvasElement){
   }
   function mount(){
     observer.disconnect()
+    size.disconnect()
+    window.removeEventListener('scroll',schedule)
     visible.clear()
     panels=Array.from(document.querySelectorAll<HTMLElement>('.work-group, .featured-project'))
+    work=!!panels[0]?.classList.contains('work-group')
     previousY=scrollY
     velocity=last=0
-    for(const panel of panels)observer.observe(panel)
+    if(work&&!quiet.matches)window.addEventListener('scroll',schedule,{passive:true})
+    for(const panel of panels){
+      observer.observe(panel)
+      if(work)size.observe(panel)
+    }
     sample()
   }
-  const wavelengths=[650,530,460]
   function paint(now:number){
     frame=0
     if(!visible.size||quiet.matches||document.hidden||scene.hidden)return
-    schedule()
-    const dy=scrollY-previousY
-    if(!dy&&now-last<1000/24)return
-    const dt=Math.min(.08,(now-last)/1000)
-    last=now
-    previousY=scrollY
-    velocity=Math.max(-1,Math.min(1,velocity*Math.exp(-5*dt)+dy*.009))
-    time+=dt*(1+velocity*2)
-    const [alt,bearing,day,twilight]=sun
-    const elevation=alt*Math.PI/180
-    const angle=bearing-view[0]
-    const sx=Math.sin(angle)*Math.cos(elevation),sy=-Math.sin(elevation)
-    const warm=Math.exp(-Math.abs(alt-3)*.09)
+    // The homepage follows the animated river. Work has no free-running
+    // clock or inertia: the same geometry and lighting give the same pixels.
+    if(!work){
+      schedule()
+      const dy=scrollY-previousY
+      if(!dy&&now-last<1000/24)return
+      const dt=Math.min(.08,(now-last)/1000)
+      last=now
+      previousY=scrollY
+      velocity=Math.max(-1,Math.min(1,velocity*Math.exp(-5*dt)+dy*.009))
+      time+=dt*(1+velocity*2)
+    }
     const width=scene.clientWidth,height=scene.clientHeight
-    const shore=height*(1-view[3])
-    const depth=width*view[1]
+    if(!width||!height)return
+    const light=projectLight(width,height,view,sun)
+    const {sx,sy,day,twilight,warm,shore,fx:depth}=light
     const bounds=Array.from(visible,panel=>({panel,rect:panel.getBoundingClientRect()}))
     for(const {panel,rect} of bounds){
       if(rect.bottom<0||rect.top>height)continue
       let rim=panel.querySelector<HTMLCanvasElement>('.reflections canvas')
       if(!rim){
         rim=document.createElement('canvas')
-        const mask=document.createElement('span')
-        mask.className='reflections'
-        mask.append(rim)
+        const layer=document.createElement('span')
+        layer.className='reflections'
+        if(work){
+          const bevel=document.createElement('span')
+          bevel.className='work-bevel'
+          bevel.append(rim)
+          layer.append(bevel)
+        }else layer.append(rim)
         rim.setAttribute('aria-hidden','true')
-        panel.append(mask)
+        panel.append(layer)
       }
-      const featured=panel.classList.contains('featured-project')
-      if(featured){
+      if(!work){
         // Project the centre of each link into the fixed camera. The light
         // falls off across the water and concentrates near the waterfront.
         const x=rect.left+rect.width/2
@@ -121,17 +134,18 @@ export function reflections(scene:HTMLCanvasElement){
         pixels=ctx.createImageData(w,h)
         buffers.set(rim,pixels)
       }
-      // A 3px rim only samples two 5px grid rows. Keep the full eight
-      // samples near the 32px rounded corners, skip the masked interior.
-      const band=featured?2:8
+      if(work){
+        shadeGlass(pixels,rect,light,facade,rim.closest<HTMLElement>('.reflections')!)
+        ctx.putImageData(pixels,0,0)
+        continue
+      }
       for(let j=0;j<h;j++){
         const y=rect.top+j*5
         if(y< -10||y>height+10)continue
         const v=(y-shore)/depth
         const city=(1-day)*Math.exp(-3*v*v)
-        const edge=j<band||j>=h-band?band:2
         for(let i=0;i<w;i++){
-          if(j>=2&&j<h-2&&i===edge)i=Math.max(i,w-edge)
+          if(j>=2&&j<h-2&&i===2)i=Math.max(i,w-2)
           const x=rect.left+i*5
           const u=(x-width/2)/depth
           // Two travelling slopes disturb the silvered edge. The half-vector
@@ -167,4 +181,78 @@ export function reflections(scene:HTMLCanvasElement){
     sample()
     schedule()
   }}
+}
+
+const wavelengths=[650,530,460]
+
+function projectLight(width:number,height:number,view:number[],sun:number[]){
+  const [alt,bearing,day,twilight]=sun
+  const elevation=alt*Math.PI/180,angle=bearing-view[0]
+  const sx=Math.sin(angle)*Math.cos(elevation),sy=-Math.sin(elevation)
+  const sz=Math.cos(angle)*Math.cos(elevation)
+  const shore=height*(1-view[3]),fx=width*view[1],fy=height*view[2]
+  const warm=Math.exp(-Math.abs(alt-3)*.09)
+  return {width,sx,sy,sz,day,twilight,warm,shore,fx,fy}
+}
+
+// Keep the slight curvature of the bevel attached to the glass. Only the
+// viewing ray changes as a material point crosses the fixed Pier 1 camera.
+function shadeGlass(pixels:ImageData,rect:DOMRect,light:ReturnType<typeof projectLight>,
+                    facade:Uint8ClampedArray|undefined,layer:HTMLElement){
+  const {width:w,height:h,data}=pixels
+  const {width,sx,sy,sz,day,twilight,shore,fx,fy}=light
+  const warm=light.warm*(day+twilight)
+  // A broad, low-intensity reflection inside the rim. Keep it tied to the
+  // illuminated sky, with the waterfront taking over after dark.
+  const centerX=width/2-rect.left+fx*sx*(.64*day+.32*twilight)
+  const centerY=shore-rect.top+fy*sy*(.8*day+.4*twilight)
+  const tint=[151+104*warm,207-27*warm,255-144*warm].map(Math.round).join(' ')
+  const alpha=.022+.032*day+.02*warm
+  layer.style.background=`radial-gradient(${Math.round(fy*.78)}px at ${centerX.toFixed(1)}px ${centerY.toFixed(1)}px,rgb(${tint} / ${alpha.toFixed(3)}),transparent)`
+
+  // Only the outer samples and rounded corners reach the 3px CSS mask.
+  for(let j=0;j<h;j++){
+    const localY=(j+.5)*rect.height/h
+    const v=(rect.top+localY-shore)/fy
+    const city=(1-day)*Math.exp(-6*v*v)
+    const row=Math.max(0,Math.min(7,3.5+v*6))
+    const r=Math.min(6,Math.floor(row))
+    const edge=j<8||j>=h-8?8:2
+    for(let i=0;i<w;i++){
+      if(j>=2&&j<h-2&&i===edge)i=Math.max(i,w-edge)
+      const localX=(i+.5)*rect.width/w
+      const x=rect.left+localX,u=(x-width/2)/fx
+      const nx=.18*Math.cos(localX*.018+localY*.011)
+      const ny=.16*Math.sin(localY*.021-localX*.009)
+      const inv=1/Math.hypot(1,u,v)
+      const normal=1+nx*nx+ny*ny
+      const dot=(1-u*nx-v*ny)*inv
+      const cosine=dot/Math.sqrt(normal)
+      // Reflect the eye ray about this normal and measure its alignment
+      // with the sun in camera space. A wide lobe softens the glint.
+      const alignment=2*dot/normal*(sx*nx+sy*ny+sz)+inv*(u*sx+v*sy-sz)
+      const glint=Math.max(0,alignment)**8*(day+.45*twilight)
+      const path=4*Math.PI*780*Math.sqrt(1.46**2-1+cosine**2)
+      // Wide sky fill also reaches the glass when the sun is out of frame.
+      const fill=day*(.5+.5*alignment)
+      const col=Math.max(0,Math.min(95,95*x/width+nx*5))
+      const l=Math.min(94,Math.floor(col))
+      const k=4*(j*w+i)
+      for(let c=0;c<3;c++){
+        // Interpolate the cached facade in both axes so a fractional
+        // scroll never switches an entire edge between banks of windows.
+        let windowLight=0
+        if(facade&&city>0){
+          const a=4*(r*96+l)+c,b=a+96*4
+          const top=facade[a]+(facade[a+4]-facade[a])*(col-l)
+          const bottom=facade[b]+(facade[b+4]-facade[b])*(col-l)
+          windowLight=city*(top+(bottom-top)*(row-r))
+        }
+        const film=.925-.09*Math.cos(path/wavelengths[c])
+        const sky=132+36*c+35*(1-cosine)+fill*34
+        data[k+c]=film*(sky+glint*(104-c*58*warm)+windowLight*.82)
+      }
+      data[k+3]=118+46*(1-cosine)+32*fill+35*glint+20*city
+    }
+  }
 }

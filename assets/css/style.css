@@ -285,13 +285,14 @@ body:has(.work-page) .mast{height:var(--mast-height);position:relative;padding:0
 /* Keep the title sticky through the last project, beyond the intro. */
 :root:has(.work-page){
   --work-bar:clamp(48px,8svh,68px);
-  scroll-padding-top:calc(var(--work-bar) + 40px);
+  /* Leave linked project headings below the reflective edge and its fade. */
+  scroll-padding-top:calc(var(--work-bar) + 72px);
 }
 .main-content:has(.work-page){overflow-x:clip}
 .work-page{
   --work-title:clamp(68px,min(9vw,13svh),152px);
   --work-gap:clamp(64px,15svh,160px);
-  width:min(88%,1080px);margin:auto;padding-top:6px;
+  position:relative;width:min(88%,1080px);margin:auto;padding-top:6px;
 }
 .work-page .subpage-header{display:contents}
 .work-page .page-title{
@@ -352,7 +353,7 @@ body:has(.work-page) .mast{height:var(--mast-height);position:relative;padding:0
     linear-gradient(118deg,#cce9ff1a,transparent 35%,#13253d12 72%,#c2e8ff13),
     #071a32b8;
   box-shadow:inset 0 2px 3px #e1f6ff3d,inset 0 -2px 4px #a6dcff2b,
-    inset 2px 0 15px #a4dfff13,0 14px 30px #010b1947;
+    inset 2px 0 15px #a4dfff13,0 14px 30px rgb(1 11 25 / var(--work-shadow,.28));
 }
 @supports (backdrop-filter:blur(1px)){
   .work-group{
@@ -367,7 +368,7 @@ body:has(.work-page) .mast{height:var(--mast-height);position:relative;padding:0
 }
 .work-group::before{
   padding:3px;
-  background:radial-gradient(300px circle at var(--rim-x,-400px) var(--light-y,0px),white,transparent),
+  background:radial-gradient(300px circle at var(--rim-x,-400px) var(--light-y,0px),#ffffff60,transparent),
     linear-gradient(125deg,#ffffffed,#daefff33 16%,transparent 31%,
     #dcfbff66 49%,#f5e3ff18 60%,transparent 75%,#c1eaff66 95%,white);
   mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
@@ -400,7 +401,10 @@ body:has(.work-page) .mast{height:var(--mast-height);position:relative;padding:0
 .reflections canvas{position:absolute;inset:0;width:100%;height:100%}
 .reflections{
   position:absolute;inset:-1px;pointer-events:none;z-index:-1;
-  width:calc(100% + 2px);height:calc(100% + 2px);border-radius:inherit;padding:3px;
+  width:calc(100% + 2px);height:calc(100% + 2px);border-radius:inherit;
+}
+.work-bevel{
+  position:absolute;inset:0;border-radius:inherit;padding:3px;
   mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
   mask-composite:exclude;
 }
@@ -409,7 +413,7 @@ body:has(.work-page) .mast{height:var(--mast-height);position:relative;padding:0
 }
 .work-group::after{
   opacity:0;transition:opacity .28s;
-  background:radial-gradient(360px circle at var(--light-x,50%) var(--light-y,0%),#addfff30,transparent);
+  background:radial-gradient(360px circle at var(--light-x,50%) var(--light-y,0%),#addfff14,transparent);
 }
 @media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
   .work-group.is-lit::after{opacity:1}
@@ -468,8 +472,8 @@ body:has(.work-page) .mast{height:var(--mast-height);position:relative;padding:0
 
 /* Overlay only the narrow space between the pinned title and the glass. */
 .work-meniscus{
-  position:absolute;left:0;top:calc(50% + var(--work-bar) / 2);
-  width:100%;height:102px;pointer-events:none;
+  position:absolute;left:0;top:var(--work-bar);z-index:1;
+  width:100%;pointer-events:none;
 }
 .work-frost{
   position:fixed;inset:0;width:100%;height:100lvh;pointer-events:none;z-index:-1;
