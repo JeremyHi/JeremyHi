@@ -1,11 +1,13 @@
 // Only the opening load reports progress. Solar changes keep the last frame.
 export function openingProgress(panel:HTMLElement|null){
+  const stage=panel?.querySelector('label')
   const bar=panel?.querySelector('progress')
   const label=panel?.querySelector('output')
   const files=new Map<number,{received:number,total:number,uploaded:boolean}>()
   let started=false,closed=false
   function show(value:number){
     if(!bar||!label||bar.value===value)return
+    if(stage)stage.textContent=value===100?'Skyline ready':value>=90?'Rendering skyline':'Loading skyline'
     bar.value=value
     label.textContent=value+'%'
   }

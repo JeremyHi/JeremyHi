@@ -258,10 +258,11 @@ details[open]:not(.closing) .toggle::after { transform:rotate(0); }
   :root{--still-width:max(100%,calc(.83 * var(--waterline)))}
 }
 
-/* The loader only occupies the open water above the project links. */
+/* Keep progress in the shared shell during navigation. */
 .sky-load{
-  position:absolute;inset-inline:0;top:var(--waterline);
-  height:var(--river-height,54px);display:flex;align-items:center;justify-content:center;gap:14px;
+  position:fixed;z-index:5;bottom:calc(14px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);
+  width:max-content;max-width:96vw;background:#05182ee8;border:1px solid #cceaff55;padding:0 16px;border-radius:24px;
+  height:38px;display:flex;align-items:center;justify-content:center;gap:14px;
   pointer-events:none;text-shadow:0 1px 5px #02152b;
   color:#f2f8ff;font-size:12px;line-height:1;font-weight:500;letter-spacing:.012em;
   transition:opacity .26s ease .18s;
@@ -325,10 +326,19 @@ body:has(.work-page) .mast{height:var(--mast-height);position:relative;padding:0
   padding:3px;
   background:radial-gradient(300px circle at var(--rim-x,-400px) var(--light-y,0px),white,transparent),
     linear-gradient(125deg,#ffffffed,#daefff33 16%,transparent 31%,
-    #dcfbffab 49%,#f5e3ff38 60%,transparent 75%,#c1eaffb8 95%,white),
-    var(--photo) center 61% / 115% 450% no-repeat;
+    #dcfbff66 49%,#f5e3ff18 60%,transparent 75%,#c1eaff66 95%,white);
   mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
   mask-composite:exclude;
+}
+.reflections canvas{position:absolute;inset:0;width:100%;height:100%}
+.reflections{
+  position:absolute;inset:-1px;pointer-events:none;z-index:-1;
+  width:calc(100% + 2px);height:calc(100% + 2px);border-radius:inherit;padding:3px;
+  mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+  mask-composite:exclude;
+}
+@media(prefers-reduced-motion:reduce),(forced-colors:active),(prefers-reduced-transparency:reduce){
+  .reflections{display:none}
 }
 .work-group::after{
   opacity:0;transition:opacity .28s;

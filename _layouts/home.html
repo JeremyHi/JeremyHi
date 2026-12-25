@@ -42,6 +42,12 @@
   <a class="skip-link" href="#main">skip to content</a>
   <div id="shell"{% if page.url == '/' %} class="landing"{% endif %}>
   <canvas hidden id="flight" aria-hidden="true"></canvas>
+  <div class="sky-load" hidden>
+    <label for="sky-progress">Loading skyline</label>
+    <progress id="sky-progress" max="100" value="0"></progress>
+    <output aria-hidden="true">0%</output>
+  </div>
+
   <header class="mast">
     <a class="mark" href="/" aria-label="Jeremy Hi home">jh.</a>
     <nav class="primary-nav" aria-label="Main">
