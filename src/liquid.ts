@@ -38,7 +38,8 @@ export function mountLiquid(main:HTMLElement) {
       const distance=top+40-box.top
       const remaining=box.bottom-top-40
       if(distance<=0||remaining< -18){
-        cards[i].style.clipPath=distance<=0?'':'inset(100% 0 0)'
+        // Clear offscreen clips so a jump back can hit links before the next frame.
+        cards[i].style.clipPath=distance>0&&box.bottom>top?'inset(100% 0 0)':''
         continue
       }
       // Pull the last beads clear while the bottom corners close.
