@@ -88,6 +88,20 @@ async function testHomepageMotion(browser,base,webgl) {
   if(webgl){
     await page.waitForSelector('#flight:not([hidden])')
     await fixedView(page,false)
+    // The bevel moves independently while the wash follows viewport position.
+    await page.waitForSelector('.featured-project .reflections canvas')
+    const lighting=await page.evaluate(()=>({
+      wash:document.querySelector('.featured-project').style.getPropertyValue('--wash'),
+      rim:document.querySelector('.featured-project canvas').toDataURL(),
+      draws:window.draws
+    }))
+    assert.ok(lighting.wash)
+    await page.waitForFunction(rim=>document.querySelector('.featured-project canvas').toDataURL()!==rim,{},lighting.rim)
+    await page.evaluate(()=>scrollTo(0,100))
+    await page.waitForFunction(wash=>document.querySelector('.featured-project').style.getPropertyValue('--wash')!==wash,{},lighting.wash)
+    assert.equal(await page.evaluate(()=>window.draws),lighting.draws,'scroll redrew the city')
+    await page.evaluate(()=>scrollTo(0,0))
+    await page.waitForFunction(wash=>document.querySelector('.featured-project').style.getPropertyValue('--wash')===wash,{},lighting.wash)
     const waves=await page.evaluate(()=>{
       document.querySelector('#water-toggle').click()
       return window.waves

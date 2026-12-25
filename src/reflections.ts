@@ -40,7 +40,7 @@ export function reflections(scene:HTMLCanvasElement){
   function mount(){
     observer.disconnect()
     visible.clear()
-    panels=Array.from(document.querySelectorAll<HTMLElement>('.work-group'))
+    panels=Array.from(document.querySelectorAll<HTMLElement>('.work-group, .featured-project'))
     previousY=scrollY
     velocity=last=0
     for(const panel of panels)observer.observe(panel)
@@ -72,11 +72,43 @@ export function reflections(scene:HTMLCanvasElement){
       let rim=panel.querySelector<HTMLCanvasElement>('.reflections canvas')
       if(!rim){
         rim=document.createElement('canvas')
-        const mask=document.createElement('div')
+        const mask=document.createElement('span')
         mask.className='reflections'
         mask.append(rim)
         rim.setAttribute('aria-hidden','true')
         panel.append(mask)
+      }
+      const featured=panel.classList.contains('featured-project')
+      if(featured){
+        // Project the centre of each link into the fixed camera. The light
+        // falls off across the water and concentrates near the waterfront.
+        const x=rect.left+rect.width/2
+        const y=rect.top+rect.height/2
+        const v=(y-shore)/depth
+        const u=(x-width/2)/depth
+        const reflected=Math.exp(-3*((u-sx)**2+(v+sy)**2))
+        const horizon=Math.exp(-18*v*v)
+        const col=Math.min(95,Math.max(0,Math.floor(96*x/width)))
+        const sampleY=Math.min(7,Math.max(0,4+v*12))
+        const row=Math.min(6,Math.floor(sampleY))
+        const offset=4*(row*96+col)
+        const city=(1-day)*horizon
+        const amber=warm*(day+twilight)*(.35+.65*reflected)
+        const rgb=wavelengths.map((_,c)=>{
+          const sky=[144,201,255][c]
+          const gold=[255,183,108][c]
+          const a=facade?.[offset+c]??0
+          const b=facade?.[offset+96*4+c]??0
+          const windowLight=city*(a+(b-a)*(sampleY-row))
+          return Math.min(255,Math.round(sky+(gold-sky)*amber+windowLight*.65+day*reflected*30))
+        })
+        const strength=.04+.09*horizon+.065*day*reflected
+        const light=rgb.join(' ')
+        if(panel.style.getPropertyValue('--reflection')!==light)
+          panel.style.setProperty('--reflection',light)
+        const wash=strength.toFixed(3)
+        if(panel.style.getPropertyValue('--wash')!==wash)
+          panel.style.setProperty('--wash',wash)
       }
       // CSS masks a smoothly interpolated 5px grid down to the bevel.
       const w=Math.ceil(rect.width/5),h=Math.ceil(rect.height/5)
@@ -89,7 +121,7 @@ export function reflections(scene:HTMLCanvasElement){
         pixels=ctx.createImageData(w,h)
         buffers.set(rim,pixels)
       }
-      const band=8
+      const band=featured?2:8
       for(let j=0;j<h;j++){
         const y=rect.top+j*5
         if(y< -10||y>height+10)continue

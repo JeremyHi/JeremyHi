@@ -330,6 +330,30 @@ body:has(.work-page) .mast{height:var(--mast-height);position:relative;padding:0
   mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
   mask-composite:exclude;
 }
+.featured-project{isolation:isolate}
+.featured-project .reflections{
+  inset:-1px 0;width:100%;padding:0;opacity:.82;
+  mask:linear-gradient(#000 1.5px,transparent 2px,transparent calc(100% - 2px),#000 calc(100% - 1.5px));
+}
+@media(max-width:760px){
+  .featured-project:not(:last-child) .reflections{mask:linear-gradient(#000 1.5px,transparent 2px)}
+}
+@media(prefers-reduced-motion:no-preference) and (forced-colors:none) and (not (prefers-reduced-transparency:reduce)){
+  .featured-list:has(.reflections){
+    background:#04142652;
+    backdrop-filter:blur(5px) saturate(125%);
+  }
+  .featured-project:has(.reflections){
+    background:radial-gradient(ellipse 49% 115% at 49% 50%,rgb(var(--reflection) / var(--wash)),transparent);
+  }
+  .landing .featured-project:has(.reflections) :is(svg,.outbound){
+    color:rgb(var(--reflection));
+  }
+  .featured-project:has(.reflections) h3{
+    color:color-mix(in srgb,white 76%,rgb(var(--reflection)));
+  }
+  .featured-project+.featured-project::before{border-color:rgb(var(--reflection,255 255 255) / .44)}
+}
 .reflections canvas{position:absolute;inset:0;width:100%;height:100%}
 .reflections{
   position:absolute;inset:-1px;pointer-events:none;z-index:-1;
