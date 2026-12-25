@@ -282,3 +282,30 @@ jobs:
           ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes \
             -o UserKnownHostsFile="$RUNNER_TEMP/hosts" -i "$key" \
             "site-deploy@$HOST" "publish $GITHUB_SHA" < site.tar.gz
+
+  verify-production:
+    needs: deploy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@v7
+        with:
+          name: production-site
+      - run: tar -xzf site.tar.gz
+      - run: node scripts/verify-skyline.mjs
+      - run: node scripts/check-share-links.mjs
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: production-skyline-${{ github.run_id }}
+          path: test-results/*.png
+          retention-days: 7
+          if-no-files-found: warn
