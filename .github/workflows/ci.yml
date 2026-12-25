@@ -299,7 +299,7 @@ jobs:
       - uses: actions/download-artifact@v7
         with:
           name: production-site
-      - run: tar -xzf site.tar.gz
+      - run: mkdir -p _site && tar -xzf site.tar.gz -C _site
       - run: node scripts/verify-skyline.mjs
       - run: node scripts/check-share-links.mjs
       - uses: actions/upload-artifact@v6
