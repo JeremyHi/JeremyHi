@@ -1,5 +1,9 @@
 :root {
   --photo:url(/assets/scenes/pier-day.webp);
+  --shore-ratio:.68;
+  --waterline:calc(100lvh * var(--shore-ratio));
+  --still-width:max(100%,calc(2.34 * var(--waterline)));
+  scrollbar-gutter:stable;
   --sky:#91bfe7;
   --ink:#082540;
   --text:#203f56;
@@ -8,7 +12,6 @@
   --muted:#415971;
   --hover:#8dbce533;
   --paper:#f4faffed;
-  --shade:linear-gradient(#e8f6ff88,transparent 48%,#03162cf2);
   --display:650 1em/.99 "Helvetica Neue",Arial,sans-serif;
   --font:"Helvetica Neue",Arial,sans-serif;
   --heading:var(--ink);
@@ -25,22 +28,27 @@
   --line:#bfdefc41;
   --hover:#8ac9ee1c;
   --paper:#0a2038f5;
-  --shade:linear-gradient(#061738aa,transparent 52%,#03162cf2);
   --display:normal 1em/1 Georgia,serif;
 }
 * { box-sizing:border-box }
 [hidden]{display:none!important}
 body{margin:0;font:16px/1.5 var(--font);color:var(--ink);min-height:100svh;display:flex;flex-direction:column}
-body::before,body::after,#flight{content:"";position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:-1}
-/* Keep the scene and its fallback framed alike as mobile toolbars retract. */
-body::before,#flight{height:100lvh}
-/* Prevent rubber-banding past the landing gradient into the bare scene. */
-@media(pointer:coarse){
-  :root:has(.landing){overscroll-behavior-y:none}
+@media(max-height:780px){:root{--shore-ratio:.72}}
+@media(max-height:650px){:root{--shore-ratio:.77}}
+/* A single viewport layer for all routes, including the static fallback. */
+body::before,body::after,#flight{
+  content:"";position:fixed;inset:0;width:100%;height:100lvh;pointer-events:none;z-index:-1;
 }
-body::before{background:var(--sky) var(--photo) center/cover;z-index:-3}
+body::before{
+  z-index:-3;background:var(--sky) var(--photo) center top / var(--still-width) calc(2 * var(--waterline)) no-repeat;
+}
 #flight{z-index:-2}
-body::after{background:var(--shade)}
+body::after{
+  --sky-shade:linear-gradient(#e0f2ff88,transparent 52%);
+  background:var(--sky-shade),linear-gradient(transparent var(--waterline),#0414269c calc(var(--waterline) + 85px),#041426eb);
+}
+[data-scene=dark] body::after{--sky-shade:linear-gradient(#02163877,#02153796 32%,transparent 49%)}
+@media(pointer:coarse){:root{overscroll-behavior-y:none}}
 h1,h2,h3,p{margin:0}
 a,button{font:inherit;color:inherit;text-decoration:none;cursor:pointer}
 button{border:none;background:none;padding:0}
@@ -58,7 +66,7 @@ nav a{padding:10px 0}
 svg{fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;width:17px;height:17px}
 #shell:not(.landing){display:contents}
 .main-content{flex:1;display:flex;flex-direction:column;outline:none}
-.home-page{flex:1;display:flex;flex-direction:column;--scene-space:max(318px,37svh)}
+.home-page{flex:1;display:flex;flex-direction:column;--scene-space:max(280px,calc(var(--waterline) - 217px))}
 .hero{isolation:isolate;text-align:center;padding-top:1svh;font-size:clamp(16px,1.35vw,22px);line-height:1.55;letter-spacing:-.018em}
 h1{font:var(--display);letter-spacing:-.075em}
 .hero h1,.work-page .page-title{font-size:clamp(68px,min(9vw,13svh),152px)}
@@ -85,8 +93,7 @@ h1{font:var(--display);letter-spacing:-.075em}
 .featured-project p{font-size:clamp(13px,1vw,17px);opacity:.86}
 .featured-project .outbound{margin-left:auto;flex:none;color:inherit;font-size:20px}
 .base{font-size:14px;padding:clamp(12px,2vh,30px) 0;gap:10px}
-.landing{position:relative;display:flex;flex-direction:column;min-height:calc(100svh - 44px)}
-body:has(.landing)::before,body:has(.landing)::after{display:none}
+.landing{position:relative;overflow:clip;display:flex;flex-direction:column;min-height:calc(100svh - 44px)}
 .scene-note{color:#ffffffdf;text-align:center;font-size:14px;line-height:1.6;background:#041426}
 .scene-fallback>summary,#scene-open{
   width:fit-content;margin:auto;list-style:none;cursor:pointer;
@@ -198,7 +205,7 @@ details[open]:not(.closing) .toggle::after { transform:rotate(0); }
   .hero{font-size:clamp(14px,3.85vw,18px)}
   .hero h1,.work-page .page-title{font-size:clamp(55px,16vw,90px)}
   .role{margin:6px 0 12px;font-size:clamp(20px,5.5vw,26px)}
-  .home-page{--scene-space:max(245px,30svh)}
+  .home-page{--scene-space:max(220px,calc(var(--waterline) - 199px))}
   .featured-list{grid-template-columns:1fr;margin-top:8px}
   .featured-project{padding:12px 0;gap:16px}
   .featured-project+.featured-project{border-top:1px solid #ffffff38}
@@ -215,8 +222,6 @@ details[open]:not(.closing) .toggle::after { transform:rotate(0); }
 }
 .scene-slot{flex:1 0 var(--scene-space);pointer-events:none}
 
-/* One document-anchored scene from the masthead to the last links.
-   Both the still and the GPU draw put the shoreline at --waterline. */
 :root[data-phase=blue]{--photo:url(/assets/scenes/pier-blue.webp)}
 #ny-time{
   justify-self:end;display:flex;align-items:center;gap:8px;white-space:nowrap;
@@ -224,32 +229,25 @@ details[open]:not(.closing) .toggle::after { transform:rotate(0); }
 }
 #ny-time::before{content:"";width:6px;height:6px;border-radius:50%;background:#128065}
 [data-scene=dark] #ny-time::before{background:#69e6bc}
-.landing{
-  isolation:isolate;overflow:clip;
-  --sky-shade:linear-gradient(#e0f2ff66,transparent var(--intro-end,36svh));
-  --waterline:max(550px,61svh);
-  --still-width:max(100%,calc(2.34 * var(--waterline)));
-  /* Keep the text legible even before the first image bytes arrive. */
-  background:
-    var(--photo) center top / var(--still-width) calc(2 * var(--waterline)) no-repeat,
-    linear-gradient(var(--sky) var(--intro-end,32svh),#183f5e var(--waterline),#041426);
-}
-.landing:has(#flight:not([hidden])){background:none}
-.landing #flight{position:absolute;height:100%}
-.landing::before{
-  content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
-  background:var(--sky-shade),linear-gradient(transparent var(--waterline),
-    #04142642 calc(var(--waterline) + 30px),#0414269c calc(var(--waterline) + 85px),
-    #041426bb 84%,#041426 100%);
-}
-[data-scene=dark] .landing{
-  --sky-shade:linear-gradient(#02163877,#02153796 var(--intro-end),transparent calc(var(--intro-end) + 135px));
-}
 [data-scene=dark] .hero,[data-scene=dark] .work-page .page-title{text-shadow:0 1px 6px #06173a55}
-.featured{text-shadow:0 1px 5px #01152a70}
+/* Keep white links readable as they scroll over lighter parts of the sky. */
+.featured,.base,.work-page .page-footer{position:relative;isolation:isolate;text-shadow:0 1px 5px #01152a}
+.featured::before,.base::before,.work-page .page-footer::before{
+  content:"";position:absolute;inset:-8px -14px;z-index:-1;pointer-events:none;
+  border-radius:20px;background:#041426a8;
+}
+.base::before,.work-page .page-footer::before{inset:0 -14px}
+.landing .featured::before,.landing .base::before{
+  inset:0 -10vw;border-radius:0;background:#041426ad;
+}
+.landing .featured::before{
+  top:-55px;background:linear-gradient(transparent,#041426ad 65px);
+}
+@media(max-height:510px){
+  body::after{--sky-shade:linear-gradient(var(--paper) 35%,transparent 84%)}
+}
 @media(max-width:960px){.primary-nav{gap:14px}}
 @media(max-width:760px){
-  .landing{--waterline:max(450px,54svh)}
   #ny-time{font-size:13px}
   .primary-nav{gap:8vw}
 }
@@ -257,7 +255,7 @@ details[open]:not(.closing) .toggle::after { transform:rotate(0); }
   :root{--photo:url(/assets/scenes/pier-day-phone.webp)}
   :root[data-scene=dark]{--photo:url(/assets/scenes/pier-night-phone.webp)}
   :root[data-phase=blue]{--photo:url(/assets/scenes/pier-blue-phone.webp)}
-  .landing{--still-width:max(100%,calc(.83 * var(--waterline)))}
+  :root{--still-width:max(100%,calc(.83 * var(--waterline)))}
 }
 
 /* The loader only occupies the open water above the project links. */
@@ -281,46 +279,12 @@ details[open]:not(.closing) .toggle::after { transform:rotate(0); }
   .sky-load{gap:11px;font-size:11px}
 }
 
-/* Work keeps the pier above the directory, independent of disclosure height.
-   The subpage renderer places the waterline at 64% of the canvas. */
-body:has(.work-page){
-  --scene-height:clamp(720px,82svh,870px);
-  --shore:calc(.64 * var(--scene-height));
-  --mast-height:86px;
-  --river:#041426;
-  isolation:isolate;
-  position:relative;
-  background:var(--river);
-}
-/* Blend the lower half of the current pier still into the live river.
-   This keeps the GPU canvas independent of the number of open projects. */
-.work-page::before{
-  content:"";position:absolute;inset:var(--shore) 0 0;z-index:-1;pointer-events:none;
-  background:linear-gradient(#03163633,#03163185 65%,#041426ed),
-    var(--photo) center bottom / 100% 204% no-repeat;
-  mask-image:linear-gradient(transparent,#000 calc(var(--scene-height) - var(--shore) - 8px));
-}
-body:has(.work-page) #flight,
-body:has(.work-page)::before,body:has(.work-page)::after{
-  height:var(--scene-height);position:absolute;
-}
+body:has(.work-page){--mast-height:86px}
 body:has(.work-page) .mast{height:var(--mast-height);position:relative;padding:0}
-body:has(.work-page)::before{
-  background-size:max(100%,calc(2.34 * var(--shore))) calc(2 * var(--shore));
-  background-position:center top;
-}
-body:has(.work-page)::after{
-  z-index:-2;
-  --sky-tint:#e8f6ffa6;
-  background:linear-gradient(var(--sky-tint),transparent var(--shore),#04142680 calc(var(--shore) + 65px),var(--river) 99%);
-}
-[data-scene=dark] body:has(.work-page)::after{
-  --sky-tint:#02153799;
-}
 .work-page{width:min(88%,1080px);margin:auto}
 .work-page .subpage-header{
   display:flex;flex-direction:column;
-  min-height:calc(var(--shore) - var(--mast-height) + clamp(60px,5.3vw,89px));
+  min-height:calc(var(--waterline) - var(--mast-height) + clamp(60px,5.3vw,89px));
   text-align:center;margin:0;padding-top:6px;
 }
 .work-page .scene-slot{flex:1 0 200px}
@@ -348,7 +312,7 @@ body:has(.work-page)::after{
 }
 @supports (backdrop-filter:blur(1px)){
   .work-group{
-    background-color:#071b3494;
+    background-color:#071b34bb;
     backdrop-filter:blur(12px) saturate(150%);
   }
 }
@@ -412,7 +376,7 @@ body:has(.work-page)::after{
 .project-detail-body p:first-child{padding-top:16px}
 .work-page .page-footer{font-size:16px;padding:18px 0 40px}
 @media(max-width:760px){
-  body:has(.work-page){--mast-height:106px;--scene-height:clamp(650px,80svh,750px)}
+  body:has(.work-page){--mast-height:106px}
   body:has(.work-page) .mast{padding-top:10px}
   .work-page{width:90%}
   .work-page .page-description{max-width:38ch}
@@ -423,7 +387,4 @@ body:has(.work-page)::after{
   .project-header{padding-left:44px}
   .project-header h3{font-size:clamp(18px,5.6vw,24px);overflow-wrap:anywhere}
   .project-details summary{font-size:15px;gap:12px}
-}
-@media(max-width:540px){
-  body:has(.work-page)::before{background-size:max(100%,calc(.83 * var(--shore))) calc(2 * var(--shore))}
 }

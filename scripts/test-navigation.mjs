@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import {withSite, isDirectRun, detectWebgl} from './browser.mjs'
+import {watchDraws} from './test-motion.mjs'
 import {setClock} from './scenes/pier-clock.mjs'
 
 export async function testNavigation(browser, base) {
@@ -12,6 +13,7 @@ export async function testNavigation(browser, base) {
       if (request.isNavigationRequest()) documents.push(request.url())
       if (/\/pier\..*json$/.test(request.url())) models.push(request.url())
     })
+    await watchDraws(page)
     await setClock(page, 'night')
     await page.setViewport(mobile ? {width:390,height:844,isMobile:true,hasTouch:true} : {width:1280,height:800})
     if (!mobile) await page.emulateMediaFeatures([{name:'prefers-reduced-motion', value:'reduce'}])
@@ -25,6 +27,17 @@ export async function testNavigation(browser, base) {
       window.canvas = document.querySelector('#flight')
       window.context = window.canvas.hidden ? null : window.canvas.getContext('webgl2')
     })
+    // A persistent canvas can still move with the page or reframe on each
+    // route. Freeze solar time and check both its bounds and geometry passes.
+    const framing = () => page.evaluate(async () => {
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      const layer = window.context ? window.canvas : document.body
+      const style = getComputedStyle(layer, window.context ? null : '::before')
+      const rect = window.canvas.getBoundingClientRect()
+      return [style.position, rect.x, rect.y, style.width, style.height, window.draws]
+    })
+    const initial = await framing()
+    assert.deepEqual(initial.slice(0, 3), ['fixed', 0, 0])
     async function go(path) {
       await page.evaluate(path => document.querySelector('a[href="'+path+'"]').click(), path)
       await page.waitForFunction(path => location.pathname === path, {}, path)
@@ -33,14 +46,18 @@ export async function testNavigation(browser, base) {
         return canvas === window.canvas && (!window.context || (!canvas.hidden && canvas.getContext('webgl2') === window.context)) &&
           document.activeElement.id === 'main' && new URL(document.querySelector('link[rel=canonical]').href).pathname === location.pathname
       }), path)
+      assert.deepEqual(await framing(), initial, path)
     }
     await go('/work/')
     await page.evaluate(() => {
       document.querySelector('#gemini details').open = true
       scrollTo(0, 420)
     })
+    assert.equal(await page.evaluate(() => scrollY), 420)
+    assert.deepEqual(await framing(), initial, 'scrolling moved the city')
     await go('/contact/')
     await page.goBack()
+    assert.deepEqual(await framing(), initial, 'Back moved the city')
     assert.ok(await page.$('#gemini details[open]'))
     assert.equal(await page.evaluate(() => scrollY), 420)
     await page.goForward()

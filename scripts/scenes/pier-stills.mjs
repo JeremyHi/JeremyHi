@@ -18,9 +18,9 @@ try{
       // Pin the shoreline at exactly half the height for CSS alignment.
       await p.addStyleTag({content:`
         .landing > :not(#flight),.scene-note{visibility:hidden}
-        .landing::before{display:none}
+        body::after{display:none}
         .landing{overflow:visible}
-        .landing #flight{height:calc(2 * var(--waterline))}
+        .landing #flight{--shore-ratio:.5;height:calc(2 * var(--waterline))}
       `})
       const captureHeight=await p.evaluate(()=>{
         window.dispatchEvent(new Event('resize'))

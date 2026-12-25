@@ -27,12 +27,12 @@ export async function fixedView(page,touch){
     const r=document.querySelector('.scene-slot').getBoundingClientRect()
     const work=document.querySelector('.featured').getBoundingClientRect()
     const canvas=document.querySelector('#flight').getBoundingClientRect()
-    const shore=parseFloat(getComputedStyle(document.querySelector('.landing')).getPropertyValue('--waterline'))
+    const shore=Math.round(canvas.height*Number(getComputedStyle(document.documentElement).getPropertyValue('--shore-ratio')))
     const gap=work.top-canvas.top-shore
-    return {x:r.x+r.width/2,y:r.y+r.height/2,draws:window.draws,gap,coverage:canvas.bottom-work.bottom,waterline:shore+canvas.top}
+    return {x:r.x+r.width/2,y:r.y+r.height/2,draws:window.draws,gap,coverage:canvas.bottom-innerHeight,waterline:shore+canvas.top}
   })
   assert.ok(gap>=55,'towers overlap Selected work')
-  assert.ok(coverage>=0,'water must continue under all project links')
+  assert.ok(coverage>=0,'scene must cover the viewport')
   const clip=y=>page.screenshot({captureBeyondViewport:false,encoding:'base64',clip:{x:x-135,y,width:270,height:36}})
   const frame=()=>page.screenshot({captureBeyondViewport:false,encoding:'base64',clip:{x:x-135,y:waterline-130,width:270,height:126}})
   // Allow the compositor to present the latest lighting.

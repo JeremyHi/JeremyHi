@@ -31,7 +31,7 @@ try{
         await page.waitForSelector('#flight:not([hidden])')
         assert.equal(asset,(mode==='blue'?'windows':'walls')+(width===390?'-phone':''))
         await new Promise(r=>setTimeout(r,250))
-        const line=await page.$eval('.landing',c=>parseFloat(c.style.getPropertyValue('--waterline')))
+        const line=await page.$eval('#flight',c=>Math.round(c.clientHeight*Number(getComputedStyle(c).getPropertyValue('--shore-ratio'))))
         shots.push(await page.screenshot({captureBeyondViewport:false,encoding:'base64',clip:{x:Math.round(width*.14),y:line-155,width:Math.floor(width*.72),height:155}}))
       }
       const metrics=await page.evaluate(async images=>{
