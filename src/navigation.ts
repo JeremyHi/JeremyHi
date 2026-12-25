@@ -1,4 +1,3 @@
-import {mountLiquid} from './liquid'
 import {initAccordion, revealTarget} from './accordion'
 import {initCopy} from './copy'
 
@@ -30,10 +29,7 @@ export function navigation(bindScene: () => void) {
   history.replaceState({...history.state, entry}, '')
   history.scrollRestoration = 'manual'
 
-  let releaseLiquid: (() => void) | undefined
   function mount() {
-    releaseLiquid?.()
-    releaseLiquid = mountLiquid(active.main)
     if (!active.initialized) {
       initAccordion()
       initCopy()

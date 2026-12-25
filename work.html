@@ -33,23 +33,25 @@ og_description: Explore my work on global payments at Mural Pay, prediction mark
     </filter>
   </defs>
 </svg>
-<section class="work-group" aria-labelledby="professional-heading">
-  <h2 id="professional-heading" class="section-heading">Current role</h2>
-  {% for project in site.data.projects.professional %}
-    {% include project.html project=project %}
-  {% endfor %}
-</section>
-<section class="work-group" aria-labelledby="products-heading">
-  <h2 id="products-heading" class="section-heading">Independent products</h2>
-  {% for project in site.data.projects.products %}
-    {% include project.html project=project %}
-  {% endfor %}
-</section>
-<section class="work-group" aria-labelledby="previous-heading">
-  <h2 id="previous-heading" class="section-heading">Previous experience</h2>
-  {% for project in site.data.projects.previous %}
-    {% include project.html project=project %}
-  {% endfor %}
-</section>
+<div class="work-grid">
+  <section class="work-group" aria-labelledby="professional-heading">
+    <h2 id="professional-heading" class="section-heading">Current role</h2>
+    {% for project in site.data.projects.professional %}
+      {% include project.html project=project %}
+    {% endfor %}
+  </section>
+  <section class="work-group" aria-labelledby="products-heading">
+    <h2 id="products-heading" class="section-heading">Independent products</h2>
+    {% for project in site.data.projects.products %}
+      {% include project.html project=project %}
+    {% endfor %}
+  </section>
+  <section class="work-group" aria-labelledby="previous-heading">
+    <h2 id="previous-heading" class="section-heading">Previous experience</h2>
+    {% for project in site.data.projects.previous %}
+      {% include project.html project=project %}
+    {% endfor %}
+  </section>
+</div>
 
 <footer class="page-footer"><a href="#main">↑ Back to top</a><a href="/contact/">Get in touch →</a></footer>
