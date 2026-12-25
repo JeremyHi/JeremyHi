@@ -255,7 +255,7 @@ details[open]:not(.closing) .toggle::after { transform:rotate(0); }
   :root{--photo:url(/assets/scenes/pier-day-phone.webp)}
   :root[data-scene=dark]{--photo:url(/assets/scenes/pier-night-phone.webp)}
   :root[data-phase=blue]{--photo:url(/assets/scenes/pier-blue-phone.webp)}
-  :root{--still-width:max(100%,calc(.83 * var(--waterline)))}
+  :root{--still-width:max(100%,calc(.68 * var(--waterline)))}
 }
 
 /* Keep progress in the shared shell during navigation. */
@@ -267,6 +267,9 @@ details[open]:not(.closing) .toggle::after { transform:rotate(0); }
   color:#f2f8ff;font-size:12px;line-height:1;font-weight:500;letter-spacing:.012em;
   transition:opacity .26s ease .18s;
 }
+/* Keep the status in the empty water band. Scroll it away with the
+   landing page so it never floats over project names or navigation. */
+.landing .sky-load{position:absolute;top:calc(var(--waterline) + 9px);bottom:auto}
 .sky-load.complete{opacity:0}
 .sky-load progress{
   appearance:none;border:0;width:clamp(98px,18vw,178px);height:3px;

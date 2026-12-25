@@ -1,3 +1,4 @@
+import {facadeFinish} from './facade'
 export const screen = `#version 300 es
 out vec2 uv;
 void main(){
@@ -11,6 +12,8 @@ layout(location=0) in vec3 pos;
 layout(location=1) in vec2 texcoord;
 layout(location=2) in vec4 wall;
 layout(location=3) in float accessToSky;
+layout(location=4) in vec2 architecture;
+out vec2 bays;
 uniform vec4 region;
 uniform vec4 camera; // bearing from west, focal lengths, horizon
 flat out vec4 facade;
@@ -25,6 +28,7 @@ void main(){
   gl_Position=vec4(horizontal*camera.y*2.,(pos.y-5.)*camera.z*2./(1.-camera.w)-depth,depth-100.,depth);
   gl_Position.xy=(gl_Position.xy+(1.-region.zw-2.*region.xy)*depth)/region.zw;
   facade=wall;
+  bays=architecture;
   wallUV=texcoord;
   world=pos;
   skylight=accessToSky;
@@ -35,6 +39,12 @@ uniform vec4 camera;
 uniform sampler2D clouds;
 uniform vec4 sun; // elevation, bearing from west, daylight, twilight
 out vec4 color;
+// Kasten–Young optical air mass. Normalize the RGB extinction at zenith.
+vec3 sunlight(){
+  float h=max(0.,sun.x);
+  float mass=1./(sin(radians(h))+.50572*pow(h+6.07995,-1.6364));
+  return exp(-vec3(.049,.105,.213)*(mass-1.))*smoothstep(-.266,.266,sun.x);
+}
 float hash(vec2 p){
   vec3 a=fract(p.xyx*vec3(.1031,.1030,.0973));
   a+=dot(a,a.yzx+33.33);
@@ -72,7 +82,12 @@ void main(){
   col=mix(col,vec3(1.,.596,.312),lowSun*exp(-a*4.2)*.84);
   float sunAlt=radians(sun.x);
   float radius=acos(clamp(sin(a)*sin(sunAlt)+cos(a)*cos(sunAlt)*cos(x-sun.y),-1.,1.));
-  col+=vec3(1.,.77,.49)*(.014/(.007+radius)+1.-smoothstep(.004,.005,radius))*smoothstep(-2.,1.,sun.x);
+  // Angular solar diameter 0.533 degrees. Geometry writes depth over the
+  // disk pixel by pixel, even while the disk grazes a roof or antenna.
+  float pixel=max(.00002,fwidth(radius)*.5);
+  float disk=1.-smoothstep(.00465-pixel,.00465+pixel,radius);
+  vec3 beam=sunlight();
+  col+=sqrt(beam)*(.012/(.008+radius));
   // The mask stores cloud coverage and lightness. Project on a hemisphere
   // using ray azimuth and elevation so portrait crops see the same cloud deck.
   vec2 cloudPatch=texture(clouds,vec2(.5+(x-camera.x)/3.141593,min(.662,(1.-a/1.22718)*.666667))).rg;
@@ -91,6 +106,7 @@ void main(){
   daylightCloud+=lowSun*vec3(.24,-.032,-.29);
   cloudLight=mix(cloudLight,daylightCloud,d);
   col=mix(col,cloudLight,cloud*(.72+.20*d));
+  col+=beam*disk*4.*exp(-4.8*cloud);
   col+=lowSun*vec3(.24,.092,.018)*exp(-radius*2.6);
   col+=smoothstep(.99942,1.,hash(floor(full*skySize)))*.46*(1.-max(t,d))*(1.-cloud)*smoothstep(.16,.44,v);
   color=vec4(col+(hash(gl_FragCoord.xy)-.5)/255.,1.);
@@ -118,6 +134,7 @@ uniform sampler2D stone,office,detailMap;
 uniform bool useDetail;
 flat in vec4 facade;
 in vec2 wallUV;
+in vec2 bays;
 in vec3 world;
 in float skylight;
 
@@ -160,6 +177,7 @@ float visibility(vec3 p,float cosine){
   return .25*(texture(occluders,q+vec3(r,0.))+texture(occluders,q-vec3(r,0.))
     +texture(occluders,q+vec3(r.x,-r.y,0.))+texture(occluders,q+vec3(-r.x,r.y,0.)));
 }
+${facadeFinish}
 void main(){
   float y=world.y, id=facade.z, k=facade.y, d=sun.z, t=sun.w;
   vec2 normal=vec2(sin(facade.x),-cos(facade.x));
@@ -170,13 +188,13 @@ void main(){
   float exposure=max(0.,dot(normal,solarDir)*cos(alt));
   float direct=0.;
   if(sun.x>0. && exposure>0.){
-    direct=exposure*visibility(world,exposure)*smoothstep(0.,4.,sun.x);
+    direct=exposure*visibility(world,exposure)*smoothstep(0.,.55,sun.x);
   }
   float variation=hash(vec2(id,4.));
   float face=clamp(dot(normal,eye),0.,1.);
   float up=smoothstep(0.,205.,y);
   float warm=exp(-abs(sun.x-3.)*.091);
-  vec3 beam=mix(vec3(1.,.94,.83),vec3(1.,.44,.125),warm);
+  vec3 beam=sunlight()*vec3(1.,.98,.96);
   vec3 ambient=mix(vec3(.041,.065,.106),vec3(.35,.39,.45),d);
   ambient+=vec3(.032,.062,.133)*t;
   vec3 base=ambient*(.43+.44*face+.17*up)+beam*(.38*direct);
@@ -340,6 +358,20 @@ void main(){
           if(drop<.45)glass=vec3(.055,.075,.085);
           glass*=.64+.36*smoothstep(.04,.28,min(faceX,width-faceX));
         }
+        if(concrete&&drop>10.92){
+          // Slight bowing across a pane and reflections shared across adjacent
+          // storeys. Blinds stop at the spandrel and never tint the frame.
+          vec2 bow=cell*(1.-cell)-.16;
+          vec2 ray=cloudUV+bow*.035+tilt*.012;
+          float skyBand=textureLod(clouds,ray,2.5).g;
+          float clear=(1.-spandrel)*(1.-frame)*(1.-glazejoint);
+          float shutter=step(.68,shadeID)*(1.-smoothstep(.2,.74,cell.y+.36*(panel-.5)));
+          float bank=hash(vec2(floor(idx.x/7.),idx.y));
+          glass*=.84+.22*floorID+.14*bank;
+          glass+=clear*(vec3(.043,.075,.11)*skyBand*(.24+up)+
+            vec3(.086,.076,.059)*shutter*(.4+.6*bank));
+          glass+=vec3(.025,.032,.039)*transom*min(1.,.11/sw.y);
+        }
         // Retain the renderer's moving sun, cloud reflections and occlusion.
         vec3 finish=glass*(.64+.36*skylight)*(.87+.45*beam*direct)+.18*reflected;
         float coverage=1.-smoothstep(.65,1.65,max(sw.x,sw.y));
@@ -371,14 +403,48 @@ void main(){
         vec2 fw=max(fwidth(grid),vec2(.001));
         vec2 seam=(1.-smoothstep(vec2(0.),fw,edge))*min(vec2(1.),vec2(.065,.108)/fw);
         lit*=1.-max(seam.x,seam.y);
-        if(concrete&&drop<10.92)lit*=.07;
+        if(concrete){
+          // Occupancy follows the same seven-pane offices as the daylight
+          // blinds. Keep the vents dark and lights behind the slab edges.
+          float suite=hash(vec2(floor(grid.x/7.),floor(grid.y)+id));
+          float room=hash(floor(grid)+id);
+          float fwY=max(.001,fwidth(grid.y));
+          float opening=1.-smoothstep(.70-.5*fwY,.70+.5*fwY,fract(grid.y));
+          float activeSuite=smoothstep(.58,.87,suite)*smoothstep(.1,.48,room);
+          vec3 interior=mix(vec3(1.,.63,.31),vec3(.66,.82,.97),hash(bank+9.))*activeSuite;
+          float slat=.45+.55*smoothstep(.08,.23,fract(grid.y));
+          lit=lit*.73+interior*(.06+.29*room)*on*slat*(1.-max(seam.x,seam.y))*opening;
+          if(drop<10.92)lit*=.015;
+        }
       }
       night=display(lit*(.65+.62*face));
       night+=vec3(.013,.026,.047)+vec3(.064,.102,.18)*t*(.44+up)*(1.24-.51*face);
       if(quay)night=display(tex*(.46+.39*noise(world.xz*.19)));
     }
     base=mix(night,day,smoothstep(0.,.65,d));
+    if(k==11.){
+      float run=dot(world.xz,vec2(cos(facade.x),sin(facade.x)));
+      vec2 grid=vec2(run/2.1,(y-5.)/5.5);
+      vec2 glass=opening(grid,vec2(.94,.85),max(fwidth(grid),vec2(.001)));
+      float shade=hash(floor(grid));
+      vec3 window=mix(vec3(.046,.068,.094),vec3(.13,.196,.234),d)*(.65+.58*shade);
+      window+=(1.-d)*smoothstep(.6,.86,shade)*vec3(.68,.45,.25);
+      base=mix(base,mix(vec3(.33,.34,.33)*(.31+.69*d),window,glass.x*glass.y),.72);
+    }
+    if(!quay&&!detailed&&dist<5000.){
+      base=finishBays(base,tile,id,face,up,d,direct,beam,normal,eye,dist);
+    }
     if(!quay)base*=.76+.24*smoothstep(3.,58.,y);
+  }else if(k==21.){
+    // 55 Water precast panels. Work in metres so joints stay fixed on zoom.
+    float run=dot(world.xz,vec2(cos(facade.x),sin(facade.x)));
+    float course=(219.-y-10.92)/3.7338;
+    float fw=max(.0001,fwidth(course));
+    float joint=(1.-smoothstep(.002,.012+fw*.55,abs(fract(course+.5)-.5)))*min(1.,.035/fw);
+    float stain=noise(vec2(run*6.,y*.064)+id);
+    float grain=noise(vec2(run,y)*14.)*(1.-smoothstep(.02,.17,fwidth(run)));
+    vec3 precast=vec3(.76,.705,.64)*(.87+.12*stain+.06*grain-.39*joint);
+    base=mix(vec3(.059,.075,.11),precast*(vec3(.61,.65,.72)*(.51+.52*face)+beam*direct*.79),d);
   }else if(k==20.){
     float seam=wallUV.x*27.;
     float line=(1.-smoothstep(.015,.04+fwidth(seam),abs(fract(seam)-.5)))*min(1.,.12/max(.001,fwidth(seam)));
@@ -405,11 +471,41 @@ void main(){
     glass*=1.-.44*bar*min(1.,.07/fw);
     float lit=smoothstep(.72,.79,room);
     base=mix(vec3(.018,.03,.052)+lit*vec3(.69,.49,.27)*(.7+.3*cell.y),glass,d);
+    if(tile==30.){
+      // 120 Wall. The jambs cover the outer part of each physical pane.
+      vec2 aperture=(cell-vec2(.239,.24))/vec2(.522,.58);
+      vec2 footprint=max(fwidth(wallUV)/vec2(.522,.58),vec2(.001));
+      vec2 reveal=min(aperture,1.-aperture);
+      vec2 trim=smoothstep(vec2(.055)-footprint*.5,vec2(.055)+footprint*.5,reveal);
+      float sash=(1.-smoothstep(.01,.045+.5*footprint.y,abs(aperture.y-.51)))*min(1.,.075/footprint.y);
+      float shadeHeight=hash(floor(wallUV)+vec2(74.,id));
+      float blind=smoothstep(.41,.76,shadeHeight)*smoothstep(.46,.83,aperture.y+room*.23);
+      float recess=.58+.42*smoothstep(.0,.29,min(reveal.x,1.-aperture.y));
+      float reflection=textureLod(clouds,vec2(.31+.15*face+.014*room,.64-y*.00092),3.).g;
+      glass=glass*(.68+.43*reflection)+blind*vec3(.19,.16,.12);
+      float tenant=hash(vec2(floor(wallUV.x/3.),floor(wallUV.y)+id));
+      vec3 lamp=mix(vec3(1.,.69,.35),vec3(.71,.84,.97),room);
+      vec3 office=lamp*smoothstep(.48,.72,tenant)*(.35+.65*room)*(1.-blind*.68);
+      base=mix(vec3(.025,.041,.073)+office*1.55,glass,d)*(.46+.54*recess);
+      base*=1.-(1.-trim.x*trim.y*(1.-sash))*.48*min(1.,.28/footprint.x);
+    }
   }else if(k==15.||k==16.){
     float joint=hash(floor(world.xz*.44)+floor(y*1.3));
     vec3 stone=tile==51.?vec3(.86,.83,.78):vec3(1.07,.99,.85);
     base=stone*(vec3(.43,.46,.49)*(.85+.15*face)+beam*direct*.54)*(.96+.08*joint);
     base=mix(vec3(.052,.061,.083)+vec3(.11,.077,.039)*up,base,d);
+    if(tile==30.){
+      float run=dot(world.xz,vec2(cos(facade.x),sin(facade.x)));
+      vec2 block=vec2(run/1.24+.5*mod(floor(y/.64),2.),y/.64);
+      vec2 fw=max(vec2(.001),fwidth(vec2(run/1.24,y/.64)));
+      vec2 edge=abs(fract(block+.5)-.5);
+      vec2 mortar=(1.-smoothstep(vec2(.002),fw*.5+.014,edge))*min(vec2(1.),.031/fw);
+      float weather=noise(vec2(run*.64,y*.083));
+      float patina=noise(vec2(run*4.3,y*.32));
+      base*=.84+.14*weather+.067*patina+.083*hash(floor(block))-.24*max(mortar.x,mortar.y);
+      base*=.78+.22*smoothstep(3.,52.,y);
+      base+=vec3(.12,.078,.034)*(1.-d)*smoothstep(55.,128.,y);
+    }
     if(k==16.)base*=.56;
   }else if(k==17.){
     base*=vec3(.56,.59,.61);
@@ -431,6 +527,18 @@ void main(){
     base+=vec3(.24,.149,.063)*(1.-d)*up;
   }else if(k<4.5){
     base*=.56;
+    // Separate equipment louvres, upright supports and the weathered metal
+    // cap. A roof triangle has constant UVs, unlike the enclosure sides.
+    if(fwidth(wallUV.x)>0.&&id!=3.){
+      float run=dot(world.xz,vec2(cos(facade.x),sin(facade.x)));
+      vec2 panels=vec2(run/1.45,y/.26);
+      vec2 strips=opening(panels,vec2(.90,.55),max(fwidth(panels),vec2(.001)));
+      float wash=noise(vec2(run*1.35,y*.43));
+      float cap=opening(vec2(0.,wallUV.y),vec2(.95,.038),max(fwidth(wallUV),vec2(.001))).y;
+      base*=.73+.18*wash+.17*strips.y+.25*(1.-strips.x);
+      base+=vec3(.094,.105,.112)*d*(1.-strips.x+.62*cap);
+      if(tile==0.||tile==43.)base+=vec3(.073,.08,.092)*strips.x*strips.y*d;
+    }
   }else{
     vec3 lamp=k>7.5?vec3(.11,.48,.39):k>6.5?vec3(1.,.19,.085):k>5.5?vec3(.63,.775,1.):vec3(1.,.82,.55);
     if(k>7.5)base=vec3(.066,.25,.224)*(.55+d+direct);
@@ -448,7 +556,8 @@ void main(){
 // Reflect the same resolved skyline the visitor sees. At this low camera
 // height the water is almost edge-on. Wave slopes scatter the reflection
 // vertically much more than horizontally, breaking lights into long paths.
-export const finish=common+`
+export const finish=common+solarProjection+`
+uniform highp sampler2DShadow occluders;
 uniform sampler2D scene;
 uniform float waveTime;
 in vec2 uv;
@@ -459,6 +568,31 @@ vec2 swellSlope(vec2 position){
   vec3 phase=position.x*kx+position.y*kz-waveTime*sqrt(9.81*sqrt(kx*kx+kz*kz));
   vec3 gradient=cos(phase)*vec3(.068,.023,.011);
   return vec2(dot(kx,gradient),dot(kz,gradient));
+}
+// Trace each river point into the same light-space depth map as the
+// buildings. A wave can see the sun even when the camera is in shadow.
+float sunPath(float angle,float bearing,vec2 slope){
+  if(sun.x<=0.||sun.x>32.)return 0.;
+  float delta=bearing-sun.y;
+  if(cos(delta)<.93)return 0.;
+  float depression=atan(angle*cos(bearing-camera.x));
+  vec2 dir=vec2(-cos(bearing),sin(bearing));
+  float distanceToEye=5./max(.0045,tan(depression));
+  vec2 point=${eyePosition}+dir*distanceToEye;
+  vec3 q=solar(vec3(point.x,0.,point.y))*.5+.5;
+  if(any(lessThan(q,vec3(0.)))||any(greaterThan(q,vec3(1.))))return 0.;
+  // Rough specular lobe around the wave normal. The horizontal spread
+  // narrows at grazing incidence, while short waves widen it vertically.
+  float alt=radians(sun.x);
+  float across=sin(delta)+slope.x*(sin(alt)+sin(depression));
+  float vertical=alt-depression+2.*slope.y;
+  float lobe=exp(-pow(abs(across)/(.016+.09*depression),2.)-22.*vertical*vertical);
+  if(lobe<.002)return 0.;
+  vec2 r=vec2(.00095,.0011);
+  float visible=.4*textureLod(occluders,q,0.)
+    +.3*textureLod(occluders,q+vec3(r,0.),0.)
+    +.3*textureLod(occluders,q-vec3(r,0.),0.);
+  return visible*lobe;
 }
 vec3 river(float distanceBelowQuay){
   float depth=distanceBelowQuay/camera.w;
@@ -491,15 +625,15 @@ vec3 river(float distanceBelowQuay){
   vec3 surface=vec3(.025,.154,.251)+film.r*vec3(.73,.855,.946);
   surface=mix(surface,reflection,.09+.29*fresnel);
   surface+=ripples*vec3(.33,.42,.49)+.025*swell;
-  float gold=exp(-abs(sun.x-2.)*.129);
+
   float bearing=atan((uv.x-.5)/camera.y)+camera.x;
-  float path=exp(-abs(bearing-sun.y)*13./(.36+range));
-  surface+=gold*path*vec3(1.,.59,.21)*(.35+max(0.,ripples*7.+crest));
+  vec3 path=sunlight()*sunPath(angle,bearing,drift);
+  surface+=path*vec3(1.,.95,.87)*(.35+max(0.,ripples*7.+crest));
   vec3 dusk=vec3(.014,.039,.088)+t*vec3(.047,.084,.165);
   dusk+=film.g*vec3(.29,.22,.192)+reflection*vec3(.31,.32,.38);
   dusk+=max(vec3(0.),lights-.11)*(.24+.61*fresnel)*(.72+.54*crest+.8*swell);
   dusk+=glints*(.21+.43*crest)+ripples*.19;
-  dusk+=gold*path*vec3(.61,.29,.088)*(.58+crest+2.*ripples);
+  dusk+=path*.61*(.58+crest+2.*ripples);
   return mix(dusk,surface,d)*(1.-.23*range+.31*drift.y);
 }
 void main(){

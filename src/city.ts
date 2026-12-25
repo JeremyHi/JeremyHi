@@ -1,6 +1,6 @@
 // East, elevation and north in metres relative to Pier 1. Keep the material
 // selection constant per face. Every wall has its own unwrapped coordinates.
-export const stride=10
+export const stride=12
 const landmarkMaterials:Record<number,number>={
   1000005:0,1000006:44,1083346:37,1000867:48,1000868:39,
   1000830:49,1000871:30,1000874:52,1001007:51,1001004:50,
@@ -36,6 +36,22 @@ export function city(rows:number[][]) {
     }
     return .36+.64*Math.exp(-.54*blocked)
   }
+  // Keep the photographic UVs independent of the physical window grid.
+  // Snap bay counts at corners, and use one storey datum across setbacks.
+  function bays(tile:number,width:number,id:number){
+    const pitch=tile===39?4.25/3:tile===0||tile===43?3.05:
+      tile===44||tile===45?2.82:tile===47?1.52:tile===48?1.43:
+      tile===61?3.18:tile===60||tile===59?2.25:
+      [5,6,8,11,20,25,26,30,36,40,49,51,56,62].includes(tile)?
+        2.4+id%1*.86:1.33+id%1*.58
+    return Math.max(1,Math.round(width/pitch))
+  }
+  function storeys(tile:number,id:number){
+    const pitch=tile===39?3.88:tile===0||tile===43?4.06:
+      tile===44||tile===45?3.93:tile===47||tile===48?4.12:
+      tile===55||tile===61?3.36:tile===60||tile===59?5.1:3.45+id%1*.66
+    return Math.max(1,Math.round(roof/pitch))/Math.max(1,roof)
+  }
   function wall(x:number,z:number,b:number,X:number,Z:number,h:number,kind:number,id:number,top=h,face=-1) {
     const width=Math.hypot(X-x,Z-z)
     const normal=Math.atan2(Z-z,X-x)
@@ -43,6 +59,8 @@ export function city(rows:number[][]) {
     const span=side>=37?1:Math.min(1,width/(material<3?64:40))
     const floors=side>=37?1:Math.min(1,Math.max(roof,1)/(material<3?138:88))
     const nx=(Z-z)/width,nz=(x-X)/width
+    const columns=kind<=3?bays(side,width,id):0
+    const levels=kind<=3?storeys(side,id):0
     const access=kind<=3?[
       skyAccess(x,z,b,nx,nz),skyAccess(X,Z,b,nx,nz),
       skyAccess(X,Z,top,nx,nz),skyAccess(x,z,h,nx,nz)
@@ -52,7 +70,7 @@ export function city(rows:number[][]) {
       const y=i<2?b:end?top:h
       const u=.5+(end?.5:-.5)*span
       const v=kind===9?1-y/16:(roof-y)*floors/Math.max(1,roof)
-      vertices.push(end?X:x,y,end?Z:z,u,v,normal,kind,id,side,access?.[i]??1)
+      vertices.push(end?X:x,y,end?Z:z,u,v,normal,kind,id,side,access?.[i]??1,end?columns:0,y*levels)
     }
   }
   function block(x:number,z:number,y:number,w:number,d:number,h:number,a:number,kind:number,id:number){
@@ -60,7 +78,7 @@ export function city(rows:number[][]) {
     const X=[-1,1,1,-1].map((u,i)=>x+(u*w*c-(i<2?-1:1)*d*s)/2)
     const Z=[-1,1,1,-1].map((u,i)=>z+(u*w*s+(i<2?-1:1)*d*c)/2)
     for(let i=0;i<4;i++)wall(X[i],Z[i],y,X[(i+1)%4],Z[(i+1)%4],h,kind,id,h,i)
-    for(const i of [0,1,2,0,2,3])vertices.push(X[i],h,Z[i],0,0,0,4,id,0,1)
+    for(const i of [0,1,2,0,2,3])vertices.push(X[i],h,Z[i],0,0,0,4,id,0,1,0,0)
   }
   for(const row of rows){
     const [bin,x,z,height,width,depth,angle,year,base]=row
@@ -114,7 +132,7 @@ export function city(rows:number[][]) {
           for(const j of [0,1,2,0,2,3]){
             const end=j===1||j===2,level=j<2?y:Y
             vertices.push(end?C:A,level,end?D:B,((end?L:l)+edge-.55)/pitch,
-              (level-b)/rise,angle,k,id+b,pine?51:30,1)
+              (level-b)/rise,angle,k,id+b,pine?51:30,1,0,0)
           }
         }
         strip(-edge,-inset,edge,-inset,b,t,14)
@@ -131,18 +149,23 @@ export function city(rows:number[][]) {
         for(let j=0;j<=floors;j++){
           const mid=b+j*rise,lo=j?mid-rise*.18:b,hi=j===floors?t:mid+rise*.24
           strip(-edge,0,edge,0,lo,hi,pine?17:15)
+          // A projecting drip edge catches light above the dark reveal.
+          if(!pine&&j<floors){
+            strip(-edge,.075,edge,.075,hi-.105,hi,15)
+            strip(-edge,.076,edge,.076,hi-.14,hi-.105,16)
+          }
           for(const level of [lo,hi]){
             if(level===b||level===t)continue
             for(const k of [0,1,2,0,2,3]){
               const [A,B]=point(k===1||k===2?edge:-edge,k<2?0:-inset)
-              vertices.push(A,level,B,0,0,a,level===lo?16:15,id,30,1)
+              vertices.push(A,level,B,0,0,a,level===lo?16:15,id,30,1,0,0)
             }
           }
         }
       }
       for(const j of [0,1,2,0,2,3]){
         const u=(j===1||j===2?1:-1)*w/2,v=(j<2?-1:1)*d/2
-        vertices.push(X(u,v),t,Z(u,v),0,0,0,4,id,0,1)
+        vertices.push(X(u,v),t,Z(u,v),0,0,0,4,id,0,1,0,0)
       }
       // Shadow line, projecting stone fascia and thin coping.
       for(const [y,Y,over,k] of [[-1.06,-.79,.44,17],[-.79,-.2,.74,15],[-.2,.14,1.08,12]])
@@ -198,7 +221,7 @@ export function city(rows:number[][]) {
       for(let i=0;i<8;i++){
         for(const j of [i,i+1,i+2]){
           const low=j%2
-          vertices.push(...(low?ring(j,45,57):ring(j,32,417)),(j-i)*.5,low,a+(i+1)*Math.PI/4+Math.PI/2,3,id,34,1)
+          vertices.push(...(low?ring(j,45,57):ring(j,32,417)),(j-i)*.5,low,a+(i+1)*Math.PI/4+Math.PI/2,3,id,34,1,(j-i)*20,low?0:87)
         }
       }
       tower(416,420,.66,4)
@@ -211,7 +234,7 @@ export function city(rows:number[][]) {
       tower(540,543,.04,7)
       for(const sign of [-1,1]){
         for(const i of [0,1,2,0,2,3]){
-          vertices.push(x+(i<2?sign*14:0)+(i===1||i===2?.42:0),i<2?430:479,z,0,0,0,4,id,0,1)
+          vertices.push(x+(i<2?sign*14:0)+(i===1||i===2?.42:0),i<2?430:479,z,0,0,0,4,id,0,1,0,0)
         }
       }
       continue
@@ -222,9 +245,15 @@ export function city(rows:number[][]) {
       block(x,z,0,86,61,h,a,1,id)
       material=2
       bay(0,-30.6,0,86,.3,58,1)
-      for(let i=0;i<=7;i++){bay(-43,-30.5+i*61/7,1,1.55,.94,h,12);bay(-43.78,-30.5+i*61/7,1,.10,.71,h-.4,12)}
-      for(let i=0;i<=10;i++){bay(-43+i*8.6,-30.7,1,.94,1.42,h,12);bay(-43+i*8.6,-31.44,1,.71,.11,h-.4,12)}
+      for(let i=0;i<=7;i++){bay(-43,-30.5+i*61/7,1,1.55,.94,h,21);bay(-43.78,-30.5+i*61/7,1,.10,.71,h-.4,21)}
+      for(let i=0;i<=10;i++){bay(-43+i*8.6,-30.7,1,.94,1.42,h,21);bay(-43+i*8.6,-31.44,1,.71,.11,h-.4,21)}
+      // Separate the mechanical grille, header and coping from the glass.
+      // Recess the shadow line under the parapet on both visible elevations.
+      for(const [level,rise,over,kind] of [[10.92,.32,.48,17],[9.02,.25,.6,21],[3.16,.38,.54,21],[1.3,.32,.82,17]]){
+        bay(0,0,h-level,86+over,61+over,h-level+rise,kind)
+      }
       bay(0,0,h-1,87,62,h+.5,12)
+      bay(0,0,h+.5,87.34,62.34,h+.72,21)
       bay(-2,2,h,48,31,h+4,4)
       bay(-7,6,h+4,17,23,h+7,4)
       for(let j=-3;j<=3;j++)plant(j*6,-9,h+4)
@@ -265,7 +294,7 @@ export function city(rows:number[][]) {
         wall(x+dx*R,z+dz*R,0,x+ex*R,z+ez*R,h,2,id)
         // Close all eight roof sectors and project the parapet over the glass.
         for(const [X,Z] of [[x,z],[x+dx*R,z+dz*R],[x+ex*R,z+ez*R]])
-          vertices.push(X,h,Z,0,0,0,4,id,0,1)
+          vertices.push(X,h,Z,0,0,0,4,id,0,1,0,0)
         const radial=(r+s)/2
         const pier=(offset:number,bottom:number,span:number,top:number,dist:number,kind:number)=>
           block(x+Math.cos(radial)*dist-Math.sin(radial)*offset,
@@ -317,7 +346,7 @@ export function city(rows:number[][]) {
               const [y,radius]=rings[k<2?j-1:j]
               const angle=r+(k===1||k===2?Math.PI/4:0)
               vertices.push(x+Math.cos(angle)*radius,top+y,z+Math.sin(angle)*radius,
-                0,0,r+5*Math.PI/8,j===1?18:15,id,51,1)
+                0,0,r+5*Math.PI/8,j===1?18:15,id,51,1,0,0)
             }
           }
           bay(3.7*Math.cos(r),3.7*Math.sin(r),top,.38,.38,top+4.4,12)
@@ -350,7 +379,7 @@ export function city(rows:number[][]) {
         for(const j of [0,1,2,0,2,3]){
           const end=j===1||j===2
           const [X,Z]=corner(end?(i+1)%4:i,j<2?.97:.41)
-          vertices.push(X,j<2?h-18:h,Z,end?1:0,j<2?0:1,a+i*Math.PI/2,20,id,50,1)
+          vertices.push(X,j<2?h-18:h,Z,end?1:0,j<2?0:1,a+i*Math.PI/2,20,id,50,1,0,0)
         }
       }
       tower(h,h+2,.42,13)
@@ -464,7 +493,7 @@ export function city(rows:number[][]) {
           const corners=[point(u,v),point(U,v),point(U,V),point(u,V)]
           const normal=Math.atan2(corners[1][2]-corners[0][2],corners[1][0]-corners[0][0])
           for(const k of [0,1,2,0,2,3]){
-            vertices.push(...corners[k],k===1||k===2?U:u,1-(k<2?v:V),normal,2,id,58,.65+.35*v)
+            vertices.push(...corners[k],k===1||k===2?U:u,1-(k<2?v:V),normal,2,id,58,.65+.35*v,(k===1||k===2?U:u)*Math.round((side%2?depth:width)/1.6),(k<2?v:V)*Math.round(h/3.35))
           }
         }
       }
@@ -510,7 +539,7 @@ export function city(rows:number[][]) {
     // Pre-triangulated roofs leave all interior rings open.
     for(let i=points+start*2;i<row.length;i++){
       const j=row[i]
-      vertices.push(east(j),top,north(j),0,0,0,4,id,0,1)
+      vertices.push(east(j),top,north(j),0,0,0,4,id,0,1,0,0)
     }
     // Place setbacks and plant inside the largest tested rectangle of
     // solid roof. Retain the original random draw order across buildings.
@@ -577,7 +606,7 @@ export function city(rows:number[][]) {
     const [x,z]=point(t,u),[X,Z]=point(T,u)
     for(const i of [0,1,2,0,2,3]){
       const end=i===1||i===2
-      vertices.push(end?X:x,(end?h:b)+(i<2?0:thickness),end?Z:z,0,0,-.692,k,3,0,1)
+      vertices.push(end?X:x,(end?h:b)+(i<2?0:thickness),end?Z:z,0,0,-.692,k,3,0,1,0,0)
     }
   }
   for(const t of [0,486]){

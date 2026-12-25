@@ -198,7 +198,7 @@ async function prepare(next:number[]){
   textureLimit ||= gl.getParameter(gl.MAX_TEXTURE_SIZE)
   if(textureLimit<4096){render();return}
   if(!stage){
-    const current:Promise<ReturnType<typeof renderer>>=fetch('/assets/scenes/pier.json').then(r=>{
+    const current:Promise<ReturnType<typeof renderer>>=fetch('/assets/scenes/pier.json',{priority:'low'}).then(r=>{
       if(!r.ok)throw Error('Skyline model unavailable')
       return r.json()
     }).then(rows=>{
@@ -268,4 +268,7 @@ document.addEventListener('visibilitychange',sync)
 new ResizeObserver(render).observe(canvas)
 window.addEventListener('resize',render)
 navigation(bindScene)
-sync()
+// Present the static HTML and CSS before creating a GL context or compiling
+// shaders. The inline opening clock has already picked the correct poster.
+if(staticMode)sync()
+else requestAnimationFrame(()=>requestAnimationFrame(sync))

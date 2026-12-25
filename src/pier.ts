@@ -43,7 +43,7 @@ export function renderer(gl:WebGL2RenderingContext,rows:number[][]){
   const mesh=city(rows)
   gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer())
   gl.bufferData(gl.ARRAY_BUFFER,mesh,gl.STATIC_DRAW)
-  for(const [location,size,offset] of [[0,3,0],[1,2,3],[2,4,5],[3,1,9]]){
+  for(const [location,size,offset] of [[0,3,0],[1,2,3],[2,4,5],[3,1,9],[4,2,10]]){
     gl.enableVertexAttribArray(location)
     gl.vertexAttribPointer(location,size,gl.FLOAT,false,stride*4,offset*4)
   }

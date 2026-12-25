@@ -7,6 +7,23 @@ const url=process.env.PREVIEW_URL||'http://127.0.0.1:4000/'
 const browser=await puppeteer.launch({executablePath:process.env.CHROME_BIN||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'})
 try{
   await mkdir('test-results',{recursive:true})
+  // Hold every live model request until the reader can see and use the HTML.
+  const reader=await browser.newPage()
+  await setClock(reader,'day')
+  await reader.setRequestInterception(true)
+  const held=[]
+  reader.on('request',r=>{
+    if(/\/maps\/(pier\.|walls|clouds|windows)/.test(r.url()))held.push(r)
+    else r.continue()
+  })
+  await reader.goto(url,{waitUntil:'domcontentloaded'})
+  await reader.waitForSelector('.sky-load:not([hidden])')
+  await reader.waitForSelector('main h1',{visible:true})
+  await reader.waitForSelector('.featured-project',{visible:true})
+  assert.ok(await reader.$('#flight[hidden]'))
+  assert.ok(held.length>0)
+  await reader.close()
+  console.log('PASS readable headline and project links while scene requests are held')
   for(const [width,height,mode] of [[1512,829,'blue'],[390,844,'day']]){
     const p=await browser.newPage()
     await p.setViewport({width,height,isMobile:width<760,hasTouch:width<760})

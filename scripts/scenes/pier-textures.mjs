@@ -194,7 +194,7 @@ for(const {input,name,width,height,size,rows,quads,quay,details} of sources){
   for(const w of new Set([size,4096])){
     const prefix=name+(w<size?'-phone':'')
     const map=source.clone().resize(w,w===size?H:Math.round(H*.8),{fit:"fill"})
-    await map.clone().webp({lossless:true,effort:5}).toFile(output+prefix+'.webp')
+    await map.clone().webp({quality:94,smartSubsample:true,effort:5}).toFile(output+prefix+'.webp')
     await map.clone().jpeg({quality:97,chromaSubsampling:'4:4:4',optimiseCoding:true}).toFile('test-results/'+prefix+'.jpg')
   }
 }

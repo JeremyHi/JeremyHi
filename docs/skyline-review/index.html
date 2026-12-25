@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pier 1 • Lighting and façade study</title>
+<style>
+*{box-sizing:border-box}
+body{background:#091321;color:#f1f5fa;font:16px/1.45 system-ui;margin:3vw auto;width:min(94%,1500px)}
+header,nav,footer{display:flex;align-items:center;justify-content:space-between;gap:.7em;flex-wrap:wrap}
+h1{font-size:clamp(22px,3vw,40px);letter-spacing:-.04em;margin:.1em 0}
+p,footer{color:#b5c4d9}
+button,a{color:inherit;font:inherit}
+button{background:#172539;border:0;border-radius:5px;padding:.45em .8em;cursor:pointer}
+button[aria-pressed=true]{background:#f1d6b6;color:#111e2c}
+figure{position:relative;margin:1rem 0;aspect-ratio:2850/1800;background:#142337;overflow:hidden}
+figure.detail{aspect-ratio:2/1}
+figure.detail img{width:800%;height:300%;left:var(--offset);top:-133.333%}
+#previous{position:absolute;inset:0;overflow:hidden}
+img{position:absolute;width:100%;height:100%;inset:0}
+#previous{clip-path:inset(0 calc(100% - var(--split)) 0 0)}
+figure:after{content:'';position:absolute;left:var(--split);height:100%;width:2px;background:white;pointer-events:none}
+input{width:100%;accent-color:#f1d6b6;cursor:ew-resize;margin:0}
+span{background:#071427bf;border-radius:4px;padding:.3em .7em;position:absolute;top:3%;left:2%}
+span+span{left:auto;right:2%}
+footer{font-size:14px;border-top:1px solid #30415b;padding:1em 0}
+</style>
+<header><h1>Pier 1 · Lower Manhattan</h1><a href="day-8k.jpg">8K daylight</a><a href="blue-8k.jpg">8K blue hour</a></header>
+<p>Drag the slider to compare the previous render on the left with the updated skyline on the right. The close-ups use matching crops of the two 8K daylight renders. All times are local to New York.</p>
+<nav aria-label="Time of day"></nav>
+<figure style="--split:50%"><img id="updated" alt="Updated skyline"><div id="previous"><img id="old" alt="Original"></div><span>Before</span><span>After</span></figure>
+<input aria-label="Percentage showing the original" type="range" value="50" min="0" max="100">
+<p id="caption"></p>
+<footer><a id="first">Full original</a><a id="last">Full update</a><a href="../../README.md#rebuilding-the-photographic-materials">Photography credits · CC BY-SA 4.0</a></footer>
+<script>
+const $=selector=>document.querySelector(selector)
+const times=[
+ ['plaza','New York Plaza','8K detail · Compare the depth of the square coffers and the vertical fins on the neighbouring tower.',960],
+ ['slip','Old Slip','8K detail · Check the return elevations of the octagonal tower and the framing behind 111 Wall Street.',2750],
+ ['east','Seaport','8K detail · Inspect the glass, metal cladding, terraces and masonry on the approach to the Brooklyn Bridge.',5940],
+ ['day','12:57 PM','Dec 24, 2026 · Inspect the ribs on 55 Water Street, the tall slab to the left, and the stone setbacks on 120 Wall Street near the center.'],
+ ['golden','7:00 PM','Jun 21, 2026 · The solar disk approaches the roof of 55 Water Street.'],
+ ['sunset','8:09 PM','Jun 21, 2026 · Look below the setting sun. The towers now cast a shadow across the river.'],
+ ['blue','8:55 PM','Jun 21, 2026 · Compare the distribution of light across the offices and the mechanical floors.'],
+ ['night','11:35 PM','Jun 21, 2026 · Check illuminated suites against the darker window frames and setbacks.']
+]
+for(const [key,label,caption,x] of times){
+  const button=document.createElement('button')
+  button.textContent=label
+  $('nav').append(button)
+  button.onclick=()=>{
+    for(const item of document.querySelectorAll('button'))item.setAttribute('aria-pressed',String(item===button))
+    $('#caption').textContent=caption
+    $('figure').classList.toggle('detail',!!x)
+    $('figure').style.setProperty('--offset',-(x||0)/1024*100+'%')
+    $('#updated').src=$('#last').href=x?'day-8k.jpg':key+'-after.jpg'
+    $('#old').src=$('#first').href=x?'prototype-8k.jpg':key+'-before.jpg'
+  }
+}
+$('button').click()
+$('input').oninput=e=>$('figure').style.setProperty('--split',e.target.value+'%')
+</script>
+</html>

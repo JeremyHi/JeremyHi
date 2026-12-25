@@ -67,3 +67,36 @@ for(let i=0;i<mesh.length;i+=stride*3){
 assert.equal(panes.get(30),16,'two visible walls on each of eight 120 Wall tiers')
 assert.equal(panes.get(51),7,'seven 70 Pine tiers')
 assert(mesh.length/(stride*3)<80000,'review the Pier 1 geometry budget')
+
+// Count the precast trim independently from other roofs. Four mechanical
+// bands include two concrete bands and two shadow strips. The cap and
+// paired ribs on the two façades use the same precast material.
+let precast=0,drips=0
+for(let i=0;i<mesh.length;i+=stride*3){
+  if(mesh[i+6]===21)precast++
+  if(mesh[i+6]===15&&mesh[i+8]===30){
+    const y=[mesh[i+1],mesh[i+stride+1],mesh[i+2*stride+1]]
+    if(Math.abs(Math.max(...y)-Math.min(...y)-.105)<.0001)drips++
+  }
+}
+assert.equal(precast,(2*(8+11)+2+1)*8,'55 Water ribs, mechanical bands and cap')
+assert.ok(drips>=140,'120 Wall drip edges missing')
+
+// The architectural grid is independent of the cropped photograph. Every
+// textured triangle must span a nonzero area in window coordinates, even on
+// tapered faces. Rectangular walls must end on a whole bay at the corner.
+const elevations=new Set()
+for(let i=0;i<mesh.length;i+=stride*3){
+  const kind=mesh[i+6],tile=mesh[i+8]
+  if(kind>3)continue
+  const x=j=>mesh[i+stride*j+10],y=j=>mesh[i+stride*j+11]
+  const area=(x(1)-x(0))*(y(2)-y(0))-(x(2)-x(0))*(y(1)-y(0))
+  assert.ok(Math.abs(area)>0,'collapsed window grid on tile '+tile)
+  if(tile!==58&&kind!==3){
+    assert.ok([0,1,2].every(j=>Number.isInteger(x(j))))
+  }
+  elevations.add(tile)
+}
+for(const tile of [0,34,39,43,44,47,48,55,58,59,60,61]){
+  assert.ok(elevations.has(tile),'missing architectural coordinates for tile '+tile)
+}
