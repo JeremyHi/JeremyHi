@@ -9,7 +9,7 @@ try{
     await page.setViewport({width,height,deviceScaleFactor,isMobile:width<500,hasTouch:width<500})
     await page.goto(new URL('/work/',process.argv[2]||'http://localhost:4000').href)
     await page.waitForSelector('#flight:not([hidden])',{timeout:90000})
-    await page.waitForSelector('.work-meniscus')
+    await page.waitForSelector('.work-bevel canvas')
     const result=await page.evaluate(async()=>{
       const scene=document.querySelector('#flight')
       const gl=scene.getContext('webgl2')

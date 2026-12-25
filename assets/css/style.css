@@ -288,8 +288,7 @@ body:has(.work-page) .mast{height:var(--mast-height);position:relative;padding:0
 /* Keep the title sticky through the last project, beyond the intro. */
 :root:has(.work-page){
   --work-bar:clamp(48px,8svh,68px);
-  /* Leave linked project headings below the reflective edge and its fade. */
-  scroll-padding-top:calc(var(--work-bar) + 72px);
+  scroll-padding-top:var(--work-bar);
 }
 .main-content:has(.work-page){overflow-x:clip}
 .work-page{
@@ -303,15 +302,12 @@ body:has(.work-page) .mast{height:var(--mast-height);position:relative;padding:0
   height:var(--work-bar);line-height:var(--work-bar);font-size:32px;
   margin-bottom:12px;
 }
-.work-page .page-title::before,.work-page .page-title::after{
-  content:"";position:absolute;z-index:-1;pointer-events:none;
-}
 .work-page .page-title::before{
-  inset:0 -50vw 0;background:var(--sky);
-}
-.work-page .page-title::after{
-  inset:auto 0 0;height:1px;
-  background:linear-gradient(90deg,transparent,currentColor,transparent);opacity:.35;
+  content:"";position:absolute;z-index:-1;pointer-events:none;
+  inset:0 -50vw -14px;
+  background:color-mix(in srgb,var(--sky) 86%,transparent);
+  backdrop-filter:blur(14px);
+  mask-image:linear-gradient(black 0 calc(100% - 28px),transparent);
 }
 .work-page .page-description{
   max-width:48ch;margin-inline:auto;text-wrap:balance;text-align:center;
@@ -321,34 +317,44 @@ body:has(.work-page) .mast{height:var(--mast-height);position:relative;padding:0
 @media(max-width:760px){
   .work-page{--work-title:clamp(55px,16vw,90px);--work-gap:clamp(38px,11svh,104px)}
 }
-/* The box stays the same height so scrolling never moves the cards. */
-@supports (animation-timeline:scroll(root)){
+/* Reserve the full title space once. Only the lettering scales as the bar docks. */
+@supports (animation-timeline:scroll(root)) and (scale:calc(1px / 1px)){
   @media(prefers-reduced-motion:no-preference){
-    .work-page .page-title{
-      height:var(--work-title);line-height:var(--work-title);
-      top:calc((var(--work-bar) - var(--work-title)) / 2);
-      animation:work-title auto linear both;
-      animation-timeline:scroll(root);animation-range:0px var(--mast-height);
+    .work-page{
+      --title-inset:calc((var(--work-title) - var(--work-bar)) / 2);
+      --pin-at:calc(var(--mast-height) + 6px + var(--title-inset));
+      padding-top:calc(6px + var(--title-inset));
     }
-    .work-page .page-title::before,.work-page .page-title::after{
-      --offset:calc((var(--work-title) - var(--work-bar)) / 2);
-      bottom:var(--offset);
-      animation:work-glass auto linear both;
-      animation-timeline:scroll(root);animation-range:var(--mast-height) calc(var(--mast-height) + 16px);
+    .work-page .page-title{margin-bottom:calc(12px + var(--title-inset))}
+    .work-page .page-title span{
+      display:block;font-size:var(--work-title);
+      animation:work-title auto ease-out both;
+      animation-timeline:scroll(root);animation-range:0px var(--pin-at);
     }
-    .work-page .page-title::before{top:var(--offset)}
+    .work-page .page-title::before{
+      animation:work-glass auto ease-in-out both;
+      animation-timeline:scroll(root);animation-range:var(--pin-at) calc(var(--pin-at) + 48px);
+    }
   }
 }
-@keyframes work-title{from{font-size:var(--work-title)}to{font-size:32px}}
-@keyframes work-glass{from{opacity:0}}
+@keyframes work-title{from{scale:1}to{scale:calc(32px / var(--work-title))}}
+@keyframes work-glass{from{opacity:0}to{opacity:1}}
+.work-grid{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+  grid-template-rows:auto 1fr;align-items:start;gap:24px;margin-bottom:24px;
+}
+@media(width > 760px){
+  .work-group[aria-labelledby="products-heading"]{grid-area:1 / 2 / span 2}
+}
+@media(max-width:760px){
+  .work-grid{grid-template-columns:minmax(0,1fr);grid-template-rows:auto;gap:20px;margin-bottom:20px}
+}
 .work-group,.work-page .page-footer{
   --ink:white;--text:#e1edfc;--accent:#badeff;--muted:#bfd2e6;--line:#ffffff40;
   color:var(--ink);border-top:1px solid var(--line);
 }
 .work-group{
-  display:grid;grid-template-columns:26% minmax(0,1fr);
-  margin-bottom:28px;
-  padding:0 clamp(20px,2.6vw,42px);
+  padding:clamp(20px,2vw,28px);padding-bottom:0;
   position:relative;isolation:isolate;
   border:1px solid #cceaff40;border-radius:32px;
   background:
@@ -356,7 +362,7 @@ body:has(.work-page) .mast{height:var(--mast-height);position:relative;padding:0
     linear-gradient(118deg,#cce9ff1a,transparent 35%,#13253d12 72%,#c2e8ff13),
     #071a32cc;
   box-shadow:inset 0 2px 3px #e1f6ff3d,inset 0 -2px 4px #a6dcff2b,
-    inset 2px 0 15px #a4dfff13,0 14px 30px rgb(1 11 25 / var(--work-shadow,.28));
+    inset 2px 0 15px #a4dfff13,0 14px 30px rgb(1 11 25 / .28);
 }
 @supports (backdrop-filter:blur(1px)){
   .work-group{
@@ -441,14 +447,17 @@ body:has(.work-page) .mast{height:var(--mast-height);position:relative;padding:0
   font-size:clamp(18px,1.65vw,24px);font-weight:500;letter-spacing:-.03em;
   padding:29px 12px 0 0;
 }
+.work-group .section-heading{
+  padding:0 0 12px;border-bottom:1px solid var(--line);color:var(--accent);
+}
 [data-scene=dark] .work-group :is(h2,h3){font-family:Georgia,serif;font-weight:400}
 .project{
-  grid-column:2;position:relative;padding:24px 0 21px 72px;scroll-margin-top:12px;
+  position:relative;padding:24px 0 21px 62px;scroll-margin-top:12px;
 }
 .project+.project{border-top:1px solid var(--line)}
 .project>svg{position:absolute;top:28px;left:0;width:48px;height:auto;color:var(--accent);stroke:url(#polished) currentColor;stroke-width:3.1;filter:url(#chrome)}
 .project-header{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.project-header h3{font-size:clamp(25px,2.4vw,36px);line-height:1.15;letter-spacing:-.035em;font-weight:500}
+.project-header h3{overflow-wrap:anywhere;font-size:clamp(22px,2vw,30px);line-height:1.15;letter-spacing:-.035em;font-weight:500}
 .project-header h3 a{display:inline-block;padding:5px 0}
 .project-header .outbound{font-size:.54em;vertical-align:middle;margin-left:.2em}
 .project-details summary{
@@ -464,17 +473,10 @@ body:has(.work-page) .mast{height:var(--mast-height);position:relative;padding:0
   body:has(.work-page) .mast{padding-top:10px}
   .work-page{width:90%}
   .work-page .page-description{max-width:38ch}
-  .work-group{display:block;padding:18px 16px 0;border-radius:24px;margin-bottom:20px}
-  .work-group .section-heading{padding:0 0 12px;border-bottom:1px solid var(--line);color:var(--accent)}
+  .work-group{padding:18px 16px 0;border-radius:24px}
   .project{padding:14px 0 18px}
   .project>svg{top:19px;width:34px}
   .project-header{padding-left:44px}
   .project-header h3{font-size:clamp(18px,5.6vw,24px);overflow-wrap:anywhere}
   .project-details summary{font-size:15px;gap:12px}
-}
-
-/* Overlay only the narrow space between the pinned title and the glass. */
-.work-meniscus{
-  position:absolute;left:0;top:var(--work-bar);z-index:1;
-  width:100%;pointer-events:none;
 }
