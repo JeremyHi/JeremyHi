@@ -1,5 +1,3 @@
-import {frost} from './frost'
-
 // Distances in CSS pixels from the pinned title. Leave room behind the
 // title for the neck when the compositor scrolls between animation frames.
 const seam=52, bleed=24, lead=12, foldAt=48, finish=18, overlap=28
@@ -24,21 +22,13 @@ export function mountLiquid(main:HTMLElement) {
   // The rim and the clipped cards must scroll in the same coordinate space.
   // A canvas inside the sticky title lags the card during native touch scroll.
   page.append(strip)
-  const windows=cards.map(card=>{
-    const frame=document.createElement('div')
-    frame.className='work-window'
-    card.before(frame)
-    frame.append(card)
-    return frame
-  })
+  // Clip the glass itself. A clipped ancestor would isolate its backdrop
+  // from the skyline as soon as the card touches the absorption edge.
   const mobile=matchMedia('(max-width:760px)')
   const quiet=matchMedia('(prefers-reduced-motion:reduce), (forced-colors:active)')
-  const cache=frost(main)
-  let moved=false
   let frame=0
   function reset(){
-    cache?.stop()
-    for(const frame of windows){
+    for(const frame of cards){
       frame.style.clipPath=''
       frame.style.removeProperty('--work-shadow')
     }
@@ -53,8 +43,6 @@ export function mountLiquid(main:HTMLElement) {
     const cut=strip.offsetTop+seam
     const boxes=cards.map(card=>card.getBoundingClientRect())
     const corner=mobile.matches?24:32
-    if(moved)cache?.move(boxes,corner,cut,foldAt)
-    moved=false
     const scale=Math.min(devicePixelRatio,2)
     const w=Math.round(width*scale),h=Math.round(stripHeight*scale)
     if(!w||!h)return
@@ -66,7 +54,7 @@ export function mountLiquid(main:HTMLElement) {
     for(const [i,box] of boxes.entries()){
       const entered=cut-box.top
       const left=box.bottom-cut
-      const frame=windows[i]
+      const frame=cards[i]
       // Fade the outer shadow before clipping so its edges never form a shelf.
       const shadow=smooth(-entered/40)
       if(shadow===1)frame.style.removeProperty('--work-shadow')
@@ -90,21 +78,18 @@ export function mountLiquid(main:HTMLElement) {
   const preference=()=>quiet.matches?reset():schedule()
   const observer=new ResizeObserver(schedule)
   for(const node of [title,...cards])observer.observe(node)
-  const scroll=()=>{moved=true;schedule()}
-  window.addEventListener('scroll',scroll,{passive:true})
+  window.addEventListener('scroll',schedule,{passive:true})
   window.addEventListener('resize',schedule)
   quiet.addEventListener('change',preference)
   schedule()
   return ()=>{
     cancelAnimationFrame(frame)
     observer.disconnect()
-    window.removeEventListener('scroll',scroll)
-    cache?.release()
+    window.removeEventListener('scroll',schedule)
     window.removeEventListener('resize',schedule)
     quiet.removeEventListener('change',preference)
     reset()
     strip.remove()
-    windows.forEach((frame,i)=>frame.replaceWith(cards[i]))
   }
 }
 

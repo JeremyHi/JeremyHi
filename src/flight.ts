@@ -154,7 +154,6 @@ function render(){
     lastKey=key
     progress.finish(true)
     glass.update(light,view)
-    canvas.dispatchEvent(new Event("skylinepaint"))
   }catch(error){
     ready=false
     canvas.hidden=true

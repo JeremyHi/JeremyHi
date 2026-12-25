@@ -351,13 +351,13 @@ body:has(.work-page) .mast{height:var(--mast-height);position:relative;padding:0
   background:
     radial-gradient(ellipse 65% 145px at 10% -40px,#e0f4ff38,transparent),
     linear-gradient(118deg,#cce9ff1a,transparent 35%,#13253d12 72%,#c2e8ff13),
-    #071a32b8;
+    #071a32cc;
   box-shadow:inset 0 2px 3px #e1f6ff3d,inset 0 -2px 4px #a6dcff2b,
     inset 2px 0 15px #a4dfff13,0 14px 30px rgb(1 11 25 / var(--work-shadow,.28));
 }
 @supports (backdrop-filter:blur(1px)){
   .work-group{
-    background-color:#071b34bb;
+    background-color:#071b34cc;
     backdrop-filter:blur(12px) saturate(150%);
   }
 }
@@ -474,13 +474,4 @@ body:has(.work-page) .mast{height:var(--mast-height);position:relative;padding:0
 .work-meniscus{
   position:absolute;left:0;top:var(--work-bar);z-index:1;
   width:100%;pointer-events:none;
-}
-.work-frost{
-  position:fixed;inset:0;width:100%;height:100lvh;pointer-events:none;z-index:-1;
-}
-.frosting .work-group{backdrop-filter:none}
-.work-window{display:flow-root}
-.work-window>.work-group{transform:translateZ(0)}
-@media(prefers-reduced-motion:reduce),(forced-colors:active){
-  .work-window>.work-group{transform:none}
 }

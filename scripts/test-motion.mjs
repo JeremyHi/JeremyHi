@@ -75,6 +75,25 @@ export async function fixedView(page,touch){
   assert.equal(await page.evaluate(()=>document.querySelector('#flight').getContext('webgl2').getError()),0)
 }
 
+async function checkSelectedLight(page){
+  await page.waitForSelector('.featured-project .reflections canvas')
+  const result=await page.evaluate(async()=>{
+    const panel=document.querySelector('.featured-project')
+    const sample=async y=>{
+      scrollTo(0,y)
+      await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))
+      return [panel.querySelector('canvas').toDataURL(),panel.style.getPropertyValue('--wash')]
+    }
+    const first=await sample(0),draws=window.draws
+    await new Promise(resolve=>setTimeout(resolve,180))
+    const idle=await sample(0),moved=await sample(100),back=await sample(0)
+    return {stable:first.every((v,i)=>v===idle[i]&&v===back[i]),
+      changed:first.every((v,i)=>v!==moved[i]),draws:window.draws-draws}
+  })
+  assert.ok(result.stable&&result.changed,'Selected work must follow scroll and settle at rest')
+  assert.equal(result.draws,0,'scroll redrew the city')
+}
+
 async function testHomepageMotion(browser,base,webgl) {
   const context=await browser.createBrowserContext()
   const page=await context.newPage()
@@ -88,20 +107,7 @@ async function testHomepageMotion(browser,base,webgl) {
   if(webgl){
     await page.waitForSelector('#flight:not([hidden])')
     await fixedView(page,false)
-    // The bevel moves independently while the wash follows viewport position.
-    await page.waitForSelector('.featured-project .reflections canvas')
-    const lighting=await page.evaluate(()=>({
-      wash:document.querySelector('.featured-project').style.getPropertyValue('--wash'),
-      rim:document.querySelector('.featured-project canvas').toDataURL(),
-      draws:window.draws
-    }))
-    assert.ok(lighting.wash)
-    await page.waitForFunction(rim=>document.querySelector('.featured-project canvas').toDataURL()!==rim,{},lighting.rim)
-    await page.evaluate(()=>scrollTo(0,100))
-    await page.waitForFunction(wash=>document.querySelector('.featured-project').style.getPropertyValue('--wash')!==wash,{},lighting.wash)
-    assert.equal(await page.evaluate(()=>window.draws),lighting.draws,'scroll redrew the city')
-    await page.evaluate(()=>scrollTo(0,0))
-    await page.waitForFunction(wash=>document.querySelector('.featured-project').style.getPropertyValue('--wash')===wash,{},lighting.wash)
+    await checkSelectedLight(page)
     const waves=await page.evaluate(()=>{
       document.querySelector('#water-toggle').click()
       return window.waves
@@ -174,9 +180,9 @@ async function checkWorkLight(page){
 
 async function checkAbsorption(page){
   const result=await page.evaluate(async()=>{
-    const card=document.querySelector('.work-window')
+    const card=document.querySelector('.work-group')
     const liquid=document.querySelector('.work-meniscus')
-    const box=card.querySelector('.work-group').getBoundingClientRect()
+    const box=card.getBoundingClientRect()
     const start=box.top+scrollY-liquid.offsetTop-52
     const end=start+box.height
     const paint=async y=>{
@@ -185,6 +191,13 @@ async function checkAbsorption(page){
     }
     const state=()=>[card.style.clipPath,liquid.toDataURL()]
     await paint(start+16)
+    const glass=()=>{
+      const style=getComputedStyle(card)
+      return [style.backgroundColor,style.opacity,style.backdropFilter].join('/')
+    }
+    const scrolling=glass()
+    await new Promise(resolve=>setTimeout(resolve,450))
+    const stable=scrolling===glass()
     const first=state()
     await paint(start+54)
     const second=state()
@@ -227,10 +240,11 @@ async function checkAbsorption(page){
     const clickable=link.contains(document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2))
     await paint(start+16)
     const back=state()
-    return {drift,widths,centered,staysHidden,clickable,
+    return {stable,drift,widths,centered,staysHidden,clickable,
       reversible:first[0].startsWith('inset')&&first[0]!==second[0]&&first[1]!==second[1]&&
         first.every((item,i)=>item===back[i])}
   })
+  assert.ok(result.stable,'glass changed opacity or blur after scroll settled')
   assert.ok(result.drift<1,'card and rim drifted between animation frames')
   const [a,b,c,d]=result.widths
   assert.ok(a>.9&&b>.9&&Math.abs(c-d)<.09,'abrupt change in glass coverage: '+result.widths)
@@ -278,7 +292,7 @@ export async function testWorkMotion(browser,base,webgl=undefined) {
   if(webgl)await checkWorkLight(page)
   await checkAbsorption(page)
   await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}])
-  await page.waitForFunction(()=>!document.querySelector('.work-window').style.clipPath)
+  await page.waitForFunction(()=>!document.querySelector('.work-group').style.clipPath)
   await page.evaluate(()=>scrollTo(0,0))
   await page.waitForSelector('#flight[hidden]')
   assert.equal(await page.$('#motion'),null)
