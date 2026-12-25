@@ -5,7 +5,6 @@ import {renderer} from './pier'
 import {openingProgress} from './skyline-progress'
 import {sceneStory} from './scene-story'
 
-const root=document.documentElement
 const canvas=document.querySelector<HTMLCanvasElement>('#flight')!
 const clock=document.querySelector<HTMLTimeElement>('#ny-time')!
 const format=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit'})
@@ -13,12 +12,10 @@ const reduced=matchMedia('(prefers-reduced-motion: reduce)')
 const saveData=(navigator as Navigator & {connection?:{saveData?:boolean}}).connection?.saveData
 let staticMode=reduced.matches||!!saveData
 const progress=openingProgress(document.querySelector('.sky-load'))
-let slot:HTMLElement|null=null
-let landing:HTMLElement|null=null
 let waterToggle:HTMLButtonElement|null=null
 let light:number[]=[],gpu:ReturnType<typeof renderer>|undefined
 let ready=false,lastKey=''
-let activeView:number[]=[],inView=false,paused=false
+let activeView:number[]=[],paused=false
 let frame=0,lastFrame=0,seconds=0,resumeAt=0
 // One optional 2 MP patch replaces a second full-size desktop atlas on phones.
 let detailRequest:AbortController|undefined
@@ -62,7 +59,7 @@ let story:HTMLDialogElement|undefined
 let storyTime:HTMLTimeElement|null=null
 function animate(now:number){
   frame=0
-  if(!gpu||!ready||!inView||paused||story?.open||document.hidden||staticMode)return
+  if(!gpu||!ready||paused||story?.open||document.hidden||staticMode)return
   if(now<resumeAt)lastFrame=0
   else if(now-lastFrame>=1000/24){
     // Never catch up with a jump after scrolling or returning to the page.
@@ -73,29 +70,15 @@ function animate(now:number){
   frame=requestAnimationFrame(animate)
 }
 function schedule(){
-  if(!frame&&ready&&inView&&!paused&&!story?.open&&!document.hidden&&!staticMode){
+  if(!frame&&ready&&!paused&&!story?.open&&!document.hidden&&!staticMode){
     lastFrame=0
     frame=requestAnimationFrame(animate)
   }
 }
-const resize=new ResizeObserver(render)
-const observer=new IntersectionObserver(([entry])=>{
-  if(!entry.target.isConnected)return
-  inView=entry.isIntersecting
-  schedule()
-},{rootMargin:'120px 0px'})
 window.addEventListener('scroll',()=>{resumeAt=performance.now()+150},{passive:true})
 
 function bindScene(){
-  resize.disconnect()
-  observer.disconnect()
-  inView=false
-  slot=document.querySelector('.scene-slot')
-  landing=document.querySelector('.landing')
-  if(slot)resize.observe(slot)
-  if(landing){
-    resize.observe(landing)
-    observer.observe(document.querySelector('.featured')!)
+  if(document.querySelector('.landing')){
     if(!waterToggle){
       story=sceneStory(schedule)
       storyTime=document.querySelector('.scene-time')
@@ -112,7 +95,7 @@ function bindScene(){
       })
     }
   }else if(story?.open)story.close()
-  render()
+  if(waterToggle)waterToggle.hidden=!ready
 }
 function smooth(a:number,b:number,x:number){
   const s=Math.max(0,Math.min(1,(x-a)/(b-a)))
@@ -134,25 +117,18 @@ function update(){
   prepare(next)
 }
 
-// The waterline is registered to the content, including on phones where
-// retracting the browser toolbar can change the visible viewport height.
+// Camera framing depends only on the fixed viewport. Navigation and
+// scrolling never measure foreground content or invalidate the city pass.
 function render(){
   canvas.hidden=!ready
   if(waterToggle)waterToggle.hidden=!ready
-  const rect=slot?.getBoundingClientRect()
-  const river=Math.round(Math.max(60,Math.min(89,root.clientWidth*.053)))
-  const line=rect?Math.round(rect.bottom+scrollY)-river:Math.round(canvas.clientHeight*.64)
-  if(landing&&rect){
-    landing.style.setProperty('--intro-end',Math.round(rect.top+scrollY)+'px')
-    landing.style.setProperty('--waterline',line+'px')
-    landing.style.setProperty('--river-height',river+'px')
-  }
   if(!ready||!gpu||document.hidden){refreshZoom();return}
   const w=canvas.clientWidth,h=canvas.clientHeight
   if(!w||!h)return
   const ratio=Math.min(devicePixelRatio,3,Math.sqrt((w<=760?4200000:12600000)/(w*h)))
   const W=Math.round(w*ratio),H=Math.round(h*ratio)
-  const focal=rect?Math.min((rect.height-river-18)*3.02,Math.max(w*.78,line*1.31)):h*1.05
+  const line=Math.round(h*Number(getComputedStyle(canvas).getPropertyValue('--shore-ratio')))
+  const focal=line*1.26
   const view=[41*Math.PI/180,Math.max(focal/w,.41),focal/h,1-line/h]
   const key=[W,H,...view,...light].join()
   if(key===lastKey){schedule();return}
@@ -271,6 +247,7 @@ reduced.addEventListener('change',event=>{
   sync()
 })
 document.addEventListener('visibilitychange',sync)
+new ResizeObserver(render).observe(canvas)
 window.addEventListener('resize',render)
 navigation(bindScene)
 sync()
