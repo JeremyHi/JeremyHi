@@ -190,9 +190,14 @@ async function checkAbsorption(page){
     const centered=runs===1&&!!row[4*Math.floor(liquid.width/2)+3]
     await paint(end+60)
     const staysHidden=card.style.clipPath.startsWith('inset(100%')
+    await paint(document.documentElement.scrollHeight)
+    const link=card.querySelector('[data-copy-link]')
+    link.scrollIntoView({block:'center'})
+    const rect=link.getBoundingClientRect()
+    const clickable=link.contains(document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2))
     await paint(start+16)
     const back=state()
-    return {drift,widths,centered,staysHidden,
+    return {drift,widths,centered,staysHidden,clickable,
       reversible:first[0].startsWith('inset')&&first[0]!==second[0]&&first[1]!==second[1]&&
         first.every((item,i)=>item===back[i])}
   })
@@ -201,6 +206,7 @@ async function checkAbsorption(page){
   assert.ok(a>.9&&b>.9&&Math.abs(c-d)<.09,'abrupt change in glass coverage: '+result.widths)
   assert.ok(result.centered,'expected one centered drop')
   assert.ok(result.staysHidden,'absorbed card shadow reappeared')
+  assert.ok(result.clickable,'jumping back left the first project link clipped')
   assert.ok(result.reversible,'liquid edge must retrace the gesture')
   await page.screenshot({path:'test-results/work-rim-'+page.viewport().width+'.png'})
 }

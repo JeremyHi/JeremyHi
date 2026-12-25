@@ -71,8 +71,10 @@ export function mountLiquid(main:HTMLElement) {
       const shadow=smooth(-entered/40)
       if(shadow===1)frame.style.removeProperty('--work-shadow')
       else frame.style.setProperty('--work-shadow',String(.28*shadow))
-      if(left<=foldAt)frame.style.clipPath='inset(100% 0 0)'
-      else if(entered<=0)frame.style.clipPath=''
+      // Release fully offscreen clips so a jump back can hit a link even
+      // before the next paint. Its shadow stays off behind the heading.
+      if(entered<=0||box.bottom<=0)frame.style.clipPath=''
+      else if(left<=foldAt)frame.style.clipPath='inset(100% 0 0)'
       else {
         const r=Math.min(corner,left/2)
         frame.style.clipPath='inset('+entered+'px 0 0 round '+r+'px '+r+'px 0 0)'
