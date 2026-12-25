@@ -139,7 +139,13 @@ export async function testWorkMotion(browser,base,webgl=undefined) {
   await page.goto(base+'/work/')
   assert.equal(await page.$('.scene-drag,[data-mode]'),null)
   await page.waitForSelector('html[data-phase=day] #ny-time:not([hidden])')
-  if(webgl)await page.waitForSelector('#flight:not([hidden])')
+  if(webgl){
+    await page.waitForSelector('#flight:not([hidden])')
+    await page.waitForSelector('.work-group .reflections canvas')
+    assert.equal(await page.$eval('#sky-progress',bar=>bar.value),100)
+    const rim=await page.$eval('.reflections canvas',c=>c.toDataURL())
+    await page.waitForFunction(previous=>document.querySelector('.reflections canvas').toDataURL()!==previous,{},rim)
+  }
   await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}])
   await page.waitForSelector('#flight[hidden]')
   assert.equal(await page.$('#motion'),null)

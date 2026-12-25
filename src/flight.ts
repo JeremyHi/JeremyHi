@@ -1,3 +1,4 @@
+import {reflections} from './reflections'
 import {navigation} from './navigation'
 import {zoomLayer,hasAtlasFace,type Crop} from './zoom'
 import {lighting} from './phase'
@@ -6,6 +7,7 @@ import {openingProgress} from './skyline-progress'
 import {sceneStory} from './scene-story'
 
 const canvas=document.querySelector<HTMLCanvasElement>('#flight')!
+const glass=reflections(canvas)
 const clock=document.querySelector<HTMLTimeElement>('#ny-time')!
 const format=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit'})
 const reduced=matchMedia('(prefers-reduced-motion: reduce)')
@@ -78,6 +80,7 @@ function schedule(){
 window.addEventListener('scroll',()=>{resumeAt=performance.now()+150},{passive:true})
 
 function bindScene(){
+  glass.mount()
   if(document.querySelector('.landing')){
     if(!waterToggle){
       story=sceneStory(schedule)
@@ -140,6 +143,7 @@ function render(){
     schedule()
     lastKey=key
     progress.finish(true)
+    glass.update(light,view)
   }catch(error){
     ready=false
     canvas.hidden=true
