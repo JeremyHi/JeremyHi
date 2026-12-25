@@ -160,7 +160,25 @@ export async function testWorkMotion(browser,base,webgl=undefined) {
     const rim=await page.$eval('.reflections canvas',c=>c.toDataURL())
     await page.waitForFunction(previous=>document.querySelector('.reflections canvas').toDataURL()!==previous,{},rim)
   }
+  const reversible=await page.evaluate(async()=>{
+    const card=document.querySelector('.work-group')
+    const liquid=document.querySelector('.work-meniscus')
+    const start=card.getBoundingClientRect().top+scrollY
+    async function sample(y){
+      scrollTo(0,y)
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+      return [card.style.clipPath,liquid.toDataURL()]
+    }
+    const first=await sample(start)
+    const second=await sample(start+40)
+    const back=await sample(start)
+    return first[0].startsWith('polygon') && first[0]!==second[0] && first[1]!==second[1] &&
+      first.every((item,i)=>item===back[i])
+  })
+  assert.ok(reversible,'liquid edge and beads must follow scroll in both directions')
   await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}])
+  await page.waitForFunction(()=>!document.querySelector('.work-group').style.clipPath)
+  await page.evaluate(()=>scrollTo(0,0))
   await page.waitForSelector('#flight[hidden]')
   assert.equal(await page.$('#motion'),null)
   await page.emulateMediaFeatures([{name:"prefers-reduced-motion",value:"no-preference"}])
