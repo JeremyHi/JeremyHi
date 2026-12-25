@@ -207,6 +207,12 @@ try {
   await Promise.all([page.waitForNavigation(), page.click('.featured-project')])
   assert.equal(page.url(), base + shares.get('/work/mural/'))
   assert(await page.$('#mural details[open]'))
+  if (await page.evaluate(() => matchMedia('(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference)').matches)) {
+    await page.hover('#mural summary')
+    await page.waitForSelector('.work-group.is-lit')
+    await page.mouse.move(1, 1)
+    await page.waitForSelector('.work-group.is-lit', {hidden:true})
+  }
   await page.click('#mural summary')
   await page.waitForSelector('#mural details:not([open])')
   // Check before a slow browser round trip can outlast the animation.

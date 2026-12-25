@@ -163,31 +163,18 @@ body:has(.landing)::before,body:has(.landing)::after{display:none}
 .subpage-header{margin-bottom:32px}
 .page-title{font-size:clamp(44px,6vw,78px);color:var(--ink);margin-bottom:16px}
 .page-description{max-width:56ch}
-.work-group{margin-bottom:32px}
-.section-heading{font-size:21px;margin-bottom:12px;letter-spacing:-.03em}
-.project { scroll-margin-top:12px; }
-.work-group > h2 + .project { scroll-margin-top:60px; }
-.project, .wallet { border-top:1px solid var(--line); padding:11px 0 10px; }
-.project:last-child, .wallet:last-child { border-bottom:1px solid var(--line); }
-.project:target, .project:has(details[open]) { border-color:var(--accent); }
-.project-header { display:flex; align-items:center; justify-content:space-between; gap:12px; }
-.project-header :is(h2,h3) { font-size:16px; line-height:1.35; letter-spacing:-.02em; }
-.project-header a { text-decoration:none; }
-.project-header a:hover { text-decoration:underline; }
-.project-header :is(h2,h3) a { display:inline-block; padding:11px 0; }
 .share-link { background:none; border:0; padding:0; font:12px var(--font); color:var(--muted); white-space:nowrap; cursor:pointer; min-height:44px; }
 .share-link:not([hidden]) { display:inline-flex; gap:5px; align-items:center; }
 .share-link:hover, .share-link:focus-visible { color:var(--accent); }
 .visually-hidden { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
 .manual-copy { width:100%; font:16px var(--font); color:var(--text); background:var(--hover); border:1px solid var(--accent); padding:10px; }
-.project-details summary { display:flex; align-items:center; justify-content:space-between; gap:20px; min-height:44px; padding:4px 0 10px; cursor:pointer; list-style:none; font-size:14px; transition:color .18s; }
 .project-details summary::-webkit-details-marker { display:none; }
-.project-details summary:hover { color:var(--heading); }
+
 .toggle { flex:none; width:14px; height:14px; position:relative; }
 .toggle::before, .toggle::after { content:""; position:absolute; inset:6px 0 auto; height:2px; background:var(--accent); }
 .toggle::after { transform:rotate(90deg); transition:transform .2s; }
 details[open]:not(.closing) .toggle::after { transform:rotate(0); }
-.project-detail-body { color:var(--ink); overflow:hidden; border-left:2px solid var(--accent); padding-left:clamp(12px,3vw,20px); }
+.project-detail-body { color:var(--ink); overflow:hidden; }
 .project-detail-body p { font-size:clamp(15px,1.2vw,17px); line-height:1.65; max-width:65ch; padding:5px 5px 12px 0; }
 .page-footer { display:flex; justify-content:space-between; font-size:13px; }
 .page-footer a { padding:10px 0; }
@@ -196,7 +183,9 @@ details[open]:not(.closing) .toggle::after { transform:rotate(0); }
 .directory-row:hover { background:var(--hover); }
 .directory-row span:nth-child(2) { color:var(--text); font-size:13px; overflow-wrap:anywhere; }
 .contact-note { font-size:13px; color:var(--muted); margin-top:24px; }
-.wallet { border-top:0; border-bottom:1px solid var(--line); }
+.wallet .project-header h2 {font-size:16px;line-height:1.35;letter-spacing:-.02em}
+.wallet h2 a {display:inline-block;padding:11px 0}
+.wallet { padding:11px 0 10px; border-bottom:1px solid var(--line); }
 .crypto-address { display:block; overflow-wrap:anywhere; font:13px/1.65 var(--font); padding-bottom:10px; user-select:all; }
 .outbound { display:inline-block; width:.65em; height:.65em; position:relative; color:var(--accent); border-top:1.5px solid; border-right:1.5px solid; }
 .outbound::after { content:""; position:absolute; height:1.5px; width:145%; right:0; top:0; background:currentColor; transform-origin:top right; transform:rotate(-45deg); }
@@ -289,4 +278,168 @@ details[open]:not(.closing) .toggle::after { transform:rotate(0); }
 .sky-load output{width:4ch;font-variant-numeric:tabular-nums;text-align:right}
 @media(max-width:760px){
   .sky-load{gap:11px;font-size:11px}
+}
+
+/* Work keeps the pier above the directory, independent of disclosure height.
+   The subpage renderer places the waterline at 64% of the canvas. */
+body:has(.work-page){
+  --scene-height:clamp(720px,82svh,870px);
+  --shore:calc(.64 * var(--scene-height));
+  --mast-height:86px;
+  --river:#041426;
+  isolation:isolate;
+  position:relative;
+  background:var(--river);
+}
+/* Blend the lower half of the current pier still into the live river.
+   This keeps the GPU canvas independent of the number of open projects. */
+.work-page::before{
+  content:"";position:absolute;inset:var(--shore) 0 0;z-index:-1;pointer-events:none;
+  background:linear-gradient(#03163633,#03163185 65%,#041426ed),
+    var(--photo) center bottom / 100% 204% no-repeat;
+  mask-image:linear-gradient(transparent,#000 calc(var(--scene-height) - var(--shore) - 8px));
+}
+body:has(.work-page) #flight,
+body:has(.work-page)::before,body:has(.work-page)::after{
+  height:var(--scene-height);position:absolute;
+}
+body:has(.work-page) .mast{height:var(--mast-height);position:relative;padding:0}
+body:has(.work-page)::before{
+  background-size:max(100%,calc(2.34 * var(--shore))) calc(2 * var(--shore));
+  background-position:center top;
+}
+body:has(.work-page)::after{
+  z-index:-2;
+  --sky-tint:#e8f6ffa6;
+  background:linear-gradient(var(--sky-tint),transparent var(--shore),#04142680 calc(var(--shore) + 65px),var(--river) 99%);
+}
+[data-scene=dark] body:has(.work-page)::after{
+  --sky-tint:#02153799;
+}
+.work-page{width:min(88%,1080px);margin:auto}
+.work-page .subpage-header{
+  display:flex;flex-direction:column;
+  min-height:calc(var(--shore) - var(--mast-height) + clamp(60px,5.3vw,89px));
+  text-align:center;margin:0;padding-top:6px;
+}
+.work-page .scene-slot{flex:1 0 200px}
+.work-page .page-title{font-size:clamp(64px,7vw,100px);margin-bottom:12px}
+.work-page .page-description{
+  max-width:48ch;margin-inline:auto;text-wrap:balance;font-size:clamp(16px,1.4vw,20px);
+  letter-spacing:-.02em;line-height:1.4;
+}
+.work-group,.work-page .page-footer{
+  --ink:white;--text:#e1edfc;--accent:#badeff;--muted:#bfd2e6;--line:#ffffff40;
+  color:var(--ink);border-top:1px solid var(--line);
+}
+.work-group{
+  display:grid;grid-template-columns:26% minmax(0,1fr);
+  margin-bottom:28px;
+  padding:0 clamp(20px,2.6vw,42px);
+  position:relative;isolation:isolate;
+  border:1px solid #cceaff40;border-radius:32px;
+  background:
+    radial-gradient(ellipse 65% 145px at 10% -40px,#e0f4ff38,transparent),
+    linear-gradient(118deg,#cce9ff1a,transparent 35%,#13253d12 72%,#c2e8ff13),
+    #071a32b8;
+  box-shadow:inset 0 2px 3px #e1f6ff3d,inset 0 -2px 4px #a6dcff2b,
+    inset 2px 0 15px #a4dfff13,0 14px 30px #010b1947;
+}
+@supports (backdrop-filter:blur(1px)){
+  .work-group{
+    background-color:#071b3494;
+    backdrop-filter:blur(12px) saturate(150%);
+  }
+}
+/* A narrow lens around the rim catches the river at a different angle. */
+.work-group::before,.work-group::after{
+  content:"";position:absolute;pointer-events:none;z-index:-1;
+  inset:-1px;border-radius:inherit;
+}
+.work-group::before{
+  padding:3px;
+  background:radial-gradient(300px circle at var(--rim-x,-400px) var(--light-y,0px),white,transparent),
+    linear-gradient(125deg,#ffffffed,#daefff33 16%,transparent 31%,
+    #dcfbffab 49%,#f5e3ff38 60%,transparent 75%,#c1eaffb8 95%,white),
+    var(--photo) center 61% / 115% 450% no-repeat;
+  mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+  mask-composite:exclude;
+}
+.work-group::after{
+  opacity:0;transition:opacity .28s;
+  background:radial-gradient(360px circle at var(--light-x,50%) var(--light-y,0%),#addfff30,transparent);
+}
+@media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
+  .work-group.is-lit::after{opacity:1}
+  .work-group.is-lit::before{--rim-x:var(--light-x)}
+}
+.work-page .page-title{
+  width:fit-content;margin-inline:auto;padding-inline:.1em;
+  background:
+    radial-gradient(ellipse 65% 43% at 25% 31%,#fff9,transparent 76%),
+    radial-gradient(ellipse 95% 54% at 70% 88%,#93bedb 0%,#1f4767 45%,#0e223a 65%,#dbefff 69%,#44647f 81%,#102744);
+  background-clip:text;color:transparent;
+  -webkit-text-stroke:.6px #193751;
+  filter:drop-shadow(0 1px 0 #ffffffa6) drop-shadow(0 3px 3px #06193452);
+}
+[data-scene=dark] .work-page .page-title{
+  background-image:
+    radial-gradient(ellipse 46% 27% at 23% 44%,white,transparent 92%),
+    radial-gradient(ellipse 86% 65% at 64% 99%,#819ebd 5%,#f2fcff 38%,#9db7cf 56%,#4b6689 64%,#d6eeff 70%,white 80%,#8aa5c7 97%,#e7f6ff);
+  -webkit-text-stroke:.55px #deefffc9;
+  filter:drop-shadow(0 2px 0 #49607e) drop-shadow(0 4px 6px #010b1e);
+}
+.work-group .toggle{
+  width:32px;height:32px;border-radius:50%;
+  background:linear-gradient(145deg,#e7f6ff38,#a9d8ff08 55%,#b8dcff24);
+  box-shadow:inset 0 1px 1px #fff8,inset 0 -1px 1px #a8daff66,0 3px 6px #01132570;
+}
+.work-group .toggle::before,.work-group .toggle::after{inset:15px 9px auto;background:white}
+.project-details summary:hover .toggle,.project-details[open] .toggle{background-color:#6fb9ff40}
+@media(forced-colors:active){
+  .work-page .page-title{color:CanvasText;filter:none!important;-webkit-text-stroke:0!important}
+  .work-group::before,.work-group::after{display:none}
+  .work-group .project>svg{stroke:CanvasText;filter:none}
+}
+@media(prefers-reduced-transparency:reduce){
+  .work-group{background:#0b233d;backdrop-filter:none}
+  .work-group::after{display:none}
+}
+.section-heading{
+  font-size:clamp(18px,1.65vw,24px);font-weight:500;letter-spacing:-.03em;
+  padding:29px 12px 0 0;
+}
+[data-scene=dark] .work-group :is(h2,h3){font-family:Georgia,serif;font-weight:400}
+.project{
+  grid-column:2;position:relative;padding:24px 0 21px 72px;scroll-margin-top:12px;
+}
+.project+.project{border-top:1px solid var(--line)}
+.project>svg{position:absolute;top:28px;left:0;width:48px;height:auto;color:var(--accent);stroke:url(#polished) currentColor;stroke-width:3.1;filter:url(#chrome)}
+.project-header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.project-header h3{font-size:clamp(25px,2.4vw,36px);line-height:1.15;letter-spacing:-.035em;font-weight:500}
+.project-header h3 a{display:inline-block;padding:5px 0}
+.project-header .outbound{font-size:.54em;vertical-align:middle;margin-left:.2em}
+.project-details summary{
+  display:flex;align-items:center;justify-content:space-between;gap:20px;
+  min-height:44px;padding:5px 0;cursor:pointer;list-style:none;
+  font-size:clamp(16px,1.2vw,18px);color:var(--text);transition:color .18s;
+}
+.project-details summary:hover,.project-detail-body a{color:var(--accent)}
+.project-detail-body p:first-child{padding-top:16px}
+.work-page .page-footer{font-size:16px;padding:18px 0 40px}
+@media(max-width:760px){
+  body:has(.work-page){--mast-height:106px;--scene-height:clamp(650px,80svh,750px)}
+  body:has(.work-page) .mast{padding-top:10px}
+  .work-page{width:90%}
+  .work-page .page-description{max-width:38ch}
+  .work-group{display:block;padding:18px 16px 0;border-radius:24px;margin-bottom:20px}
+  .section-heading{padding:0 0 12px;border-bottom:1px solid var(--line);color:var(--accent)}
+  .project{padding:14px 0 18px}
+  .project>svg{top:19px;width:34px}
+  .project-header{padding-left:44px}
+  .project-header h3{font-size:clamp(18px,5.6vw,24px);overflow-wrap:anywhere}
+  .project-details summary{font-size:15px;gap:12px}
+}
+@media(max-width:540px){
+  body:has(.work-page)::before{background-size:max(100%,calc(.83 * var(--shore))) calc(2 * var(--shore))}
 }

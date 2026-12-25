@@ -1,4 +1,5 @@
 <article class="project" id="{{ include.project.slug | escape }}">
+  {% include project-icon.html slug=include.project.slug %}
   <div class="project-header">
     <h3>
       {% if include.project.url %}
