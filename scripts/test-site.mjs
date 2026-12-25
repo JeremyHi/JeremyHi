@@ -232,9 +232,21 @@ try {
     !document.querySelector('#mural .project-detail-body').getAnimations().length)
   for (const slug of slugs) {
     const selector = '#' + slug + ' [data-copy-link]'
+    // Observe the transient label in-page. A GPU-bound runner can take longer
+    // than the 2.2 s reset timer to return the next protocol response.
+    await page.$eval(selector, control => {
+      window.copyResult = null
+      const observer = new MutationObserver(() => {
+        if (control.textContent !== 'copied ✓') return
+        window.copyResult = [window.copiedValue, control.textContent]
+        observer.disconnect()
+      })
+      observer.observe(control, {childList:true})
+    })
     await page.click(selector)
-    assert.equal(await page.evaluate(() => window.copiedValue), base + shares.get('/work/' + slug + '/'))
-    assert.equal(await page.$eval(selector, e => e.textContent), 'copied ✓')
+    await page.waitForFunction(() => window.copyResult !== null)
+    assert.deepEqual(await page.evaluate(() => window.copyResult),
+      [base + shares.get('/work/' + slug + '/'), 'copied ✓'])
   }
   await page.evaluate(() => { window.denyCopy = true })
   await page.click('#mural [data-copy-link]')
