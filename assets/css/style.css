@@ -368,7 +368,7 @@ body:has(.work-page) .mast{height:var(--mast-height);position:relative;padding:0
 }
 .work-group::before{
   padding:3px;
-  background:radial-gradient(300px circle at var(--rim-x,-400px) var(--light-y,0px),white,transparent),
+  background:radial-gradient(300px circle at var(--rim-x,-400px) var(--light-y,0px),#ffffff60,transparent),
     linear-gradient(125deg,#ffffffed,#daefff33 16%,transparent 31%,
     #dcfbff66 49%,#f5e3ff18 60%,transparent 75%,#c1eaff66 95%,white);
   mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
@@ -401,7 +401,10 @@ body:has(.work-page) .mast{height:var(--mast-height);position:relative;padding:0
 .reflections canvas{position:absolute;inset:0;width:100%;height:100%}
 .reflections{
   position:absolute;inset:-1px;pointer-events:none;z-index:-1;
-  width:calc(100% + 2px);height:calc(100% + 2px);border-radius:inherit;padding:3px;
+  width:calc(100% + 2px);height:calc(100% + 2px);border-radius:inherit;
+}
+.work-bevel{
+  position:absolute;inset:0;border-radius:inherit;padding:3px;
   mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
   mask-composite:exclude;
 }
@@ -410,7 +413,7 @@ body:has(.work-page) .mast{height:var(--mast-height);position:relative;padding:0
 }
 .work-group::after{
   opacity:0;transition:opacity .28s;
-  background:radial-gradient(360px circle at var(--light-x,50%) var(--light-y,0%),#addfff30,transparent);
+  background:radial-gradient(360px circle at var(--light-x,50%) var(--light-y,0%),#addfff14,transparent);
 }
 @media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
   .work-group.is-lit::after{opacity:1}

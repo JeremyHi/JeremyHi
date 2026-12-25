@@ -142,6 +142,36 @@ async function testHomepageMotion(browser,base,webgl) {
   await context.close()
 }
 
+async function checkWorkLight(page){
+  await page.waitForSelector('.work-bevel canvas')
+  const result=await page.evaluate(async()=>{
+    const canvas=document.querySelector('.work-bevel canvas')
+    const layer=canvas.closest('.reflections')
+    const top=Math.round(canvas.getBoundingClientRect().top+scrollY)
+    async function sample(offset){
+      scrollTo(0,top-160-offset)
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+      const pixels=canvas.getContext('2d').getImageData(0,0,canvas.width,1).data
+      return {pixels,light:layer.style.background}
+    }
+    const a=await sample(0)
+    const draws=window.draws
+    await new Promise(resolve=>setTimeout(resolve,150))
+    const idle=await sample(0)
+    const step=await sample(8)
+    const moved=await sample(100)
+    const back=await sample(0)
+    const delta=b=>a.pixels.reduce((max,v,i)=>Math.max(max,Math.abs(v-b.pixels[i])),0)
+    return {idle:delta(idle),step:delta(step),moved:delta(moved),back:delta(back),
+      wash:a.light&&a.light!==moved.light&&a.light===back.light,draws:window.draws-draws}
+  })
+  assert.equal(result.idle,0,'Work rim animated with fixed light and no scroll')
+  assert.ok(result.step<=10,'abrupt color change over 8px of scroll')
+  assert.ok(result.moved>1&&result.wash,'scroll did not move the reflection')
+  assert.equal(result.back,0,'reversing the gesture changed the rim')
+  assert.equal(result.draws,0,'scroll rebuilt the skyline')
+}
+
 async function checkAbsorption(page){
   const result=await page.evaluate(async()=>{
     const card=document.querySelector('.work-window')
@@ -224,14 +254,28 @@ export async function testWorkMotion(browser,base,webgl=undefined) {
   await page.waitForSelector('html[data-phase=day] #ny-time:not([hidden])')
   if(webgl){
     await page.waitForSelector('#flight:not([hidden])')
-    await page.waitForSelector('.work-group .reflections canvas')
+    await checkWorkLight(page)
     assert.equal(await page.$eval('#sky-progress',bar=>bar.value),100)
-    const rim=await page.$eval('.reflections canvas',c=>c.toDataURL())
-    await page.waitForFunction(previous=>document.querySelector('.reflections canvas').toDataURL()!==previous,{},rim)
   }
   await checkAbsorption(page)
+  if(webgl){
+    // Change the solar input with the same card at the same scroll offset.
+    const before=await page.evaluate(iso=>{
+      const rim=document.querySelector('.work-bevel canvas')
+      const snapshot={pixels:rim.toDataURL(),wash:rim.closest('.reflections').style.background,y:scrollY}
+      window.instant=Date.parse(iso)
+      document.dispatchEvent(new Event('visibilitychange'))
+      return snapshot
+    },instants.afternoon)
+    await page.waitForFunction(({pixels,wash})=>{
+      const rim=document.querySelector('.work-bevel canvas')
+      return rim.closest('.reflections').style.background!==wash&&rim.toDataURL()!==pixels
+    },{},before)
+    assert.equal(await page.evaluate(()=>scrollY),before.y)
+  }
   await page.setViewport({width:390,height:844,deviceScaleFactor:2,isMobile:true,hasTouch:true})
   await page.waitForSelector('.work-meniscus')
+  if(webgl)await checkWorkLight(page)
   await checkAbsorption(page)
   await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}])
   await page.waitForFunction(()=>!document.querySelector('.work-window').style.clipPath)
