@@ -433,7 +433,7 @@ body:has(.work-page)::after{
   .work-page{width:90%}
   .work-page .page-description{max-width:38ch}
   .work-group{display:block;padding:18px 16px 0;border-radius:24px;margin-bottom:20px}
-  .section-heading{padding:0 0 12px;border-bottom:1px solid var(--line);color:var(--accent)}
+  .work-group .section-heading{padding:0 0 12px;border-bottom:1px solid var(--line);color:var(--accent)}
   .project{padding:14px 0 18px}
   .project>svg{top:19px;width:34px}
   .project-header{padding-left:44px}

@@ -62,7 +62,8 @@ export function city(rows:number[][]) {
     for(let i=0;i<4;i++)wall(X[i],Z[i],y,X[(i+1)%4],Z[(i+1)%4],h,kind,id,h,i)
     for(const i of [0,1,2,0,2,3])vertices.push(X[i],h,Z[i],0,0,0,4,id,0,1)
   }
-  for(const [bin,x,z,height,width,depth,angle,year,base] of rows){
+  for(const row of rows){
+    const [bin,x,z,height,width,depth,angle,year,base]=row
     const id=random()*100, a=angle*.001, h=height+base
     neighbors=buildings.filter(o=>o.bin!==bin&&(o.x-x)**2+(o.z-z)**2<190**2)
     const stone=year<1950
@@ -145,8 +146,8 @@ export function city(rows:number[][]) {
       block(x,z,0,86,61,h,a,1,id)
       material=2
       bay(0,-30.6,0,86,.3,58,1)
-      for(let i=0;i<=7;i++)bay(-43,-30.5+i*61/7,1,.85,1.03,h,12)
-      for(let i=0;i<=10;i++)bay(-43+i*8.6,-30.7,1,1,.9,h,12)
+      for(let i=0;i<=7;i++){bay(-43,-30.5+i*61/7,1,1.55,.94,h,12);bay(-43.78,-30.5+i*61/7,1,.10,.71,h-.4,12)}
+      for(let i=0;i<=10;i++){bay(-43+i*8.6,-30.7,1,.94,1.42,h,12);bay(-43+i*8.6,-31.44,1,.71,.11,h-.4,12)}
       bay(0,0,h-1,87,62,h+.5,12)
       bay(-2,2,h,48,31,h+4,4)
       bay(-7,6,h+4,17,23,h+7,4)
@@ -186,14 +187,28 @@ export function city(rows:number[][]) {
         const R=30
         material=48
         wall(x+dx*R,z+dz*R,0,x+ex*R,z+ez*R,h,2,id)
-        if(i%2)continue
+        // Close all eight roof sectors and project the parapet over the glass.
+        for(const [X,Z] of [[x,z],[x+dx*R,z+dz*R],[x+ex*R,z+ez*R]])
+          vertices.push(X,h,Z,0,0,0,4,id,0,1)
+        const radial=(r+s)/2
+        const pier=(offset:number,bottom:number,span:number,top:number,dist:number,kind:number)=>
+          block(x+Math.cos(radial)*dist-Math.sin(radial)*offset,
+                z+Math.sin(radial)*dist+Math.cos(radial)*offset,bottom,.55,span,top,radial,kind,id)
+        pier(0,h-.68,23,h+.26,27.84,12)
+        if(i%2){
+          for(const side of [-1,1])pier(side*10.95,0,.48,h,27.85,4)
+          continue
+        }
         material=47
         const center=(r+s)/2
         for(let j=0;j<4;j++){
           const b=j===0?0:h-68+j*16
           const side=15-j*3,dist=28.4+(3-j)*.32
           const X=x+Math.cos(center)*dist,Z=z+Math.sin(center)*dist
-          block(X,Z,b,2,side*2,h-52+j*16,center,1,id)
+          const ledge=h-52+j*16
+          block(X,Z,b,2,side*2,ledge,center,1,id)
+          pier(0,ledge-.46,side*2+.36,ledge+.18,dist+1.08,12)
+          for(const sign of [-1,1])pier(sign*(side-.38),b,.66,ledge,dist+1,12)
         }
       }
       tower(h,h+1,.54,4)
@@ -234,28 +249,40 @@ export function city(rows:number[][]) {
         const b=h*steps[i-1],top=h*steps[i],scale=1.11-.105*i
         tower(b,top,scale,0)
         tower(top-.8,top+.18,scale+.012,12)
+        // Limestone corner piers and a recessed dark course below each cap.
+        tower(top-1.14,top-.8,scale+.005,4)
+        for(const sign of [-1,1])for(const side of [-1,1])
+          bay(sign*(width*scale/2-.46),side*(depth*scale/2-.46),b,1.26,1.26,top-.8,12)
       }
       tower(h,h+3,.19,4)
       continue
     }
     if(bin===1000874){
-      // Chamfered green glass tower on the riverfront.
+      // 180 Maiden. Fit the center chamfer to the Pier 1 reference (~23%
+      // of projected shaft width), keeping the outer silhouette stable.
+      const radius=25.823,halfFace=16.488
       for(let j=0;j<4;j++){
         // The oblique cut is the narrow, reflective center elevation.
         const r=.015+j*Math.PI/2
         const dx=Math.cos(r),dz=Math.sin(r)
-        const X=x+dx*28,Z=z+dz*28
+        const X=x+dx*radius,Z=z+dz*radius
         material=j%2?54:52
-        wall(X+dz*14,Z-dx*14,0,X-dz*14,Z+dx*14,h,2,id)
+        wall(X+dz*halfFace,Z-dx*halfFace,0,X-dz*halfFace,Z+dx*halfFace,h,2,id)
         material=53
-        wall(X-dz*14,Z+dx*14,0,x+dx*14-dz*28,z+dz*14+dx*28,h,2,id)
-        block(X-dz*14,Z+dx*14,0,.46,.46,h+1,r,4,id)
+        wall(X-dz*halfFace,Z+dx*halfFace,0,x+dx*halfFace-dz*radius,z+dz*halfFace+dx*radius,h,2,id)
+
+        for(const sign of [-1,1])block(X+sign*dz*halfFace,Z-sign*dx*halfFace,0,.18,.18,h+.18,r,13,id)
       }
-      tower(h,h+1,.76,4)
-      tower(h+1,h+9,.47,4)
-      rooftop(24,19,h+9)
-      for(const dx of [-9,-6,4,8])block(x+dx,z,h+9,2,4,h+10+dx%3,0,4,id)
-      tower(h+9,h+16,.008,4)
+      tower(h-.5,h+.22,.63,4)
+      tower(h,h+10.7,.47,13)
+      tower(h+10.7,h+11.1,.475,4)
+      for(let j=-4;j<=4;j++){
+        bay(j*3,0,h,.21,depth*.47+.22,h+11.1,4)
+        bay(0,j*3,h,width*.47+.2,.25,h+11.1,4)
+      }
+      for(let j=0;j<6;j++)bay(-6.2+2.3*j,1,h+11.1,2,7,h+12.3+j%2*.35,4)
+      // Keep the eight former rooftop fixtures' seeded draws stable.
+      for(let j=0;j<8*5;j++)random()
       continue
     }
     if(bin===1090257){
@@ -328,36 +355,72 @@ export function city(rows:number[][]) {
       rooftop(42,34)
       continue
     }
-    if(stone&&h>75){
-      tower(0,h*.54,1,0)
-      tower(h*.54,h*.73,.81,0)
-      tower(h*.73,h*.92,.58,0)
-      tower(h*.92,h*.97,.46,0)
-      tower(h*.97,h,.32,4)
+    // The first nine values still describe the landmark frame. Everything
+    // after them is baked offline in 5 cm units. Support offsets are local
+    // to that frame. Footprint offsets are in east/north world axes.
+    const [u,v,w,d]=[row[9]/20,row[10]/20,row[11]/20,row[12]/20]
+    const count=row[13], points=14+count
+    if(!count)throw Error('Missing footprint for '+bin)
+    const east=(i:number)=>x+row[points+2*i]/20
+    const north=(i:number)=>z+row[points+2*i+1]/20
+    const stepped=stone&&h>75, top=stepped?h*.54:h
+    const kind=stone?0:year<1980?1:2
+    // Exterior rings run counterclockwise, courtyard rings clockwise.
+    // Winding therefore gives outward normals on both sets of walls.
+    let start=0
+    for(let r=0;r<count;r++){
+      const end=start+row[14+r]
+      for(let i=start;i<end;i++){
+        const j=i+1<end?i+1:start
+        const X=east(i),Z=north(i),dx=east(j)-X,dz=north(j)-Z
+        wall(X,Z,0,east(j),north(j),top,kind,id)
+        if(bin===1000868){
+          // 111 Wall. Follow the four measured wall bearings, including
+          // the slight skew. Split the glazed bays with projecting fins.
+          const span=Math.hypot(dx,dz),bearing=Math.atan2(dz,dx)
+          const bays=Math.max(1,Math.round(span/4.25))
+          const trim=(u:number,b:number,w:number,t:number,k:number)=>
+            block(X+u*dx+.13*dz/span,Z+u*dz-.13*dx/span,b,w,.5,t,bearing,k,id)
+          for(let bay=0;bay<bays;bay++)trim(bay/bays,6,.24,top,12)
+          trim(.5,5.55,span,6.1,12)
+          trim(.5,top-3.4,span,top-2.9,4)
+          trim(.5,top-.7,span,top+.38,12)
+        }
+      }
+      start=end
+    }
+    // Pre-triangulated roofs leave all interior rings open.
+    for(let i=points+start*2;i<row.length;i++){
+      const j=row[i]
+      vertices.push(east(j),top,north(j),0,0,0,4,id,0,1)
+    }
+    // Place setbacks and plant inside the largest tested rectangle of
+    // solid roof. Retain the original random draw order across buildings.
+    const cap=(b:number,t:number,k:number,part:number)=>bay(u,v,b,w*k,d*k,t,part)
+    if(stepped){
+      cap(top,h*.73,.81,0)
+      cap(h*.73,h*.92,.58,0)
+      cap(h*.92,h*.97,.46,0)
+      cap(h*.97,h,.32,4)
       if(h>180){
         const copper=bin===1001018
         const rise=copper?2.3:1.6
-        for(let i=0;i<10;i++)tower(h+i*rise,h+(i+1)*rise,.31-i*.028,copper?8:12)
-        tower(h+rise*10,h+rise*10+11,.019,6)
+        for(let i=0;i<10;i++)cap(h+i*rise,h+(i+1)*rise,.31-i*.028,copper?8:12)
+        cap(h+rise*10,h+rise*10+11,.019,6)
       }
-    }else{
-      tower(0,h,1,stone?0:year<1980?1:2)
-      if(h>80){
-        tower(h-1,h,1.01,4)
-        tower(h,h+2,.68,4)
-      }
-    }
+    }else if(h>80)cap(h,h+2,.68,4)
     if(h>22 && (!stone||h<75)){
       const equipment=3+random()*6
-      tower(h,h+equipment,.46,4)
+      cap(h,h+equipment,.46,4)
       if(h>60){
         for(let i=0;i<4;i++){
-          block(x+(random()-.5)*width*.58,z+(random()-.5)*depth*.58,h,3+random()*5,5,h+random()*8,a,4,id)
+          const U=u+(random()-.5)*w*.58,V=v+(random()-.5)*d*.58
+          bay(U,V,h,Math.min(3+random()*5,w*.4),Math.min(5,d*.4),h+random()*8,4)
         }
         if(random()>.53){
           const mast=h+equipment+random()*11
-          tower(h,mast,.015,4)
-          tower(mast,mast+1.2,.022,7)
+          cap(h,mast,.015,4)
+          cap(mast,mast+1.2,.022,7)
         }
       }
     }

@@ -195,6 +195,19 @@ void main(){
       nightUV=vec2(s,mix(.905,.983,v));
     }
     vec3 day=vec3(0.),night=vec3(0.);
+    // Both lighting passes index the same architectural bays and floors.
+    bool detailed=tile==37.||tile==38.||(tile>=52.&&tile<=54.);
+    bool concrete=tile<39.;
+    bool front=tile==37.;
+    float width=front?61.:tile==38.?86.:tile==53.?13.20:32.98;
+    float nbay=front?7.:10.;
+    float faceX=coord.x*width;
+    float major=fract(coord.x*nbay);
+    float drop=(concrete?219.:184.)-y;
+    float pitch=concrete?3.7338:4.31;
+    float u=concrete?(major-.5)*(width/nbay)/1.2192+3.5+floor(coord.x*nbay)*7.:coord.x*(tile==53.?8.:20.);
+    float v=concrete?(drop-10.92)/pitch:(drop-.43)/pitch;
+    vec2 grid=vec2(u,v);
     if(d>0.){
       vec3 tex=texture(stone,dayUV,-.48).rgb;
       vec3 local=texture(stone,dayUV,1.5).rgb;
@@ -223,7 +236,7 @@ void main(){
       // Sample the actual cloud field along the reflected view direction.
       // Small variations in pane tilt perturb the reflection, not the frames.
       float along=dot(world.xz,vec2(-normal.y,normal.x));
-      vec2 pane=floor(vec2(along/1.62,y/3.84));
+      vec2 pane=floor(detailed?grid:vec2(along/1.62,y/3.84));
       float tilt=hash(pane+id)-.5;
       vec2 mirror=reflect(-eye,normal);
       float pitch=atan(y-5.,dist)+.014*tilt;
@@ -262,12 +275,67 @@ void main(){
       }
       if(tile==58.)day*=.76+.26*face;
       if(quay)day=tex*vec3(.83,.88,.92)*(.76+.56*direct);
+      if(detailed){
+        vec2 cell=fract(grid);
+        vec2 idx=floor(grid);
+        vec2 sw=max(fwidth(grid),vec2(.0001));
+        vec2 coordEdge=min(cell,1.-cell);
+        float glazejoint=1.-smoothstep(.012-sw.x*.44,.055+sw.x*.48,coordEdge.x);
+        float frame=1.-smoothstep(.005-sw.y*.55,.025+sw.y*.60,coordEdge.y);
+        float spandrel=smoothstep(.716-sw.y*.38,.716+sw.y*.38,cell.y);
+        float transom=1.-smoothstep(.012-sw.y*.42,.025+sw.y*.44,abs(cell.y-.738));
+        float floorID=hash(vec2(idx.y,id));
+        float shadeID=hash(vec2(floor(idx.x/4.),idx.y+id));
+        float panel=hash(idx+vec2(id,42.3));
+        float panel2=hash(idx.yx+vec2(9.31,id));
+        float edgeLight=smoothstep(.63,.85,shadeID)*smoothstep(.38,.60,panel2);
+        float blinds=(1.-smoothstep(shadeID*.64-.01,shadeID*.64+.02,cell.y))*edgeLight;
+        float gradCloud=textureLod(clouds,cloudUV+vec2(.03*(panel-.5),.06*(panel2-.5)),3.).g;
+        vec3 glass=concrete?(front?vec3(.042,.064,.110):vec3(.015,.031,.056)):
+                    (tile==53.?vec3(.077,.158,.188):tile==54.?vec3(.033,.071,.098):vec3(.008,.031,.047));
+        float textureLight=1.+.21*(panel-.5)+.14*(shadeID-.5)+.14*(floorID-.5)+.22*gradCloud;
+        glass*=textureLight*(1.-(.16+.20*panel2)*spandrel);
+        float relief=noise(vec2(faceX*.17,y*.12)+float(tile));
+        float streak=noise(vec2(faceX*.44,y*.025)+float(tile));
+        glass*=(.91+.11*relief+.07*streak);
+        glass+=vec3(.022,.034,.043)*smoothstep(.2,.75,relief)*(.17+.65*streak)*(.3+.7*panel);
+        glass+=vec3(.018,.027,.029)*(.1+gradCloud)*smoothstep(.18,.85,noise(vec2(faceX*.04,y*.08)+id));
+        glass+=vec3(.045,.045,.041)*blinds*(.3+panel2);
+        glass+=.024*step(.975,panel2)*(1.-spandrel)*vec3(1.,.92,.84);
+        glass+=vec3(.016,.025,.028)*max(0.,cell.y-.09)*(1.-spandrel);
+        glass*=1.-glazejoint*.58;
+        glass=mix(glass,vec3(.016,.023,.030),max(frame,transom)*.77);
+        glass+=vec3(.073,.068,.062)*(1.-smoothstep(.008,.026+sw.y*.26,abs(cell.y-.69)))*.29;
+        glass+=vec3(.026,.023,.018)*glazejoint*step(.50,cell.x);
+        if(concrete){
+          float beamDist=min(major,1.-major)*(width/nbay);
+          glass*=.55+.45*smoothstep(.42,1.64,beamDist);
+          glass*=1.-.34*(1.-smoothstep(.52,.60,major*(width/nbay)));
+          vec3 preCast=(front?vec3(.47,.405,.335):vec3(.117,.129,.16))*(.95+.06*panel2);
+          if(drop<10.92){
+            float grateY=fract(drop/.23);
+            vec3 vent=(front?vec3(.035,.041,.051):vec3(.014,.018,.025))*(.84+.44*smoothstep(.36,.80,grateY));
+            vent*=.63+.37*smoothstep(.02,.09,coordEdge.x);
+            glass=drop>3.16&&drop<8.9?vent:preCast;
+            glass*=.72+.28*smoothstep(.015,.048,abs(drop-2.24));
+            glass*=.49+.51*smoothstep(.46,.96,beamDist);
+          }
+          if(drop>10.92&&drop<11.68)glass*=.62+.38*smoothstep(10.92,11.68,drop);
+        }else{
+          if(drop<.45)glass=vec3(.055,.075,.085);
+          glass*=.64+.36*smoothstep(.04,.28,min(faceX,width-faceX));
+        }
+        // Retain the renderer's moving sun, cloud reflections and occlusion.
+        vec3 finish=glass*(.64+.36*skylight)*(.87+.45*beam*direct)+.18*reflected;
+        float coverage=1.-smoothstep(.65,1.65,max(sw.x,sw.y));
+        day=mix(day,finish,.55+.45*coverage);
+      }
       day=display(day);
     }
     if(d<1.){
       vec3 tex=texture(office,nightUV,-.45).rgb;
       // Light whole banks of offices at different elevations of the sun.
-      vec2 bank=floor(vec2(coord.x*5.,y/3.9));
+      vec2 bank=floor(detailed?grid/vec2(4.,1.):vec2(coord.x*5.,y/3.9));
       float tenant=hash(bank+id+floor(normal*8.));
       float on=1.-smoothstep(-6.+tenant*6.,-2.+tenant*6.,sun.x);
       vec3 lamp=mix(vec3(1.34,1.03,.8),vec3(.87,1.13,1.68),variation);
@@ -276,12 +344,23 @@ void main(){
       if(tile==31.||tile==32.||(tile>=52.&&tile<=54.))lit*=.66;
       if(tile==0.||tile==9.||tile==28.||tile==21.)lit*=.55;
       if(k==3.)lit*=vec3(.68,.82,1.)*(.12+.42*smoothstep(290.,418.,y));
+      if(detailed){
+        vec2 edge=abs(fract(grid-.5)-.5);
+        vec2 fw=max(fwidth(grid),vec2(.001));
+        vec2 seam=(1.-smoothstep(vec2(0.),fw,edge))*min(vec2(1.),vec2(.065,.108)/fw);
+        lit*=1.-max(seam.x,seam.y);
+        if(concrete&&drop<10.92)lit*=.07;
+      }
       night=display(lit*(.65+.62*face));
       night+=vec3(.013,.026,.047)+vec3(.064,.102,.18)*t*(.44+up)*(1.24-.51*face);
       if(quay)night=display(tex*(.46+.39*noise(world.xz*.19)));
     }
     base=mix(night,day,smoothstep(0.,.65,d));
     if(!quay)base*=.76+.24*smoothstep(3.,58.,y);
+  }else if(k==13.){
+    float rib=fract(y/.34);
+    float screen=mix(.5,smoothstep(.2,.5,rib),1.-smoothstep(.4,1.,fwidth(y/.34)));
+    base=vec3(.14,.2,.25)*(.91+.18*screen)*(.22+.63*d+direct*.58);
   }else if(k==10.){
     // Horizontal granite courses with offset vertical joints.
     vec2 cell=vec2(dot(world.xz,vec2(cos(facade.x),sin(facade.x)))/2.+.5*mod(floor(y),2.),y);

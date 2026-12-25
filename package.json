@@ -9,7 +9,7 @@
     "postrender": "node scripts/cache-scenes.mjs",
     "preview": "vite preview --outDir _site --host 127.0.0.1 --port 4000",
     "typecheck": "tsc --noEmit",
-    "test": "node scripts/test-site.mjs",
+    "test": "node --experimental-strip-types scripts/scenes/test-pier.mjs && node scripts/test-site.mjs",
     "og:generate": "node scripts/generate-og-image.cjs",
     "render": "cargo run --locked --release --manifest-path _generator/Cargo.toml"
   },

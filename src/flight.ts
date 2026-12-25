@@ -1,4 +1,4 @@
-import {getPosition} from 'suncalc'
+import {lighting} from './phase'
 import {renderer} from './pier'
 import {openingProgress} from './skyline-progress'
 import {sceneStory} from './scene-story'
@@ -57,11 +57,9 @@ function smooth(a:number,b:number,x:number){
 }
 function update(){
   const now=new Date()
-  const {altitude,azimuth}=getPosition(now,40.7015,-73.99744)
+  const {altitude,azimuth}=lighting(now)
   const day=smooth(-5,10,altitude)
   const next=[altitude,(azimuth-270)*Math.PI/180,day,smooth(-14,-4,altitude)*(1-day)]
-  root.dataset.scene=altitude>2?'light':'dark'
-  root.dataset.phase=altitude>2?'day':altitude< -9?'night':'blue'
   clock.textContent='NYC · '+format.format(now)
   clock.dateTime=now.toISOString()
   clock.hidden=false
