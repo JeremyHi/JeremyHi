@@ -166,33 +166,48 @@ export async function testWorkMotion(browser,base,webgl=undefined) {
   await context.close()
 }
 
-export async function testTouch(browser,base) {
-  const p=await browser.newPage()
-  await watchDraws(p)
-  await p.setViewport({width:390,height:844,isMobile:true,hasTouch:true,deviceScaleFactor:3})
-  for(const mode of ['night','day']){
-    const reset=await setClock(p,mode)
-    await p.goto(base+'/')
-    await reset()
-    await p.waitForSelector('html[data-phase='+mode+'] #flight:not([hidden])')
-    await fixedView(p,true)
-    assert.equal(await p.evaluate(()=>scrollY),0)
-  }
+async function openTouchPage(browser, base, mode) {
+  const page=await browser.newPage()
+  await watchDraws(page)
+  await page.setViewport({width:390,height:844,isMobile:true,hasTouch:true,deviceScaleFactor:3})
+  const reset=await setClock(page,mode)
+  await page.goto(base+'/')
+  await reset()
+  await page.waitForSelector('html[data-phase='+mode+'] #flight:not([hidden])')
+  return page
+}
+
+export async function testTouchNight(browser,base) {
+  const page=await openTouchPage(browser,base,'night')
+  await fixedView(page,true)
+  assert.equal(await page.evaluate(()=>scrollY),0)
+  await page.close()
+}
+
+export async function testTouchDay(browser,base) {
+  const page=await openTouchPage(browser,base,'day')
+  await fixedView(page,true)
+  assert.equal(await page.evaluate(()=>scrollY),0)
   // Vertical swipes starting on scenery must scroll normally on a short phone.
-  await p.setViewport({width:320,height:568,isMobile:true,hasTouch:true})
-  const {x,y}=await (await p.waitForSelector('.scene-slot')).clickablePoint()
-  await p.touchscreen.touchStart(x,y)
-  await p.touchscreen.touchMove(x,y-50)
-  await p.touchscreen.touchMove(x,y-150)
-  await p.touchscreen.touchEnd()
-  await p.waitForFunction(()=>scrollY>10)
-  await p.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}])
-  await p.waitForSelector('#flight[hidden]')
-  assert.ok(await p.$('#water-toggle[hidden]'))
-  const waves=await p.evaluate(()=>window.waves)
+  await page.setViewport({width:320,height:568,isMobile:true,hasTouch:true})
+  const {x,y}=await (await page.waitForSelector('.scene-slot')).clickablePoint()
+  await page.touchscreen.touchStart(x,y)
+  await page.touchscreen.touchMove(x,y-50)
+  await page.touchscreen.touchMove(x,y-150)
+  await page.touchscreen.touchEnd()
+  await page.waitForFunction(()=>scrollY>10)
+  await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}])
+  await page.waitForSelector('#flight[hidden]')
+  assert.ok(await page.$('#water-toggle[hidden]'))
+  const waves=await page.evaluate(()=>window.waves)
   await new Promise(resolve=>setTimeout(resolve,250))
-  assert.equal(await p.evaluate(()=>window.waves),waves,'water continued after reduced motion')
-  await p.close()
+  assert.equal(await page.evaluate(()=>window.waves),waves,'water continued after reduced motion')
+  await page.close()
+}
+
+export async function testTouch(browser,base) {
+  await testTouchNight(browser,base)
+  await testTouchDay(browser,base)
 }
 
 export async function testMotion(browser,base) {

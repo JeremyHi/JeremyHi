@@ -198,7 +198,7 @@ jobs:
           save-if: false
       - run: npm ci --ignore-scripts
       - run: npm run build
-      - run: npm run test:touch
+      - run: npm run test:touch-night
       - name: Upload review evidence
         if: always()
         uses: actions/upload-artifact@v6
@@ -207,8 +207,37 @@ jobs:
           path: test-results/
           if-no-files-found: warn
 
+  test-touch-day:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - name: Restore Rust build cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: _generator
+          cache-workspace-crates: true
+          shared-key: site
+          add-job-id-key: false
+          save-if: false
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - run: npm run test:touch-day
+      - name: Upload review evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: site-review-touch-day-${{ github.run_id }}
+          path: test-results/
+          if-no-files-found: warn
+
   build-and-preview:
-    needs: [build, test-pages, test-motion, test-work-motion, test-mobile, test-touch]
+    needs: [build, test-pages, test-motion, test-work-motion, test-mobile, test-touch, test-touch-day]
     if: always()
     runs-on: ubuntu-24.04
     steps:
@@ -221,6 +250,7 @@ jobs:
           test "${{ needs.test-work-motion.result }}" = success
           test "${{ needs.test-mobile.result }}" = success
           test "${{ needs.test-touch.result }}" = success
+          test "${{ needs.test-touch-day.result }}" = success
 
   deploy:
     needs: build-and-preview
