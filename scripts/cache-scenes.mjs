@@ -45,7 +45,7 @@ for (const name of await readdir(root+'/favicon')) {
   manifest = manifest.replaceAll(source,icon)
 }
 await writeFile('_site/site.webmanifest',manifest)
-for (const path of ['/site.webmanifest','/assets/css/style.css',...['flight','copy','accordion'].map(name=>'/assets/js/dist/'+name+'.js')]) {
+for (const path of ['/site.webmanifest','/assets/css/style.css','/assets/js/dist/flight.js']) {
   replacements.set(path,path+'?v='+hash(await readFile('_site'+path)))
 }
 for (const card of cards) {

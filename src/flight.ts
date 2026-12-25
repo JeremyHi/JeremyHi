@@ -1,3 +1,4 @@
+import {navigation} from './navigation'
 import {zoomLayer,hasAtlasFace,type Crop} from './zoom'
 import {lighting} from './phase'
 import {renderer} from './pier'
@@ -12,9 +13,9 @@ const reduced=matchMedia('(prefers-reduced-motion: reduce)')
 const saveData=(navigator as Navigator & {connection?:{saveData?:boolean}}).connection?.saveData
 let staticMode=reduced.matches||!!saveData
 const progress=openingProgress(document.querySelector('.sky-load'))
-const slot=document.querySelector<HTMLElement>('.scene-slot')
-const landing=document.querySelector<HTMLElement>('.landing')
-const waterToggle=document.querySelector<HTMLButtonElement>('#water-toggle')
+let slot:HTMLElement|null=null
+let landing:HTMLElement|null=null
+let waterToggle:HTMLButtonElement|null=null
 let light:number[]=[],gpu:ReturnType<typeof renderer>|undefined
 let ready=false,lastKey=''
 let activeView:number[]=[],inView=false,paused=false
@@ -57,8 +58,8 @@ const refreshZoom=zoomLayer(canvas,()=>{
     void requestDetail(engine,crop)
   }}
 },releaseDetail)
-const story=sceneStory(schedule)
-const storyTime=document.querySelector<HTMLTimeElement>('.scene-time')
+let story:HTMLDialogElement|undefined
+let storyTime:HTMLTimeElement|null=null
 function animate(now:number){
   frame=0
   if(!gpu||!ready||!inView||paused||story?.open||document.hidden||staticMode)return
@@ -77,18 +78,41 @@ function schedule(){
     frame=requestAnimationFrame(animate)
   }
 }
-if(waterToggle){
-  waterToggle.addEventListener('click',()=>{
-    paused=!paused
-    waterToggle.textContent=paused?'Resume water':'Pause water'
-    schedule()
-  })
-  const observer=new IntersectionObserver(([entry])=>{
-    inView=entry.isIntersecting
-    schedule()
-  },{rootMargin:'120px 0px'})
-  observer.observe(document.querySelector('.featured')!)
-  window.addEventListener('scroll',()=>{resumeAt=performance.now()+150},{passive:true})
+const resize=new ResizeObserver(render)
+const observer=new IntersectionObserver(([entry])=>{
+  if(!entry.target.isConnected)return
+  inView=entry.isIntersecting
+  schedule()
+},{rootMargin:'120px 0px'})
+window.addEventListener('scroll',()=>{resumeAt=performance.now()+150},{passive:true})
+
+function bindScene(){
+  resize.disconnect()
+  observer.disconnect()
+  inView=false
+  slot=document.querySelector('.scene-slot')
+  landing=document.querySelector('.landing')
+  if(slot)resize.observe(slot)
+  if(landing){
+    resize.observe(landing)
+    observer.observe(document.querySelector('.featured')!)
+    if(!waterToggle){
+      story=sceneStory(schedule)
+      storyTime=document.querySelector('.scene-time')
+      if(storyTime&&clock.dateTime){
+        storyTime.textContent=format.format(new Date(clock.dateTime))
+        storyTime.dateTime=clock.dateTime
+        storyTime.hidden=false
+      }
+      const toggle=waterToggle=document.querySelector<HTMLButtonElement>('#water-toggle')!
+      waterToggle.addEventListener('click',()=>{
+        paused=!paused
+        toggle.textContent=paused?'Resume water':'Pause water'
+        schedule()
+      })
+    }
+  }else if(story?.open)story.close()
+  render()
 }
 function smooth(a:number,b:number,x:number){
   const s=Math.max(0,Math.min(1,(x-a)/(b-a)))
@@ -178,7 +202,7 @@ function material(unit:number,file:string,stage:Promise<ReturnType<typeof render
 async function prepare(next:number[]){
   const request=++generation
   if(staticMode){ready=false;progress.finish(false);lastKey='';render();return}
-  const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,preserveDrawingBuffer:!!landing})
+  const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,preserveDrawingBuffer:true})
   if(!gl||gl.isContextLost()||gl.getParameter(gl.MAX_TEXTURE_SIZE)<4096){render();return}
   if(!stage){
     const current:Promise<ReturnType<typeof renderer>>=fetch('/assets/scenes/pier.json').then(r=>{
@@ -248,9 +272,5 @@ reduced.addEventListener('change',event=>{
 })
 document.addEventListener('visibilitychange',sync)
 window.addEventListener('resize',render)
-if(landing&&slot){
-  const resize=new ResizeObserver(render)
-  resize.observe(slot)
-  resize.observe(landing)
-}
+navigation(bindScene)
 sync()

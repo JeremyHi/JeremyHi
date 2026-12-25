@@ -8,12 +8,15 @@ function targetFromHash(): HTMLElement | null {
   return target?.classList.contains('project') ? target : null
 }
 
-function revealTarget(): void {
+export function revealTarget(): void {
   const target = targetFromHash()
-  if (!target) return
+  if (!target) {
+    if (!location.hash) document.querySelector('details[data-project-details][open]')?.closest('article')?.scrollIntoView()
+    return
+  }
   const disclosure = target.querySelector<HTMLDetailsElement>('details[data-project-details]')
   if (disclosure) setOpen(disclosure, true, false)
-  requestAnimationFrame(() => target.scrollIntoView({block: 'start', behavior: 'auto'}))
+  target.scrollIntoView({block: 'start', behavior: 'auto'})
 }
 
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
@@ -46,41 +49,38 @@ function setOpen(details: HTMLDetailsElement, open: boolean, animate = true) {
   }
 }
 
-for (const details of document.querySelectorAll<HTMLDetailsElement>('details[data-project-details]')) {
-  details.querySelector('summary')!.addEventListener('click', event => {
-    event.preventDefault()
-    setOpen(details, !details.open || details.classList.contains('closing'))
-  })
-}
-// Project URLs arrive with one disclosure already open in the HTML.
-if (location.hash) revealTarget()
-else document.querySelector('details[data-project-details][open]')?.closest('article')?.scrollIntoView()
-window.addEventListener('hashchange', revealTarget)
-
-// Track a single highlight per glass panel, leaving touch and reduced motion static.
-const lighting = matchMedia('(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference)')
-for (const panel of document.querySelectorAll<HTMLElement>('.work-group')) {
-  let frame = 0
-  let x = 0, y = 0
-  function clearLight() {
-    cancelAnimationFrame(frame)
-    frame = 0
-    panel.classList.remove('is-lit')
-  }
-  panel.addEventListener('pointermove', event => {
-    if (!lighting.matches || event.pointerType === 'touch') return
-    x = event.clientX
-    y = event.clientY
-    if (frame) return
-    frame = requestAnimationFrame(() => {
-      frame = 0
-      const rect = panel.getBoundingClientRect()
-      panel.style.setProperty('--light-x', (x - rect.left) + 'px')
-      panel.style.setProperty('--light-y', (y - rect.top) + 'px')
-      panel.classList.add('is-lit')
+export function initAccordion() {
+  for (const details of document.querySelectorAll<HTMLDetailsElement>('details[data-project-details]')) {
+    details.querySelector('summary')!.addEventListener('click', event => {
+      event.preventDefault()
+      setOpen(details, !details.open || details.classList.contains('closing'))
     })
-  })
-  panel.addEventListener('pointerleave', clearLight)
-  panel.addEventListener('pointercancel', clearLight)
-  lighting.addEventListener('change', clearLight)
+  }
+  // Track a single highlight per glass panel, leaving touch and reduced motion static.
+  const lighting = matchMedia('(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference)')
+  for (const panel of document.querySelectorAll<HTMLElement>('.work-group')) {
+    let frame = 0
+    let x = 0, y = 0
+    function clearLight() {
+      cancelAnimationFrame(frame)
+      frame = 0
+      panel.classList.remove('is-lit')
+    }
+    panel.addEventListener('pointermove', event => {
+      if (!lighting.matches || event.pointerType === 'touch') return
+      x = event.clientX
+      y = event.clientY
+      if (frame) return
+      frame = requestAnimationFrame(() => {
+        frame = 0
+        const rect = panel.getBoundingClientRect()
+        panel.style.setProperty('--light-x', (x - rect.left) + 'px')
+        panel.style.setProperty('--light-y', (y - rect.top) + 'px')
+        panel.classList.add('is-lit')
+      })
+    })
+    panel.addEventListener('pointerleave', clearLight)
+    panel.addEventListener('pointercancel', clearLight)
+    lighting.addEventListener('change', clearLight)
+  }
 }

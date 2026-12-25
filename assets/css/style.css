@@ -56,6 +56,7 @@ nav,.base,.section-header,.featured-project{display:flex;align-items:center}
 nav{gap:clamp(18px,3vw,50px);font-weight:500}
 nav a{padding:10px 0}
 svg{fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;width:17px;height:17px}
+#shell:not(.landing){display:contents}
 .main-content{flex:1;display:flex;flex-direction:column;outline:none}
 .home-page{flex:1;display:flex;flex-direction:column;--scene-space:max(318px,37svh)}
 .hero{isolation:isolate;text-align:center;padding-top:1svh;font-size:clamp(16px,1.35vw,22px);line-height:1.55;letter-spacing:-.018em}
