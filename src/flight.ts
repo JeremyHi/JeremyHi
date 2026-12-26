@@ -1,3 +1,4 @@
+import {traffic} from './traffic'
 import {reflections} from './reflections'
 import {navigation} from './navigation'
 import {zoomLayer,hasAtlasFace,type Crop} from './zoom'
@@ -57,6 +58,12 @@ const refreshZoom=zoomLayer(canvas,()=>{
     void requestDetail(engine,crop)
   }}
 },releaseDetail)
+const harbor=traffic()
+let home=false
+function syncTraffic(){
+  harbor.enable(home&&ready&&!paused&&!story?.open&&!document.hidden&&!staticMode,
+    !home||!ready||document.hidden||staticMode)
+}
 let story:HTMLDialogElement|undefined
 let storyTime:HTMLTimeElement|null=null
 function animate(now:number){
@@ -67,11 +74,12 @@ function animate(now:number){
     // Never catch up with a jump after scrolling or returning to the page.
     if(lastFrame)seconds+=Math.min(now-lastFrame,100)/1000
     lastFrame=now
-    gpu.waves(activeView,light,seconds)
+    gpu.waves(activeView,light,seconds,harbor.frame())
   }
   frame=requestAnimationFrame(animate)
 }
 function schedule(){
+  syncTraffic()
   if(!frame&&ready&&!paused&&!story?.open&&!document.hidden&&!staticMode){
     lastFrame=0
     frame=requestAnimationFrame(animate)
@@ -91,9 +99,11 @@ window.addEventListener('scroll',()=>{resumeAt=performance.now()+380},{passive:t
 
 function bindScene(){
   glass.mount()
-  if(document.querySelector('.landing')){
+  home=!!document.querySelector('.landing')
+  if(home){
     if(!waterToggle){
       story=sceneStory(schedule)
+      story?.addEventListener('toggle',syncTraffic)
       storyTime=document.querySelector('.scene-time')
       if(storyTime&&clock.dateTime){
         storyTime.textContent=format.format(new Date(clock.dateTime))
@@ -107,7 +117,11 @@ function bindScene(){
         schedule()
       })
     }
-  }else if(story?.open)story.close()
+  }else{
+    if(story?.open)story.close()
+    if(ready&&gpu)gpu.waves(activeView,light,seconds,[])
+  }
+  syncTraffic()
   if(waterToggle)waterToggle.hidden=!ready
 }
 function smooth(a:number,b:number,x:number){
@@ -136,6 +150,7 @@ function update(){
 // Camera framing depends only on the fixed viewport. Navigation and
 // scrolling never measure foreground content or invalidate the city pass.
 function render(){
+  if(!ready)syncTraffic()
   canvas.hidden=!ready
   if(waterToggle)waterToggle.hidden=!ready
   if(!ready||!gpu||document.hidden){refreshZoom();return}
@@ -159,6 +174,7 @@ function render(){
     glass.update(light,view)
   }catch(error){
     ready=false
+    syncTraffic()
     canvas.hidden=true
     refreshZoom()
     if(waterToggle)waterToggle.hidden=true
@@ -258,7 +274,7 @@ canvas.addEventListener('webglcontextlost',e=>{
 let timer=0
 function sync(){
   clearTimeout(timer)
-  if(document.hidden)return
+  if(document.hidden){syncTraffic();return}
   refreshSun()
   timer=window.setTimeout(sync,15000-Date.now()%15000)
 }

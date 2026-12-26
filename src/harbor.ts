@@ -13,6 +13,7 @@ layout(location=1) in vec2 texcoord;
 layout(location=2) in vec4 wall;
 layout(location=3) in float accessToSky;
 layout(location=4) in vec2 architecture;
+invariant gl_Position;
 out vec2 bays;
 uniform vec4 region;
 uniform vec4 camera; // bearing from west, focal lengths, horizon
@@ -417,6 +418,13 @@ void main(){
           if(drop<10.92)lit*=.015;
         }
       }
+      if(detailed&&(!concrete||drop>11.68)){
+        vec2 pane=vec2(fract(grid.x),1.-fract(grid.y)/.70);
+        vec2 footprint=max(fwidth(grid),vec2(.001))/vec2(1.,.70);
+        float busy=activity(bank+id);
+        float person=figure(pane,footprint,hash(floor(grid)+id+37.),busy);
+        lit*=(.52+.48*smoothstep(.07,.28,busy))*(1.-.89*person);
+      }
       night=display(lit*(.65+.62*face));
       night+=vec3(.013,.026,.047)+vec3(.064,.102,.18)*t*(.44+up)*(1.24-.51*face);
       if(quay)night=display(tex*(.46+.39*noise(world.xz*.19)));
@@ -486,6 +494,8 @@ void main(){
       float tenant=hash(vec2(floor(wallUV.x/3.),floor(wallUV.y)+id));
       vec3 lamp=mix(vec3(1.,.69,.35),vec3(.71,.84,.97),room);
       vec3 office=lamp*smoothstep(.48,.72,tenant)*(.35+.65*room)*(1.-blind*.68);
+      float busy=activity(vec2(floor(wallUV.x/3.),floor(wallUV.y)+id));
+      office*=(.53+.47*smoothstep(.07,.29,busy))*(1.-.91*figure(aperture,footprint,room,busy));
       base=mix(vec3(.025,.041,.073)+office*1.55,glass,d)*(.46+.54*recess);
       base*=1.-(1.-trim.x*trim.y*(1.-sash))*.48*min(1.,.28/footprint.x);
     }

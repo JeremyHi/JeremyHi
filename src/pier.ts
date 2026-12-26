@@ -1,11 +1,13 @@
+import {vesselPass} from './vessel-pass'
+import type {Vehicle} from './traffic'
 import type {Crop} from './zoom'
 import {city,stride} from './city'
 import {screen,project,shadow,building,sky,finish} from './harbor'
 
 export function renderer(gl:WebGL2RenderingContext,rows:number[][]){
   const full=[0,0,1,1]
-  let cw=0,ch=0
-  function program(v:string,f:string){
+  let cw=0,ch=0,roomTime=0
+  function link(v:string,f:string){
     const p=gl.createProgram()!
     for(const [type,source] of [[gl.VERTEX_SHADER,v],[gl.FRAGMENT_SHADER,f]] as const){
       const shader=gl.createShader(type)!
@@ -16,9 +18,13 @@ export function renderer(gl:WebGL2RenderingContext,rows:number[][]){
     }
     gl.linkProgram(p)
     if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p)+' '+gl.getAttachedShaders(p)?.map(s=>gl.getShaderInfoLog(s)))
+    return p
+  }
+  function program(v:string,f:string){
+    const p=link(v,f)
     const camera=gl.getUniformLocation(p,'camera'),sun=gl.getUniformLocation(p,'sun')
     const atlas=gl.getUniformLocation(p,'useDetail')
-    const clock=gl.getUniformLocation(p,'waveTime')
+    const clock=gl.getUniformLocation(p,'waveTime'),rooms=gl.getUniformLocation(p,'roomTime')
     const crop=gl.getUniformLocation(p,'region'),size=gl.getUniformLocation(p,'skySize')
     gl.useProgram(p)
     gl.uniform1i(gl.getUniformLocation(p,'occluders'),1)
@@ -34,12 +40,14 @@ export function renderer(gl:WebGL2RenderingContext,rows:number[][]){
       gl.uniform4fv(camera,view)
       gl.uniform4fv(sun,light)
       if(clock)gl.uniform1f(clock,seconds)
+      if(rooms)gl.uniform1f(rooms,roomTime)
     }
   }
   const air=program(screen,sky), towers=program(project,building), resolve=program(screen,finish)
-  const cast=program(shadow,`#version 300 es
+  const depthOnly=`#version 300 es
     precision highp float;
-    void main(){}`)
+    void main(){}`
+  const cast=program(shadow,depthOnly),surface=program(project,depthOnly)
   const mesh=city(rows)
   gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer())
   gl.bufferData(gl.ARRAY_BUFFER,mesh,gl.STATIC_DRAW)
@@ -101,13 +109,39 @@ export function renderer(gl:WebGL2RenderingContext,rows:number[][]){
   gl.readBuffer(gl.NONE)
   validate()
 
-  const cityFrame=framebuffer(),image=texture(0),depth=gl.createRenderbuffer()
+  // Keep the same Z buffer for the moving pass. Towers and bridge cables
+  // can obscure aircraft without redrawing the 775 buildings each frame.
+  const cityFrame=framebuffer(),depth=texture(6)
+  gl.texParameteri(tex,gl.TEXTURE_MIN_FILTER,gl.NEAREST)
+  gl.texParameteri(tex,gl.TEXTURE_MAG_FILTER,gl.NEAREST)
+  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,tex,depth,0)
+  const image=texture(0)
   gl.texParameteri(tex,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
   gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,tex,image,0)
-  gl.bindRenderbuffer(gl.RENDERBUFFER,depth)
-  gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,depth)
   gl.bindFramebuffer(gl.FRAMEBUFFER,null)
   let previousLight:number[]|undefined
+  let traffic:ReturnType<typeof vesselPass>|undefined
+  let previous:[number,number,number,number][]=[]
+  let actors:Vehicle[]=[]
+  function overlay(view:number[],light:number[],seconds:number){
+    if(actors.length)traffic??=vesselPass(gl,link)
+    previous=traffic?.(actors,view,light,seconds,gl.canvas.width,gl.canvas.height)??[]
+  }
+  // Early depth rejection keeps the expensive window shader off hidden
+  // elevations. The prepass uses the exact same projection, including zoom.
+  function skyline(view:number[],light:number[],seconds:number,region=full){
+    gl.enable(gl.DEPTH_TEST)
+    gl.clear(gl.DEPTH_BUFFER_BIT)
+    gl.colorMask(false,false,false,false)
+    surface(view,light,seconds,region)
+    gl.drawArrays(gl.TRIANGLES,0,mesh.length/stride)
+    gl.colorMask(true,true,true,true)
+    gl.depthFunc(gl.EQUAL)
+    towers(view,light,seconds,region)
+    gl.drawArrays(gl.TRIANGLES,0,mesh.length/stride)
+    gl.depthFunc(gl.LESS)
+    gl.disable(gl.DEPTH_TEST)
+  }
   function draw(view:number[],light:number[],seconds:number){
     const {width,height}=gl.canvas
     const bottom=Math.round(height*view[3])
@@ -121,6 +155,7 @@ export function renderer(gl:WebGL2RenderingContext,rows:number[][]){
       gl.disable(gl.DEPTH_TEST)
     }
     previousLight=light
+    roomTime=Math.floor(Date.now()/15000)*15%86400
     // Resolve the detailed skyline independently of the water. Keep the
     // resulting mip chain available for rough reflections in the final pass.
     const pixels=shadowSize===4096?15500000:7200000
@@ -130,55 +165,111 @@ export function renderer(gl:WebGL2RenderingContext,rows:number[][]){
     if(cw!==W||ch!==H){
       cw=W;ch=H
       gl.texImage2D(tex,0,gl.RGBA,cw,ch,0,gl.RGBA,gl.UNSIGNED_BYTE,null)
-      gl.bindRenderbuffer(gl.RENDERBUFFER,depth)
-      gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,cw,ch)
+      gl.activeTexture(gl.TEXTURE6)
+      gl.texImage2D(tex,0,gl.DEPTH_COMPONENT24,cw,ch,0,gl.DEPTH_COMPONENT,gl.UNSIGNED_INT,null)
+      gl.activeTexture(gl.TEXTURE0)
       validate()
     }
     gl.viewport(0,0,cw,ch)
     air(view,light)
     gl.drawArrays(gl.TRIANGLES,0,3)
-    gl.enable(gl.DEPTH_TEST)
-    gl.clear(gl.DEPTH_BUFFER_BIT)
-    towers(view,light)
-    gl.drawArrays(gl.TRIANGLES,0,mesh.length/stride)
-    gl.disable(gl.DEPTH_TEST)
-    gl.invalidateFramebuffer(gl.FRAMEBUFFER,[gl.DEPTH_ATTACHMENT])
+    skyline(view,light,seconds)
     gl.bindFramebuffer(gl.FRAMEBUFFER,null)
     gl.generateMipmap(tex)
     gl.viewport(0,0,width,height)
     resolve(view,light,seconds)
     gl.drawArrays(gl.TRIANGLES,0,3)
+    overlay(view,light,seconds)
   }
-  // Only the river changes between solar updates. The preserved front image
-  // and mipmapped skyline remain in place while we shade the water below it.
-  function waves(view:number[],light:number[],seconds:number){
+  // Restore only the previous vehicle rectangles above the animated river.
+  function waves(view:number[],light:number[],seconds:number,next:Vehicle[]){
+    actors=next
     const {width,height}=gl.canvas
     gl.enable(gl.SCISSOR_TEST)
     gl.scissor(0,0,width,Math.round(height*view[3]))
     resolve(view,light,seconds)
     gl.drawArrays(gl.TRIANGLES,0,3)
+    const shore=Math.round(height*view[3])
+    for(const [x,y,w,h] of previous){
+      const bottom=Math.max(y,shore)
+      if(y+h<=bottom)continue
+      gl.scissor(x,bottom,w,y+h-bottom)
+      gl.drawArrays(gl.TRIANGLES,0,3)
+    }
     gl.disable(gl.SCISSOR_TEST)
+    overlay(view,light,seconds)
   }
   // Borrow the default framebuffer for one synchronous crop. The full city
   // texture and shadows remain untouched. Restore before the next composite.
+  // Resolve four coverage samples at thin zoomed edges without multiplying
+  // the whole viewport allocation. Temporary color + depth stay <= 24 MiB
+  // (12 MiB on phones) and are released after the synchronous crop.
+  function zoomCity(view:number[],light:number[],seconds:number,{W,H,region}:Crop){
+    const paint=()=>{
+      air(view,light,seconds,region)
+      gl.drawArrays(gl.TRIANGLES,0,3)
+      skyline(view,light,seconds,region)
+    }
+    if(gl.getParameter(gl.MAX_SAMPLES)>=4){
+      const resolved=framebuffer(),image=gl.createRenderbuffer()
+      const frame=framebuffer(),color=gl.createRenderbuffer(),z=gl.createRenderbuffer()
+      const w=Math.min(W,innerWidth>760?1024:768),h=Math.min(H,innerWidth>760?672:448)
+      try{
+        gl.bindFramebuffer(gl.FRAMEBUFFER,resolved)
+        gl.bindRenderbuffer(gl.RENDERBUFFER,image)
+        gl.renderbufferStorage(gl.RENDERBUFFER,gl.RGBA8,w,h)
+        gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.RENDERBUFFER,image)
+        const complete=gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE
+        gl.bindFramebuffer(gl.FRAMEBUFFER,frame)
+        gl.bindRenderbuffer(gl.RENDERBUFFER,color)
+        gl.renderbufferStorageMultisample(gl.RENDERBUFFER,4,gl.RGBA8,w,h)
+        gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.RENDERBUFFER,color)
+        gl.bindRenderbuffer(gl.RENDERBUFFER,z)
+        gl.renderbufferStorageMultisample(gl.RENDERBUFFER,4,gl.DEPTH_COMPONENT24,w,h)
+        gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,z)
+        if(complete&&gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE){
+          for(let y=0;y<H;y+=h)for(let x=0;x<W;x+=w){
+            gl.bindFramebuffer(gl.FRAMEBUFFER,frame)
+            gl.viewport(-x,-y,W,H)
+            paint()
+            // WebGL requires identical bounds and formats for MSAA resolves.
+            // Only a single-sampled tile can move to the destination offset.
+            const u=Math.min(W-x,w),v=Math.min(H-y,h)
+            gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,resolved)
+            gl.blitFramebuffer(0,0,u,v,0,0,u,v,gl.COLOR_BUFFER_BIT,gl.NEAREST)
+            gl.bindFramebuffer(gl.READ_FRAMEBUFFER,resolved)
+            gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,null)
+            gl.blitFramebuffer(0,0,u,v,x,y,x+u,y+v,gl.COLOR_BUFFER_BIT,gl.NEAREST)
+          }
+          return
+        }
+      }finally{
+        gl.bindFramebuffer(gl.FRAMEBUFFER,null)
+        gl.deleteFramebuffer(resolved)
+        gl.deleteRenderbuffer(image)
+        gl.deleteFramebuffer(frame)
+        gl.deleteRenderbuffer(color)
+        gl.deleteRenderbuffer(z)
+      }
+    }
+    gl.viewport(0,0,W,H)
+    paint()
+  }
   function detail(view:number[],light:number[],seconds:number,crop:Crop,target:CanvasRenderingContext2D){
     const {W,H,region}=crop
     const canvas=gl.canvas as HTMLCanvasElement
     if(gl.isContextLost()||!gl.getContextAttributes()?.depth)throw Error('No depth buffer')
     try{
-      gl.viewport(0,0,W,H)
-      air(view,light,seconds,region)
-      gl.drawArrays(gl.TRIANGLES,0,3)
-      gl.enable(gl.DEPTH_TEST)
-      gl.clear(gl.DEPTH_BUFFER_BIT)
-      towers(view,light,seconds,region)
-      gl.drawArrays(gl.TRIANGLES,0,mesh.length/stride)
+      zoomCity(view,light,seconds,crop)
+      if(actors.length)traffic?.(actors,view,light,seconds,W,H,
+        [region[0],view[3]+region[1]*(1-view[3]),region[2],region[3]*(1-view[3])])
       target.drawImage(canvas,0,canvas.height-H,W,H,0,0,W,H)
     }finally{
       gl.disable(gl.DEPTH_TEST)
       gl.viewport(0,0,canvas.width,canvas.height)
       resolve(view,light,seconds)
       gl.drawArrays(gl.TRIANGLES,0,3)
+      overlay(view,light,seconds)
     }
   }
   return {draw,upload,waves,detail}

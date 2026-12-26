@@ -94,6 +94,39 @@ async function checkSelectedLight(page){
   assert.equal(result.draws,0,'scroll redrew the city')
 }
 
+// The static test server has no upstream feeds. Exercise the moving mesh
+// pass with two fixes in view, independently of public receiver coverage.
+async function checkTraffic(page){
+  await page.evaluate(()=>{
+    const pause=document.querySelector('#water-toggle')
+    pause.click()
+    const fetchOriginal=window.fetch
+    window.fetch=(url,opts)=>{
+      if(url!=='/api/pier-traffic')return fetchOriginal(url,opts)
+      window.trafficSignal=opts.signal
+      const feed=(h,at)=>({available:true,tracks:[[{x:-475,z:120,h,at,course:55,speed:7}]]})
+      return Promise.resolve(Response.json({now:100,ferries:feed(0,88),helicopters:feed(73,94)}))
+    }
+    const gl=document.querySelector('#flight').getContext('webgl2')
+    const draw=gl.drawArrays
+    window.movingMeshes=new Set()
+    gl.drawArrays=function(mode,start,count){
+      if(count>3&&gl.isEnabled(gl.BLEND))window.movingMeshes.add(start)
+      return draw.call(gl,mode,start,count)
+    }
+    pause.click()
+  })
+  await page.waitForFunction(()=>window.movingMeshes.size===2)
+  assert.equal(await page.$eval('.traffic-status',el=>el.textContent),'Connected to NYC Ferry and adsb.fi.')
+  assert.equal(await page.$eval('#flight',el=>el.getContext('webgl2').getError()),0)
+  await page.evaluate(()=>document.querySelector('#scene-open').click())
+  await page.waitForFunction(()=>window.trafficSignal.aborted)
+  await page.keyboard.press('Escape')
+  await page.waitForFunction(()=>!window.trafficSignal.aborted)
+  await page.evaluate(()=>document.querySelector('#water-toggle').click())
+  assert.equal(await page.evaluate(()=>window.trafficSignal.aborted),true)
+}
+
 async function testHomepageMotion(browser,base,webgl) {
   const context=await browser.createBrowserContext()
   const page=await context.newPage()
@@ -144,6 +177,7 @@ async function testHomepageMotion(browser,base,webgl) {
       assert.equal(await page.evaluate(()=>window.flashes.length),0,'canvas disappeared during transition')
       await fixedView(page,false)
     }
+    await checkTraffic(page)
   }
   await context.close()
 }
@@ -321,7 +355,7 @@ export async function testTouch(browser,base) {
 export async function testMotion(browser,base) {
   const webgl=await detectWebgl(browser)
   await testHomepageMotion(browser,base,webgl)
-  console.log('PASS: homepage WebGL motion, pause, dialog and solar texture transitions')
+  console.log('PASS: homepage WebGL motion, traffic, pause, dialog and solar texture transitions')
   return webgl
 }
 

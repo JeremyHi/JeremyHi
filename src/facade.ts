@@ -1,6 +1,33 @@
 // One cell in bays is one window by one floor. Integrate the repeating
 // opening over the pixel footprint so thin steel stops survive minification.
 export const facadeFinish=`
+uniform float roomTime;
+// Stagger changes by suite. A 90-second fade works with the existing
+// 15-second solar pass and keeps every window fixed in architectural space.
+float activity(vec2 suite){
+  float seed=hash(suite+19.);
+  float period=roomTime/600.+seed;
+  float slot=floor(period);
+  float a=hash(suite+mod(slot,144.)*3.71);
+  float b=hash(suite+mod(slot+1.,144.)*3.71);
+  return mix(a,b,smoothstep(.85,1.,fract(period)));
+}
+// Behind the glass, clip small seated and standing figures to lit rooms.
+// Anti-alias in pane coordinates and omit the silhouette when unresolved.
+float figure(vec2 pane,vec2 fw,float seed,float busy){
+  float visibility=1.-smoothstep(.18,.5,max(fw.x,fw.y));
+  if(visibility<=0.||seed<.75||busy<.48)return 0.;
+  vec2 p=pane-vec2(.26+.46*fract(seed*14.7),.09);
+  float seated=step(.87,seed);
+  p.y+=.18*seated;
+  float head=length((p-vec2(.019,.52))*vec2(.59,1.))-.059;
+  float shoulders=length(vec2(p.x*.62,p.y-.36))-.124;
+  float torso=max(abs(p.x)*.63-.088,abs(p.y-.22)-.17);
+  float legs=max(abs(abs(p.x)-.067)*.63-.029,abs(p.y-.07)-.135);
+  float sdf=min(min(head,shoulders),min(torso,legs));
+  float aa=max(.006,.5*max(fw.y,.63*fw.x));
+  return (1.-smoothstep(-aa,aa,sdf))*visibility*smoothstep(.48,.63,busy);
+}
 vec2 openingIntegral(vec2 x,vec2 size){
   return floor(x)*size+min(fract(x),size);
 }
@@ -158,12 +185,15 @@ vec3 finishBays(vec3 photo,float tile,float id,float face,float up,float dayligh
     result*=response;
   }
   if(daylight<1.){
+    float busy=activity(suite+seed);
     float occupiedFloor=smoothstep(.08,.65,floorTone);
     float occupancy=smoothstep(.47,.73,tenant)*smoothstep(.02,.36,pane)*(.28+.72*occupiedFloor);
     float on=1.-smoothstep(-6.+5.*tenant,-1.+5.*tenant,sun.x);
     vec3 lamp=mix(vec3(1.,.66,.34),vec3(.68,.813,1.),heat);
     float ceiling=opening(bays-vec2(0.,aperture.y*.26),vec2(.8,.09),fw).y;
     vec3 room=lamp*occupancy*on*(.31+.43*pane+.29*ceiling)*(1.-blind*.69);
+    float person=figure(local,fw/aperture,pane,busy);
+    room*=(.57+.43*smoothstep(.04,.29,busy))*(1.-.87*person);
     vec3 dark=vec3(.022,.041,.077)+sun.w*vec3(.063,.095,.17)*(.46+up);
     // Match the photographic offices' transfer curve. Multiplying linear
     // lamp power directly into the display colour underexposes whole suites.

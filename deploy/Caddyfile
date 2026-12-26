@@ -5,6 +5,7 @@ http://jeremyhi.us, http://www.jeremyhi.us, https://www.jeremyhi.us {
 (site) {
     root * /srv/jeremyhi.us/current
     encode zstd gzip
+    reverse_proxy /api/pier-traffic 127.0.0.1:8094
     @clean path_regexp clean ^/(contact|work|crypto|socials|work/(bcg-dappathon|cryptosym|edmunds|gemini|jhipro|mural|propheseer|propheseer-marketing))$
     @withQuery {
         path_regexp querypath ^/(contact|work|crypto|socials|work/(bcg-dappathon|cryptosym|edmunds|gemini|jhipro|mural|propheseer|propheseer-marketing))$

@@ -226,12 +226,32 @@ export function city(rows:number[][]) {
       }
       tower(416,420,.66,4)
       tower(420,429,.36,4)
-      for(const y of [420,424,429])tower(y,y+1.2,.59,5)
-      tower(430,458,.075,4)
-      tower(458,492,.045,6)
-      tower(492,540,.025,5)
-      for(let y=444;y<535;y+=14)tower(y,y+1.6,.068,4)
-      tower(540,543,.04,7)
+      // One WTC. Sweep the communications rings, stepped antenna and
+      // beacon around one axis, with a separate normal on every facet.
+      function drum(y:number,Y:number,r:number,R:number,k:number,n=24){
+        const at=(i:number,height:number,radius:number)=>{
+          const angle=i*2*Math.PI/n
+          return [x+radius*Math.cos(angle),height,z+radius*Math.sin(angle)]
+        }
+        for(let i=0;i<n;i++){
+          const angle=(i+.5)*2*Math.PI/n+Math.PI/2
+          const corners=[at(i,y,r),at(i+1,y,r),at(i+1,Y,R),at(i,Y,R)]
+          for(const j of [0,1,2,0,2,3])
+            vertices.push(...corners[j],0,0,angle,k,id,0,1,0,0)
+        }
+      }
+      for(const y of [420,424,429]){
+        drum(y,y+.87,15.9,15.9,4,40)
+        drum(y+.87,y+1.19,16,16,5,40)
+        drum(y+1.19,y+1.21,16,9,4,40)
+      }
+      for(const [lo,hi,r,R,k] of [[429,437,3.4,2.45,4],[437,458,2.45,1.75,4],
+        [458,492,1.75,1.14,6],[492,526,1.14,.86,5],[526,540,.86,.52,6],
+        [540,542,.72,.72,7],[542,543,.72,0,7]])drum(lo,hi,r,R,k)
+      for(let y=444;y<535;y+=14){
+        const r=2.7-(y-444)*.017
+        drum(y,y+1.1,r,r,4,16)
+      }
       for(const sign of [-1,1]){
         for(const i of [0,1,2,0,2,3]){
           vertices.push(x+(i<2?sign*14:0)+(i===1||i===2?.42:0),i<2?430:479,z,0,0,0,4,id,0,1,0,0)
@@ -612,8 +632,22 @@ export function city(rows:number[][]) {
   for(const t of [0,486]){
     beam(t,0,-6,26,47,15,10)
     for(const u of [-16,0,16])beam(t,u,15,14,6,82,10)
-    for(const u of [-8,8])for(let j=0;j<13;j++){
-      for(const sign of [-1,1])beam(t,u+sign*(5-j*.19),58+j,14,.8+j*.38,71,10)
+    // Pointed stone arches. Join the front and rear curves with a
+    // continuous soffit rather than stacking horizontal masonry blocks.
+    for(const u of [-8,8])for(const sign of [-1,1]){
+      const arch=(j:number,face:number,top:boolean)=>{
+        const f=j/28
+        const [x,z]=point(t+face*7,u+sign*5*(1-f*f))
+        return [x,top?71:58+13*f,z]
+      }
+      for(let j=0;j<28;j++){
+        for(const face of [-1,1]){
+          const corners=[arch(j,face,false),arch(j+1,face,false),arch(j+1,face,true),arch(j,face,true)]
+          for(const i of [0,1,2,0,2,3])vertices.push(...corners[i],0,0,-.692+face*Math.PI/2,10,3,0,1,0,0)
+        }
+        const underside=[arch(j,-1,false),arch(j,1,false),arch(j+1,1,false),arch(j+1,-1,false)]
+        for(const i of [0,1,2,0,2,3])vertices.push(...underside[i],0,0,-.692,17,3,0,1,0,0)
+      }
     }
     beam(t,0,71,14,38,81,10)
     for(const u of [-19,19])for(const x of [-6,0,6])beam(t+x,u,14,1.7,1.5,80,10)

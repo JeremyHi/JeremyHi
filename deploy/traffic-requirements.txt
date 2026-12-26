@@ -1,0 +1,2 @@
+gtfs-realtime-bindings==3.0.0
+protobuf==7.37.1

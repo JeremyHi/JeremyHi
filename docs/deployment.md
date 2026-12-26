@@ -10,6 +10,30 @@ Administer with `ssh ionos` and `sudo -n`. Caddy serves /srv/jeremyhi.us/current
 
 The non-sudo site-deploy account owns /srv/jeremyhi.us and its staging and releases directories. Include it in SSH AllowUsers. Install its dedicated public key with the prefix `restrict,command="/usr/local/bin/publish-jeremyhi"` in authorized_keys. In the master-only GitHub production environment set IONOS_HOST to the VPS address, IONOS_KNOWN_HOSTS to the verified SSH host entry and IONOS_DEPLOY_KEY to the matching private key. Rotate by testing a second restricted key before removing the old one.
 
+## Pier 1 traffic relay
+
+Live vehicle positions require a one-time server setup separate from the static release. Both upstreams are fixed in `deploy/traffic.py`. The relay listens on 127.0.0.1 only. Keep the [adsb.fi attribution and personal-use terms](https://github.com/adsbfi/opendata#terms) with the site. No API keys or visitor coordinates are needed.
+
+From a reviewed checkout on the host with Python 3.10+ and venv available, install the relay outside the document root. Repeat the install and restart after relay changes.
+
+```sh
+sudo install -d -m 0755 /opt/jeremyhi-traffic
+sudo install -m 0644 deploy/traffic.py /opt/jeremyhi-traffic/
+sudo python3 -m venv /opt/jeremyhi-traffic/venv
+sudo /opt/jeremyhi-traffic/venv/bin/python -m pip install -r deploy/traffic-requirements.txt
+sudo install -m 0644 deploy/jeremyhi-traffic.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable jeremyhi-traffic
+sudo systemctl restart jeremyhi-traffic
+curl -fsS http://127.0.0.1:8094/api/pier-traffic
+sudo caddy validate --config deploy/Caddyfile --adapter caddyfile
+sudo install -m 0644 deploy/Caddyfile /etc/caddy/Caddyfile
+sudo systemctl reload caddy
+curl -fsS https://jeremyhi.us/api/pier-traffic
+```
+
+Check `now` against Unix time and check `ferries.available` and `helicopters.available`. An empty tracks list is normal at quiet times. Check `journalctl -u jeremyhi-traffic` on failure. The relay backs off a failed source for 30 seconds. The browser stops showing stale reports and keeps the solar skyline running. To remove the integration, revert the Caddy route and reload before disabling the service.
+
 ## Recovery
 
 The publisher switches the current symlink atomically and restores the prior release on local HTTP check failure. It retains five successful releases. List them with `ssh ionos 'ls -lt /srv/jeremyhi.us/releases'`. To restore one, replace SHA below with its full commit ID.
