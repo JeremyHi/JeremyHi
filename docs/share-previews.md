@@ -4,7 +4,7 @@ Choose a page or thumbnail to open its current share link. Each version changes 
 
 | Page | Full JPEG | Message preview |
 | --- | --- | --- |
-| [Jeremy Hi](https://jeremyhi.us/?v=0d8293551b) | [day](https://jeremyhi.us/assets/og/pier-home.55aaa3b332e4e048.jpg) | [<img width="280" alt="Jeremy Hi · Software engineer & builder" src="../assets/og/pier-home.jpg">](https://jeremyhi.us/?v=0d8293551b) |
+| [Jeremy Hi](https://jeremyhi.us/?v=2d89a30138) | [day](https://jeremyhi.us/assets/og/pier-home.55aaa3b332e4e048.jpg) | [<img width="280" alt="Jeremy Hi · Software engineer & builder" src="../assets/og/pier-home.jpg">](https://jeremyhi.us/?v=2d89a30138) |
 | [Work](https://jeremyhi.us/work/?v=9d0434a786) | [blue](https://jeremyhi.us/assets/og/pier-work.b78c723e44ef47e2.jpg) | [<img width="280" alt="Work · Payments, developer tools and products" src="../assets/og/pier-work.jpg">](https://jeremyhi.us/work/?v=9d0434a786) |
 | [Contact](https://jeremyhi.us/contact/?v=c7ae209d05) | [day](https://jeremyhi.us/assets/og/pier-contact.b49c85b8aa998a07.jpg) | [<img width="280" alt="Contact · Work, collaborations or a quick hello" src="../assets/og/pier-contact.jpg">](https://jeremyhi.us/contact/?v=c7ae209d05) |
 | [Socials](https://jeremyhi.us/socials/?v=ac912fc370) | [night](https://jeremyhi.us/assets/og/pier-socials.a2f1b2dc3f0a0573.jpg) | [<img width="280" alt="Socials · GitHub, X and Indie Hackers" src="../assets/og/pier-socials.jpg">](https://jeremyhi.us/socials/?v=ac912fc370) |
