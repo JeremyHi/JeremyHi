@@ -24,6 +24,36 @@ vec3 waterfront(float k,vec3 ambient,vec3 beam,float direct,float alt,float face
   vec3 sky=ambient+vec3(.13,.16,.19)*day;
   vec3 top=sky+beam*lit*.68,side=sky*(.54+.28*face)+beam*direct*.57;
   vec3 warm=vec3(1.,.73,.41)*night;
+  if(k>=36.){
+    // Exposed rolled sections: seams, two rows of fasteners and a brighter
+    // flange along each web. Integrate features under a pixel at distance.
+    vec2 fw=max(fwidth(p),vec2(.0001));
+    float grain=noise(p*vec2(2.,13.));
+    if(k==41.){
+      float row=floor(y/.58);
+      vec2 masonry=vec2(p.x/1.36+.5*mod(row,2.),y/.58);
+      float mortar=max(joint(masonry.x,.014),joint(masonry.y,.02));
+      vec3 stone=mix(vec3(.53,.48,.43),vec3(.77,.72,.62),hash(floor(masonry)));
+      return stone*side*(weather-.26*mortar)*(.46+.54*smoothstep(0.,5.,y))+warm*.05;
+    }
+    if(k==38.)return top*vec3(.25,.23,.22)*(.91-.36*joint(p.x/.52,.24));
+    vec3 paint=mix(vec3(.109,.248,.337),vec3(.36,.535,.653),step(.5,mod(k,2.)));
+    if(k==42.){
+      float rib=joint(p.x/.74,.056);
+      float lamp=exp(-.13*abs(y-16.))+exp(-.12*abs(95.-y));
+      paint*=.82+.44*rib-.17*joint((p.x+.13)/.74,.08);
+      paint+=vec3(.15,.23,.29)*lamp;
+    }
+    float edge=joint(p.y/.8,.055),plate=joint(p.x/3.,.008);
+    float bolt=length((fract(p/vec2(.26,.8))-.5)*vec2(.26,.8));
+    float rivet=(1.-smoothstep(.021,.032+.3*fw.x,bolt))*min(1.,.047/max(fw.x,fw.y));
+    if(k==40.)paint=vec3(.545,.624,.665)*(.78+.23*joint(p.x/.34,.2));
+    float wallLight=abs(dot(vec2(sin(facade.x),-cos(facade.x)),vec2(-cos(sun.y),sin(sun.y))));
+    vec3 steel=paint*(ambient*(.92+.21*face)+beam*(.23*lit+wallLight*.57));
+    float spot=exp(-abs(y-47.)*.29)+.72*exp(-abs(y-99.)*.28)+.47*exp(-abs(y-15.)*.18);
+    return steel*(.73+.34*weather+.12*grain+.19*edge-.18*plate+.29*rivet)
+      +warm*spot*(.18+.075*grain)+vec3(.044,.079,.119)*night;
+  }
   if(k==22.)return vec3(.24,.25,.28)*weather*top;
   if(k==23.){
     float lane=joint((p.y+1.)/3.,.016)*smoothstep(.2,.24,fract(p.x/9.));

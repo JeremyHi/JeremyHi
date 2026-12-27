@@ -1,5 +1,6 @@
 import {camera,riverView} from './river'
 import {traffic} from './traffic'
+import {subway} from './trains'
 import {reflections} from './reflections'
 import {navigation} from './navigation'
 import {zoomLayer,hasAtlasFace,type Crop} from './zoom'
@@ -30,8 +31,8 @@ function releaseDetail(){
   if(detailOwner&&detailOwner===gpu)detailOwner.upload(5)
   detailOwner=undefined
 }
-async function requestDetail(engine:NonNullable<typeof gpu>,crop:Crop){
-  if(innerWidth>760||light[2]<=0||crop.region[2]>.36||!hasAtlasFace(crop,activeView)){
+async function requestDetail(engine:NonNullable<typeof gpu>,crop?:Crop){
+  if(innerWidth>760||light[2]<=0||crop&&(crop.region[2]>.36||!hasAtlasFace(crop,activeView))){
     releaseDetail()
     return
   }
@@ -45,7 +46,8 @@ async function requestDetail(engine:NonNullable<typeof gpu>,crop:Crop){
       if(request.signal.aborted||engine!==gpu||!ready||staticMode)return
       engine.upload(5,image)
       detailOwner=engine
-      refreshZoom()
+      if(viewer?.open){if(!viewer.moving&&!viewer.paused)redraw()}
+      else refreshZoom()
     }finally{image.close()}
   }catch(error){
     if(!request.signal.aborted)console.warn(String(error))
@@ -58,8 +60,9 @@ const refreshZoom=zoomLayer(canvas,()=>{
     engine.detail(activeView,light,seconds,crop,target)
     void requestDetail(engine,crop)
   }}
-},releaseDetail)
+},()=>{if(!viewer?.open||!viewer.zoomed)releaseDetail()})
 const harbor=traffic()
+const railway=subway()
 let home=false
 let viewer:ReturnType<typeof riverView>|undefined
 let pierView:number[]=[],aspect=1,quality=1,lateFrames=0
@@ -67,18 +70,23 @@ function stopped(){
   return viewer?.open?viewer.paused:paused
 }
 function toggleViewer(){
-  lastFrame=resumeAt=lateFrames=0
+  resumeAt=lateFrames=0
+  if(viewer?.open&&gpu&&viewer.zoomed)void requestDetail(gpu)
   if(!viewer?.open)quality=1
   render()
   schedule()
 }
 function redraw(){
   if(!gpu)return
-  const rise=viewer?.open?camera(pierView,aspect,viewer.shot):undefined
+  const rise=viewer?.open?camera(pierView,aspect,viewer.shot,viewer.zoom):undefined
   activeView=rise?.view??pierView
-  gpu.draw(activeView,light,seconds,home?harbor.frame():[],rise?.eye,viewer?.open&&viewer.moving?quality:0)
+  // Leave headroom for the additional bridge geometry on mobile while
+  // sweeping over the river. Restore supersampling once the lens settles.
+  const scale=viewer?.open&&viewer.moving?Math.min(quality,viewer.bridge&&innerWidth<=760?.86:1):0
+  gpu.draw(activeView,light,seconds,home?harbor.frame():[],rise?.eye,scale,railway.frame())
 }
 function syncTraffic(){
+  railway.enable(!!(home&&ready&&viewer?.open&&viewer.bridge&&!stopped()&&!document.hidden&&!staticMode))
   harbor.enable(home&&ready&&!stopped()&&!story?.open&&!document.hidden&&!staticMode,
     !home||!ready||document.hidden||staticMode)
 }
@@ -103,7 +111,11 @@ function animate(now:number){
         lateFrames=0
       }
       redraw()
-    }else gpu.waves(activeView,light,seconds,home?harbor.frame():[])
+      if(!viewer.moving){
+        if(!viewer.zoomed)releaseDetail()
+        syncTraffic()
+      }
+    }else gpu.waves(activeView,light,seconds,home?harbor.frame():[],railway.frame())
   }
   frame=requestAnimationFrame(animate)
 }
@@ -199,9 +211,8 @@ function render(){
   if(key===lastKey){schedule();return}
   if(canvas.width!==W||canvas.height!==H){canvas.width=W;canvas.height=H}
   try{
-    // Link both vehicle programs in the opening hold, before the first
-    // report can trigger shader compilation halfway through the climb.
-    if(viewer?.open)gpu.prepareTraffic()
+    // Compile all traffic programs before any camera starts travelling.
+    if(viewer?.open)gpu.prepareTraffic(true)
     pierView=view
     aspect=w/h
     redraw()

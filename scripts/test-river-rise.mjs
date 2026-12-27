@@ -22,6 +22,12 @@ export async function testRiverRise(browser,base){
       }
       const fetchOriginal=window.fetch
       window.fetch=(url,options)=>{
+        if(url==='/api/pier-traffic?trains=1'){
+          window.railSignal=options.signal
+          return Promise.resolve(Response.json({now:1000,groups:[{timestamp:999,reports:[
+            {origin:'R30N',destination:'Q01N',route:'Q',at:755,arrival:1220}
+          ]},null]}))
+        }
         if(url!=='/api/pier-traffic')return fetchOriginal(url,options)
         window.relay=options.signal
         const feed={available:true,tracks:[]}
@@ -72,8 +78,20 @@ export async function testRiverRise(browser,base){
     assert.ok(Math.abs(await page.evaluate(()=>scrollY)-y)<=1)
     assert.equal(await page.$eval('#water-toggle',el=>el.textContent),'Resume water')
     await page.tap('#river-rise')
+    assert.equal(await page.evaluate(()=>!!window.railSignal),false,'extra feed requested outside bridge')
+    await pick('bridge')
+    await page.waitForFunction(()=>document.querySelector('#rail-status').textContent.includes('Q · Estimated'))
+    assert.equal(await selected(),'bridge')
+    assert.equal(await page.$eval('[data-zoom="-1"]',el=>el.disabled),true)
+    await page.tap('[data-zoom="1"]')
+    assert.equal(await page.$eval('[data-zoom="-1"]',el=>el.disabled),false)
+    await page.tap('#river-pause')
+    assert.equal(await page.evaluate(()=>window.railSignal.aborted),true)
+    await page.tap('#river-pause')
+    await page.waitForFunction(()=>!window.railSignal.aborted)
     await page.goBack()
     await page.waitForSelector('#river-view:not([open])')
+    assert.equal(await page.evaluate(()=>window.railSignal.aborted),true)
     await page.goForward()
     await page.waitForSelector('#river-view[open]')
     await page.tap('#river-close')

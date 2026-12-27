@@ -12,6 +12,7 @@ from google.transit.gtfs_realtime_pb2 import FeedMessage
 
 FERRIES = 'https://nycferry.connexionz.net/rtt/public/utility/gtfsrealtime.aspx/vehicleposition'
 AIRCRAFT = 'https://opendata.adsb.fi/api/v3/lat/40.7015/lon/-73.9974/dist/3'
+SUBWAY = 'https://api-endpoint.mta.info/Dataservice/mtagtfsfeeds/nyct%2Fgtfs-'
 
 
 def finite(value):
@@ -109,18 +110,93 @@ class Feed:
             return dict(available=self.available, tracks=list(self.tracks.values()))
 
 
+def crossings(data, now):
+    """Return source observations, not synthetic coordinates or train IDs."""
+    feed = FeedMessage.FromString(data)
+    stamp = feed.header.timestamp
+    if not -3 <= now - stamp < 60 or feed.header.incrementality:
+        raise ValueError('Need a fresh full subway feed')
+    updates, delayed = {}, set()
+    for e in feed.entity:
+        if e.HasField('alert'):
+            delayed.update(i.trip.trip_id for i in e.alert.informed_entity)
+        if e.HasField('trip_update'):
+            u = e.trip_update
+            if u.trip.trip_id in updates or e.is_deleted:
+                delayed.add(u.trip.trip_id)
+            updates[u.trip.trip_id] = u
+    reports = []
+    for e in feed.entity:
+        if not e.HasField('vehicle') or e.is_deleted:
+            continue
+        v = e.vehicle
+        trip = v.trip
+        route = trip.route_id
+        u = updates.get(trip.trip_id)
+        if (not trip.trip_id or not trip.start_date or trip.trip_id in delayed or
+                not u or u.trip.start_date != trip.start_date or u.trip.route_id != route or
+                trip.schedule_relationship or u.trip.schedule_relationship or
+                route not in ('B', 'D', 'N', 'Q') or not u.stop_time_update):
+            continue
+        # NYCT keeps the last station event in VehiclePosition. A trip still
+        # listing that stop first has no evidence of departure. Never search
+        # ahead past a tunnel stop, skip or canceled service.
+        nxt = u.stop_time_update[0]
+        if (v.current_status != v.STOPPED_AT or nxt.schedule_relationship or
+                not v.timestamp or v.timestamp > stamp or not nxt.HasField('arrival')):
+            continue
+        a, b = v.stop_id, nxt.stop_id
+        city = 'D22' if route in ('B', 'D') else 'Q01'
+        south = a == city+'S' and b in ('R30S', 'R31S')
+        north = b == city+'N' and a in ('R30N', 'R31N')
+        if not (north or south):
+            continue
+        arrival = nxt.arrival.time
+        if not 240 <= arrival-v.timestamp <= 840 or arrival <= stamp:
+            continue
+        reports.append(dict(route=route, origin=a, destination=b, at=v.timestamp, arrival=arrival))
+    return dict(timestamp=stamp, reports=reports)
+
+
+class Subway:
+    def __init__(self, group):
+        self.url = SUBWAY + group
+        self.lock = Lock()
+        self.next_poll = 0
+        self.result = None
+
+    def snapshot(self):
+        with self.lock:
+            if monotonic() >= self.next_poll:
+                try:
+                    self.result = crossings(read(self.url), time())
+                except Exception as error:
+                    logging.warning('Subway feed unavailable (%s)', type(error).__name__)
+                    self.result = None
+                self.next_poll = monotonic() + (12 if self.result else 30)
+            if self.result and time() - self.result['timestamp'] < 60:
+                return self.result
+            return None
+
+
 water = Feed(FERRIES, ferries, 40)
 air = Feed(AIRCRAFT, helicopters, 20)
 workers = ThreadPoolExecutor(max_workers=2)
+rail = [Subway('bdfm'), Subway('nqrw')]
+rail_workers = ThreadPoolExecutor(max_workers=2)
 
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.path != '/api/pier-traffic':
+        if self.path == '/api/pier-traffic?trains=1':
+            groups = list(rail_workers.map(Subway.snapshot, rail))
+            result = dict(now=time(), groups=groups)
+        elif self.path == '/api/pier-traffic':
+            boats, flights = workers.map(Feed.snapshot, [water, air])
+            result = dict(now=time(), ferries=boats, helicopters=flights)
+        else:
             return self.send_error(404)
-        boats, flights = workers.map(Feed.snapshot, [water, air])
-        body = json.dumps(dict(now=time(), ferries=boats, helicopters=flights),
-                          allow_nan=False, separators=(',', ':')).encode()
+        body = json.dumps(result, allow_nan=False, separators=(',', ':')).encode()
         self.send_response(200)
         self.send_header('Content-Type', 'application/json')
         self.send_header('Cache-Control', 'no-store')

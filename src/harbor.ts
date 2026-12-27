@@ -108,7 +108,8 @@ void main(){
   col+=sqrt(beam)*(.012/(.008+radius));
   // The mask stores cloud coverage and lightness. Project on a hemisphere
   // using ray azimuth and elevation so portrait crops see the same cloud deck.
-  vec2 cloudPatch=texture(clouds,vec2(.5+(x-radians(41.))/3.141593,min(.662,(1.-a/1.22718)*.666667))).rg;
+  float azimuth=abs(.5+(x-radians(41.))/3.141593);
+  vec2 cloudPatch=texture(clouds,vec2(azimuth,min(.662,(1.-a/1.22718)*.666667))).rg;
   float cloud=smoothstep(.115,.93,cloudPatch.x);
   float lift=clamp(cloudPatch.y/max(.02,cloudPatch.x),0.,1.);
   float warmth=gold*pow(g,.5);
@@ -630,7 +631,10 @@ vec3 river(vec2 direction,float down,float forward,float coastHeight){
   float distanceToEye=scale*length(direction);
   float footprint=distanceToEye*scale/(observer.y*camera.z*riverScale.y);
   vec2 point=observer.xz+direction*min(scale,9000.);
-  vec2 drift=swellSlope(point,footprint);
+  // Cross currents refract the regular wave sets in the channel. Deform
+  // their phase in river metres so crossing crests never form a rigid grid.
+  vec2 currents=vec2(noise(point*.057),noise(point.yx*.079+17.))-.5;
+  vec2 drift=swellSlope(point+currents*6.2,footprint);
   vec2 along=vec2(.707107,.707107),across=vec2(.707107,-.707107);
   vec2 p=vec2(dot(point,along),dot(point,across));
   float time=waveTime;

@@ -75,6 +75,7 @@
   <div class="scene-note">
     <dialog id="river-view" aria-label="Explore the Skyline">
       <div class="river-controls">
+        <output id="rail-status" hidden></output>
         <button type="button" id="river-pause" aria-label="Pause scene" title="Pause scene">
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>
         </button>
@@ -82,6 +83,11 @@
           <button type="button" data-view="pier" aria-pressed="true" autofocus>Pier 1</button>
           <button type="button" data-view="rise" aria-pressed="false">River rise</button>
           <button type="button" data-view="landing" aria-pressed="false">Pier 11</button>
+          <button type="button" data-view="bridge" aria-pressed="false">Manhattan Bridge</button>
+        </div>
+        <div class="river-zoom" role="group" aria-label="Camera zoom">
+          <button type="button" data-zoom="-1" aria-label="Zoom out" title="Zoom out" disabled><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+          <button type="button" data-zoom="1" aria-label="Zoom in" title="Zoom in"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
         </div>
         <button type="button" id="river-close" aria-label="Close skyline view">
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>
@@ -123,6 +129,7 @@
               <h3>Ripples on the East River</h3>
               <p>The river reflects the skyline your browser draws in WebGL. Three crossing waves break the reflected lights into moving streaks.</p>
               <p>When they’re in view, ferries and helicopters follow recent positions from <a href="https://www.ferry.nyc/developer-tools/">NYC Ferry</a> and <a href="https://adsb.fi/">adsb.fi</a>. Positions are approximate, with about a 20-second delay for ferries and 12 seconds for helicopters. <span class="traffic-status"></span></p>
+              <p>On the Manhattan Bridge, I estimate subway crossings from station reports and predicted arrivals collected on my server from the <a href="https://www.mta.info/developers">MTA</a>. Trains can cross earlier or later, and some trips may be missing.</p>
             </div>
           </section>
           <details class="scene-credits">

@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {city,stride} from '../../src/city.ts'
+import {bridge,railHeight} from '../../src/bridge.ts'
 
 const rows=JSON.parse(await readFile(new URL('../../assets/scenes/pier.json',import.meta.url)))
 assert.equal(rows.length,775)
@@ -67,6 +68,12 @@ for(let i=0;i<mesh.length;i+=stride*3){
 assert.equal(panes.get(30),16,'two visible walls on each of eight 120 Wall tiers')
 assert.equal(panes.get(51),7,'seven 70 Pine tiers')
 assert(mesh.length/(stride*3)<80000,'review the Pier 1 geometry budget')
+const rail=bridge()
+assert.ok(rail.every(Number.isFinite)&&rail.length%(stride*3)===0)
+assert.ok(rail.length/(stride*3)<44000,'review the additional bridge geometry budget')
+assert.equal(railHeight(224),railHeight(-224))
+assert.ok(railHeight(224)>42&&railHeight(224)<railHeight(0))
+console.log(rail.length/(stride*3),'additional bridge and riverbank triangles')
 
 // Count the precast trim independently from other roofs. Four mechanical
 // bands include two concrete bands and two shadow strips. The cap and

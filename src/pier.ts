@@ -3,6 +3,9 @@ import {vesselPass} from './vessel-pass'
 import type {Vehicle} from './traffic'
 import type {Crop} from './zoom'
 import {city,stride} from './city'
+import {bridge} from './bridge'
+import {railPass} from './rail-pass'
+import type {Train} from './trains'
 import {screen,project,shadow,building,sky,finish} from './harbor'
 
 export function renderer(gl:WebGL2RenderingContext,rows:number[][]){
@@ -41,7 +44,7 @@ export function renderer(gl:WebGL2RenderingContext,rows:number[][]){
     return (view:number[],light:number[],seconds=0,region=full)=>{
       gl.useProgram(p)
       const reflected=region===reflection
-      if(atlas)gl.uniform1i(atlas,+(region!==full&&!reflected&&hasDetail))
+      if(atlas)gl.uniform1i(atlas,+(!reflected&&hasDetail))
       if(mirror)gl.uniform1i(mirror,+reflected)
       if(water)gl.uniform2f(water,reflection[3],gl.canvas.height)
       if(crop)gl.uniform4fv(crop,region)
@@ -59,9 +62,13 @@ export function renderer(gl:WebGL2RenderingContext,rows:number[][]){
     precision highp float;
     void main(){}`
   const cast=program(shadow,depthOnly),surface=program(project,depthOnly)
-  const mesh=city(rows)
+  const mesh=city(rows),crossing=bridge()
+  const cityCount=mesh.length/stride,total=cityCount+crossing.length/stride
+  let count=cityCount
   gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer())
-  gl.bufferData(gl.ARRAY_BUFFER,mesh,gl.STATIC_DRAW)
+  gl.bufferData(gl.ARRAY_BUFFER,mesh.byteLength+crossing.byteLength,gl.STATIC_DRAW)
+  gl.bufferSubData(gl.ARRAY_BUFFER,0,mesh)
+  gl.bufferSubData(gl.ARRAY_BUFFER,mesh.byteLength,crossing)
   for(const [location,size,offset] of [[0,3,0],[1,2,3],[2,4,5],[3,1,9],[4,2,10]]){
     gl.enableVertexAttribArray(location)
     gl.vertexAttribPointer(location,size,gl.FLOAT,false,stride*4,offset*4)
@@ -164,12 +171,16 @@ export function renderer(gl:WebGL2RenderingContext,rows:number[][]){
   gl.bindFramebuffer(gl.FRAMEBUFFER,null)
   let previousLight:number[]|undefined
   let traffic:ReturnType<typeof vesselPass>|undefined
+  let railway:ReturnType<typeof railPass>|undefined
+  let trains:Train[]=[]
   let previous:[number,number,number,number][]=[]
   let actors:Vehicle[]=[]
-  function prepareTraffic(){
+  function prepareTraffic(rail=false){
     traffic??=vesselPass(gl,link)
+    if(rail)railway??=railPass(gl,link)
   }
   function overlay(view:number[],light:number[],seconds:number){
+    if(count===total&&trains.length)railway?.(trains,eye,view,light)
     if(actors.length)prepareTraffic()
     previous=traffic?.(actors,view,eye,cityBase,light,seconds,gl.canvas.width,gl.canvas.height)??[]
   }
@@ -180,17 +191,22 @@ export function renderer(gl:WebGL2RenderingContext,rows:number[][]){
     gl.clear(gl.DEPTH_BUFFER_BIT)
     gl.colorMask(false,false,false,false)
     surface(view,light,seconds,region)
-    gl.drawArrays(gl.TRIANGLES,0,mesh.length/stride)
+    gl.drawArrays(gl.TRIANGLES,0,count)
     gl.colorMask(true,true,true,true)
     gl.depthFunc(gl.EQUAL)
     towers(view,light,seconds,region)
-    gl.drawArrays(gl.TRIANGLES,0,mesh.length/stride)
+    gl.drawArrays(gl.TRIANGLES,0,count)
     gl.depthFunc(gl.LESS)
     gl.disable(gl.DEPTH_TEST)
   }
-  function draw(view:number[],light:number[],seconds:number,next:Vehicle[],position=pierEye,quality=0){
+  function draw(view:number[],light:number[],seconds:number,next:Vehicle[],position=pierEye,quality=0,rail:Train[]=[]){
     actors=next
+    trains=rail
     eye=position
+    // The other three shots look west from the original Pier 1 longitude
+    // or beyond it. Skip the eastern bank and suspension span there.
+    const visible=eye[0]>pierEye[0]?total:cityCount
+    if(visible!==count){count=visible;previousLight=undefined}
     cityBase=eye===pierEye?view[3]:0
     const {width,height}=gl.canvas
     const bottom=Math.round(height*cityBase)
@@ -200,7 +216,7 @@ export function renderer(gl:WebGL2RenderingContext,rows:number[][]){
       gl.enable(gl.DEPTH_TEST)
       gl.clear(gl.DEPTH_BUFFER_BIT)
       cast(view,light)
-      gl.drawArrays(gl.TRIANGLES,0,mesh.length/stride)
+      gl.drawArrays(gl.TRIANGLES,0,count)
       gl.disable(gl.DEPTH_TEST)
     }
     previousLight=light
@@ -231,8 +247,11 @@ export function renderer(gl:WebGL2RenderingContext,rows:number[][]){
     overlay(view,light,seconds)
   }
   // Restore only the previous vehicle rectangles above the animated river.
-  function waves(view:number[],light:number[],seconds:number,next:Vehicle[]){
+  function waves(view:number[],light:number[],seconds:number,next:Vehicle[],rail:Train[]=[]){
     actors=next
+    // In the high view the entire rail deck falls below the optical
+    // horizon, so the regular river scissor also restores the train pixels.
+    trains=rail
     const {width,height}=gl.canvas
     gl.enable(gl.SCISSOR_TEST)
     const shore=Math.ceil(height*(view[3]-view[2]*Math.tan(eye[3])))

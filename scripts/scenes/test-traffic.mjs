@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {motion,sample} from '../../src/traffic.ts'
 import {vehicles,vehicleStride} from '../../src/vehicles.ts'
+import {estimate,railMotion} from '../../src/trains.ts'
 
 const start={at:100,x:-350,z:120,h:0,course:350,speed:6}
 const end={...start,at:110,x:-350,z:180,course:10}
@@ -91,4 +92,29 @@ for(const [begin,stop,expected] of [[0,split,[2,9]],[split,data.length/vehicleSt
   }
   for(const part of expected)assert.ok(parts.has(part))
 }
-console.log('PASS traffic interpolation, expiry, position bounds and vehicle meshes')
+const south={route:'D',origin:'D22S',destination:'R31S',at:845,arrival:1415}
+const northbound={route:'Q',origin:'R30N',destination:'Q01N',at:775,arrival:1220}
+assert.equal(estimate({...northbound,destination:'R29N'},1000),undefined,'tunnel')
+assert.equal(estimate({...south,destination:'R31N'},1000),undefined,'reversed')
+assert.equal(estimate({...south,route:'N'},1000),undefined,'wrong approach')
+assert.equal(estimate(south,1416),undefined,'past arrival')
+const trains=railMotion()
+const reports=(now,...list)=>({now,groups:[{timestamp:now,reports:list},null]})
+trains.ingest(reports(1000,south,northbound,south),5)
+let pair=trains.frame(5)
+assert.equal(pair.length,2,'reject duplicate trains')
+assert.ok(pair[0].track>0&&pair[1].track<0)
+for(let i=1;i<1800;i++){
+  const t=5+i/60
+  if(i===720)trains.ingest(reports(1012,{...south,arrival:1430},northbound),t)
+  const next=trains.frame(t)
+  for(const j of [0,1]){
+    const step=(next[j].along-pair[j].along)*pair[j].direction
+    assert.ok(step>=0&&step<.33,'revised arrivals must never rewind or teleport a train')
+  }
+  pair=next
+}
+assert.deepEqual(trains.frame(77),[],'expire the previous estimate even if the relay stops')
+trains.ingest(reports(846,south),80)
+assert.deepEqual(trains.frame(80),[],'unexposed approach')
+console.log('PASS traffic interpolation, expiry, bridge crossings, position bounds and vehicle meshes')
