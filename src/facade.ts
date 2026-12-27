@@ -149,7 +149,12 @@ vec3 lampColor(float home,float heat){
 }
 // Trace the view ray into a box behind the glass: ceiling and luminaires,
 // partitions, floor and back wall. p enters at the pane, r points inward.
-vec3 room(vec2 p,vec3 r,vec3 size,vec2 suite,float home,float lamp,vec3 tint,vec3 skyIn,float fine){
+vec3 room(vec2 p,vec3 r,vec3 size,vec2 suite,float home,float lamp,vec3 tint,vec3 skyIn,float fine,float metres){
+  // Once an entire window is only a few pixels wide, preserve the suite's
+  // mean daylight and lamp power. A single fitting would shimmer in motion.
+  float resolved=1.-smoothstep(.42,1.05,metres);
+  vec3 average=skyIn*.092+tint*lamp*mix(.34,.31,home);
+  if(resolved<=0.)return average;
   vec3 inv=1./max(abs(r),vec3(1e-4));
   vec3 far=vec3(r.x>0.?size.x-p.x:p.x,r.y>0.?size.y-p.y:p.y,size.z)*inv;
   float t=min(far.x,min(far.y,far.z));
@@ -182,7 +187,23 @@ vec3 room(vec2 p,vec3 r,vec3 size,vec2 suite,float home,float lamp,vec3 tint,vec
     float desk=step(q.y,.78+.3*hash(vec2(floor(along/.9),suite.y)));
     color*=1.-.58*desk*fine;
   }
-  return color;
+  // A second plane between the glass and the back wall gives a nearby desk
+  // or sofa its own parallax. Clip it at the first room boundary.
+  if(fine>0.&&decor>.24){
+    float depth=min(size.z*.55,1.4+decor);
+    float travel=depth/r.z;
+    vec2 front=p+r.xy*travel;
+    float aa=max(.035,metres);
+    float cover=fine*smoothstep(-aa,aa,t-travel);
+    float x=abs(front.x-size.x*(.34+.32*decor));
+    float width=min(size.x*.42,.88+.25*home);
+    float desk=inside(x,-2.,width,aa)*inside(front.y,.12,.74+.18*home,aa);
+    float screen=inside(x,-2.,.31,aa)*inside(front.y,.78,1.19,aa)*(1.-home);
+    vec3 wood=vec3(.12,.085,.058)*(skyIn*.48+tint*lamp*.55);
+    color=mix(color,wood,cover*desk);
+    color=mix(color,vec3(.012,.025,.045)*(.4+lamp),cover*screen);
+  }
+  return mix(average,color,resolved);
 }
 struct Light{vec3 L,sun;float shadow,access;};
 // Sky dome, horizon and bounced street light around a surface normal.
@@ -355,7 +376,7 @@ vec3 elevation(Style s,vec2 grid,vec3 n,vec3 V,float along,float id,float tile,f
   float power=on*(.62+1.15*hash(suite+seed+29.))*mix(1.,1.3,1.-d)*mix(1.,.55+.9*unique,s.home);
   if(shop)power=max(power,step(.22,tenant)*(.35+.65*(1.-d))*(.55+.5*heat));
   vec3 skyIn=ambient(n,light.access,y)*1.1+light.sun*lit*l.z*.35;
-  vec3 inner=room(entry,r,size,suite+seed,s.home,power,lamp,skyIn,fine);
+  vec3 inner=room(entry,r,size,suite+seed,s.home,power,lamp,skyIn,fine,metres);
   // Corridors and exit lights keep dark floors from going completely black.
   inner+=lamp*(1.-d)*.011*(1.-on)*(.3+floorTone);
   // Shades drop to a stable height. Lit rooms glow through the fabric.

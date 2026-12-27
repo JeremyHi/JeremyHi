@@ -13,7 +13,7 @@ import {railPass} from './rail-pass'
 import {carPass} from './car-pass'
 import {solid} from './solid'
 import type {Train} from './trains'
-import {screen,project,shadow,building,sky,finish,planVertex,planFragment,wideExtent,nearExtent} from './harbor'
+import {screen,project,shadow,building,sky,finish,planVertex,planFragment,probeFragment,probeSize,wideExtent,nearExtent} from './harbor'
 
 export function renderer(gl:WebGL2RenderingContext,model:CityModel,paint:number[]=[]){
   const full=[0,0,1,1],reflection=[0,0,1,1]
@@ -56,7 +56,7 @@ export function renderer(gl:WebGL2RenderingContext,model:CityModel,paint:number[
     const crop=gl.getUniformLocation(p,'region'),size=gl.getUniformLocation(p,'skySize')
     gl.useProgram(p)
     const units:Record<string,number>={occluders:1,scan:2,bump:3,clouds:4,sharp:5,cityDepth:6,
-      plan:8,planColor:9,mirroredCity:10,styles:11}
+      plan:8,planColor:9,mirroredCity:10,styles:11,horizons:12}
     for(const name in units)gl.uniform1i(gl.getUniformLocation(p,name),units[name])
     return Object.assign((view:number[],light:number[],seconds=0,region:number[]=full)=>{
       gl.useProgram(p)
@@ -80,10 +80,10 @@ export function renderer(gl:WebGL2RenderingContext,model:CityModel,paint:number[
   const depthOnly=`#version 300 es
     precision highp float;
     void main(){}`
-  for(const [v,f] of [[project,building],[screen,sky],[screen,finish],[shadow,depthOnly],[project,depthOnly],[planVertex,planFragment]])begin(v,f)
+  for(const [v,f] of [[project,building],[screen,sky],[screen,finish],[shadow,depthOnly],[project,depthOnly],[planVertex,planFragment],[screen,probeFragment]])begin(v,f)
   const air=program(screen,sky), towers=program(project,building), resolve=program(screen,finish)
   const cast=program(shadow,depthOnly),surface=program(project,depthOnly)
-  const survey=link(planVertex,planFragment)
+  const survey=link(planVertex,planFragment),probe=link(screen,probeFragment)
   const closeMap=gl.getUniformLocation(cast.program,'close')
   // One buffer holds the city and then the Manhattan Bridge, both sorted into
   // tiles. Each pass draws only the tiles that reach its own view.
@@ -200,6 +200,18 @@ export function renderer(gl:WebGL2RenderingContext,model:CityModel,paint:number[
     gl.useProgram(survey)
     gl.drawArrays(gl.TRIANGLES,0,cityCount)
     gl.disable(gl.DEPTH_TEST)
+    // Detach the height map before sampling it in the skyline probe pass.
+    gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,tex,null,0)
+    const horizons=texture(12)
+    gl.texStorage2D(tex,1,gl.RGBA8,probeSize,probeSize)
+    gl.texParameteri(tex,gl.TEXTURE_MIN_FILTER,gl.LINEAR)
+    gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,tex,horizons,0)
+    validate()
+    gl.viewport(0,0,probeSize,probeSize)
+    gl.useProgram(probe)
+    gl.uniform1i(gl.getUniformLocation(probe,'plan'),8)
+    gl.drawArrays(gl.TRIANGLES,0,3)
+    gl.deleteProgram(probe)
     gl.bindFramebuffer(gl.FRAMEBUFFER,null)
     gl.deleteFramebuffer(frame)
     gl.activeTexture(gl.TEXTURE0)

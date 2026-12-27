@@ -224,9 +224,64 @@ void main(){
   color=vec4(sqrt(mix(s.wall,s.glass*.10,s.aperture.x*s.aperture.y*.8)),s.curtain);
 }`
 
+// Beyond the near reflection ray, store the two roof edges that bound the
+// skyline from low and high windows. One 48x48 plan per compass direction,
+// packed 8x8. Built once, in the same metre grid as the height field.
+export const probeSize=384
+const horizonGrid=planBounds+`
+const float probeCell=${probeSize/8}.;
+const float probeRange=1024.;
+`
+export const probeFragment=common+horizonGrid+`
+uniform highp sampler2D plan;
+void main(){
+  vec2 cell=gl_FragCoord.xy/probeCell;
+  float bearing=dot(floor(cell),vec2(1.,8.))*6.2831853/64.;
+  vec2 origin=fract(cell),ray=vec2(cos(bearing),sin(bearing))/planBox.zw;
+  vec2 high=vec2(-10.);
+  color=vec4(0.);
+  for(int i=0;i<32;i++){
+    float range=130.+28.*float(i);
+    vec2 q=origin+ray*range;
+    if(any(lessThan(q,vec2(0.)))||any(greaterThan(q,vec2(1.))))break;
+    float top=1.-textureLod(plan,q,0.).r;
+    if(top*planTop<16.)continue;
+    vec2 slopes=(top*planTop-vec2(12.,210.))/range;
+    vec2 edge=vec2(top,range/probeRange);
+    if(slopes.x>high.x)color.rg=edge;
+    if(slopes.y>high.y)color.ba=edge;
+    high=max(high,slopes);
+  }
+}`
+const horizonLight=`
+uniform highp sampler2D horizons;
+vec4 skylineEdge(vec2 origin,float i){
+  vec2 tile=mod(vec2(i,floor(i/8.)),8.);
+  return textureLod(horizons,(tile+origin)/8.,0.);
+}
+vec3 distantReflection(vec3 p,vec3 dir,vec3 sky){
+  if(p.y+130.*dir.y<=0.||p.y+130.*dir.y>planTop&&dir.y>=0.)return sky;
+  vec2 origin=(p.xz-planBox.xy)/planBox.zw;
+  if(any(lessThan(origin,vec2(0.)))||any(greaterThan(origin,vec2(1.))))return sky;
+  // Keep bilinear filtering inside each tile. Blend adjacent headings so
+  // the horizon slides continuously during a turn, including across north.
+  origin=clamp(origin,.5/probeCell,1.-.5/probeCell);
+  float heading=atan(dir.z,dir.x)*(64./6.2831853);
+  vec4 e=mix(skylineEdge(origin,floor(heading)),skylineEdge(origin,floor(heading)+1.),fract(heading));
+  vec2 range=e.ga*probeRange;
+  vec2 y=p.y+dir.y*range;
+  vec2 gap=e.rb*planTop-y;
+  vec2 blur=vec2(6.)+.045*range;
+  vec2 cover=smoothstep(-blur,blur,gap)*smoothstep(vec2(-8.),vec2(12.),y)*smoothstep(vec2(0.),vec2(110.),range);
+  float silhouette=max(cover.x,cover.y);
+  vec3 haze=mix(vec3(.019,.016,.014)+sun.w*vec3(.023,.031,.044),vec3(.085,.115,.14),sun.z);
+  return mix(sky,haze,.56*silhouette);
+}
+`
+
 export const building=`#version 300 es
 #define MIRROR
-`+common.replace('#version 300 es\n','')+solarProjection+atmosphere+planBounds+`
+`+common.replace('#version 300 es\n','')+solarProjection+atmosphere+horizonGrid+horizonLight+`
 uniform highp vec4 region;
 uniform highp sampler2DShadow occluders,sharp;
 uniform highp sampler2D plan;
@@ -283,7 +338,7 @@ vec3 reflection(vec3 p,vec3 R){
   if(!hit){
     // A near miss still catches the blurred edge of the roofline.
     float brush=1.-smoothstep(0.,mix(.045,.010,sun.z),clear);
-    return environment(R)*(1.-.55*brush);
+    return distantReflection(p,dir,environment(R))*(1.-.55*brush);
   }
   for(int i=0;i<4;i++){
     float m=.5*(last+t);
