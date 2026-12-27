@@ -198,17 +198,24 @@ vec3 ambient(vec3 N,float access,float y){
   vec3 street=vec3(.40,.335,.25)*exp(-max(0.,y-4.)/9.)*.40+vec3(.075,.048,.030)*exp(-y/75.)*.36;
   return dome*access+street*(1.-d)*(1.-.5*t);
 }
-float ggx(vec3 N,vec3 V,vec3 L,float rough){
-  vec3 H=normalize(L-V);
-  float a=rough*rough,n=max(dot(N,H),0.),k=n*n*(a*a-1.)+1.;
-  return min(a*a/(3.1416*k*k)*.25/max(.12,dot(N,-V)*.5+.1),24.);
-}
+// Height-correlated Smith visibility. Clamp the peak of the solar
+// highlight to keep subpixel glints stable on distant metal trim.
 vec3 opaque(vec3 albedo,vec3 N,vec3 V,float rough,float metal,Light s,float y){
-  float c=max(dot(N,s.L),0.)*s.shadow;
+  float nl=max(dot(N,s.L),0.),nv=clamp(-dot(N,V),.001,1.);
   vec3 f0=mix(vec3(.04),albedo,metal);
-  float grazing=pow(1.-clamp(dot(N,-V),0.,1.),5.);
-  vec3 col=albedo*(1.-metal)*(ambient(N,s.access,y)+s.sun*c);
-  col+=f0*ggx(N,V,s.L,max(rough,.16))*s.sun*c;
+  float grazing=pow(1.-nv,5.);
+  vec3 diffuse=albedo*(1.-metal);
+  vec3 col=diffuse*(1.-f0)*ambient(N,s.access,y);
+  if(nl*s.shadow>0.){
+    vec3 H=normalize(s.L-V);
+    float a=max(.16,rough);a*=a;
+    float a2=a*a,nh=clamp(dot(N,H),0.,1.);
+    float k=nh*nh*(a2-1.)+1.;
+    float smith=nl*sqrt(nv*nv*(1.-a2)+a2)+nv*sqrt(nl*nl*(1.-a2)+a2);
+    float spec=min(.5*a2/(3.141593*k*k*max(.001,smith)),24.);
+    vec3 F=f0+(1.-f0)*pow(1.-clamp(dot(H,s.L),0.,1.),5.);
+    col+=((1.-F)*diffuse+F*spec)*s.sun*(nl*s.shadow);
+  }
   vec3 R=reflect(V,N);
   vec3 mirror=mix(ambient(normalize(N+R),s.access,y),environment(R),(1.-rough)*metal);
   return col+(f0+(1.-f0)*grazing*(1.-rough)*.4)*mirror*mix(.35,1.,metal);
@@ -261,7 +268,10 @@ vec3 elevation(Style s,vec2 grid,vec3 n,vec3 V,float along,float id,float tile,f
   float tenant=hash(suite+seed+51.),heat=hash(suite+seed+17.);
 
   // Wall: a tiling scan tinted for this building, relief, and long stains.
+  // Offset the scan by elevation without shifting the architectural grid.
+  vec2 offset=vec2(hash(seed+4.),hash(seed+9.));
   vec2 uv=vec2(along,y)/s.size,dx=dFdx(uv),dy=dFdy(uv);
+  uv+=offset;
   vec3 tone=textureGrad(scan,vec3(uv,s.layer),dx,dy).rgb*2.;
   vec3 relief=textureGrad(bump,vec3(uv,s.layer),dx,dy).rgb;
   vec2 far=vec2(along/17.+id*.37,y/52.+id*.11);
@@ -283,7 +293,11 @@ vec3 elevation(Style s,vec2 grid,vec3 n,vec3 V,float along,float id,float tile,f
     albedo*=1.-.26*streak*smoothstep(.45,1.,below)*fine;
   }
   float metal=tile==58.?.92:tile==0.||tile==43.?.25:0.;
-  float rough=tile==58.?.34:mix(.62,1.,relief.z);
+  // Resolve stone and metal differently even where the normal map
+  // has filtered down to its mean. Polished granite retains a broad sheen.
+  float baseRough=tile==58.?.28:s.layer==3.?.39:s.layer==4.?.43:s.layer==1.?.74:.61;
+  float rough=mix(baseRough,min(1.,baseRough+.36),relief.z);
+  rough=mix(rough,max(.55,rough),smoothstep(.4,2.,metres));
   vec3 wall=opaque(albedo,N,V,rough,metal,light,y);
 
   // Reflection. Roller waves bend each pane; installation tilts it slightly.

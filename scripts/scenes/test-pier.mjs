@@ -6,6 +6,7 @@ import {axis,bridge,mid,railHeight} from '../../src/bridge.ts'
 import {pack,packedStride} from '../../src/mesh.ts'
 import {styleTable,surveyed} from '../../src/shells.ts'
 import {manhattan} from './manhattan.mjs'
+import {bake} from './bake-sky.mjs'
 
 const model=JSON.parse(await readFile(new URL('../../assets/scenes/city.json',import.meta.url)))
 const {shells,styles,ground}=model
@@ -46,6 +47,22 @@ for(const [bin,expected,name] of [[1000871,132,'120 Wall Street'],[1001007,254,'
   assert.ok(Math.abs(height(bin)-expected)<.03*expected+3,name+' is '+height(bin))
 }
 
+// An east-facing receiver sees a nearby wall, but not one behind it.
+// Shared corners are packed only once and are interpolated on both triangles.
+assert.ok(model.sky?.length>0,'run bake-sky.mjs after manhattan.mjs')
+function testLight(offset){
+  const wall=(bin,x,h)=>[bin,x,0,h,0,4000,0,[0,0,-100,0,h,-100,0,h,100,0,0,100],[[0,1,2,0,2,3]],[]]
+  const sample={shells:[wall(1,0,200),wall(2,5*offset,100)],styles:styles.slice(0,2)}
+  sample.sky=bake(sample,[])
+  const mesh=downtown(sample)
+  return Array.from({length:6},(_,i)=>mesh[stride*i+9])
+}
+const shaded=testLight(1)
+assert.equal(shaded[0],shaded[3])
+assert.equal(shaded[2],shaded[4])
+assert.ok(shaded[0]<.65&&shaded[1]===1,'nearby wall should shade only the lower floor')
+assert.ok(testLight(-1).every(v=>v===1),'back-facing blocker')
+assert.throws(()=>downtown({...model,sky:'AA=='}),/Rebuild sky/)
 const landmarks=city(model),near=downtown(model),span=bridge()
 for(const mesh of [landmarks,near,span]){
   assert.equal(mesh.length%(3*stride),0)

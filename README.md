@@ -150,6 +150,7 @@ The bakes run offline and their output is committed. Use Python 3 with `shapely=
 python scripts/scenes/city_model.py path/to/downloads
 python scripts/scenes/streets.py osm-roads.json cscl.json jersey.json coast.json
 node --experimental-strip-types scripts/scenes/manhattan.mjs
+node --experimental-strip-types scripts/scenes/bake-sky.mjs
 ```
 
 Run `streets.py` second, because it adds the FDR ramps to `city.json`. Then `manhattan.mjs` drops everything across the rivers from both files. Check the framing at Pier 1 before accepting a new model. `npm run test:geometry` checks published tower heights, wall directions, the triangle budget and the camera's collision map.

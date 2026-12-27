@@ -5,7 +5,7 @@ export type Shell=[number,number,number,number,number,number,number,number[],num
 export type Flat=[number[],number[]]
 export type Ground={land:Flat,roads:Flat,green:Flat,deck:Flat,raised:Flat,quay:number[][],berths:number[][],
   parapet:number[][],bents:number[][],trees:number[][],shore:number,ramps?:[number,number[]][]}
-export type CityModel={shells:Shell[],styles:number[][],ground:Ground}
+export type CityModel={shells:Shell[],styles:number[][],ground:Ground,sky?:string}
 // Façade tiles from this number on index the table of surveyed styles.
 export const surveyed=100
 
@@ -14,28 +14,14 @@ export function shells(model:CityModel){
   let count=0
   for(const shell of model.shells)for(const group of [shell[8],shell[9]])for(const face of group)count+=face.length
   const out=new Float32Array(count*stride)
-  // Neighbours as cylinders, for the share of the sky each wall can see.
-  const cell=150,grid=new Map<number,number[][]>()
-  const key=(x:number,z:number)=>Math.floor(x/cell)*4096+Math.floor(z/cell)
-  for(const shell of model.shells){
-    let r=0
-    for(let i=0;i<shell[7].length;i+=3)r=Math.max(r,Math.hypot(shell[7][i],shell[7][i+2]))
-    const k=key(shell[1]/10,shell[2]/10)
-    if(!grid.has(k))grid.set(k,[])
-    grid.get(k)!.push([shell[1]/10,shell[2]/10,shell[3]/10,r*.062,shell[0]])
-  }
-  function access(x:number,z:number,y:number,nx:number,nz:number,self:number){
-    let blocked=0
-    for(let i=-1;i<2;i++)for(let j=-1;j<2;j++)for(const [X,Z,h,r,bin] of grid.get(key(x+i*cell,z+j*cell))??[]){
-      if(h<=y||bin===self)continue
-      const dx=X-x,dz=Z-z,front=dx*nx+dz*nz
-      if(front<=0)continue
-      const range=Math.sqrt(dx*dx+dz*dz),near=Math.max(1,range-r)
-      blocked+=front/range*Math.min(1,r/range)*(h-y)/Math.sqrt((h-y)**2+near*near)
-    }
-    return .36+.64*Math.exp(-.54*blocked)
-  }
-  let at=0
+  // bake-sky.mjs casts cosine-weighted sky rays against the actual city.
+  // Two samples per byte, low nibble first. Reserve a diffuse bounce floor
+  // for enclosed courtyards. Unbaked survey previews get unoccluded sky.
+  const sky=model.sky?atob(model.sky):''
+  // Approximate multiple diffuse bounces in narrow streets. This belongs
+  // only to skylight, never the time-varying direct sun or office lamps.
+  const diffuse=Array.from({length:16},(_,i)=>.49+.51*(i/15)**.75)
+  let at=0,sample=0
   function put(x:number,y:number,z:number,angle:number,kind:number,id:number,tile:number,light:number,bay:number,floor:number){
     out[at]=x;out[at+1]=y;out[at+2]=z
     out[at+5]=angle;out[at+6]=kind;out[at+7]=id;out[at+8]=tile;out[at+9]=light;out[at+10]=bay;out[at+11]=floor
@@ -45,6 +31,20 @@ export function shells(model:CityModel){
     const [bin,ox,oz,roof,base,storey,,p,walls,roofs]=shell
     const style=model.styles[i],tile=surveyed+i,id=(bin*7.31)%100
     const X=(k:number)=>(ox+p[3*k])/10,Y=(k:number)=>p[3*k+1]/10,Z=(k:number)=>(oz+p[3*k+2])/10
+    // One sample per unique corner on a wall. Adjacent walls use different
+    // normals. Roof triangles share a single upward lobe at each point.
+    const cached=new Float32Array(p.length/3)
+    const receiver=new Int32Array(p.length/3)
+    let surface=0
+    function access(k:number){
+      if(receiver[k]!==surface){
+        const seen=sky?(sky.charCodeAt(sample>>1)>>((sample&1)*4))&15:15
+        cached[k]=diffuse[seen]
+        receiver[k]=surface
+        sample++
+      }
+      return cached[k]
+    }
     const rise=storey/1000,datum=1-base/10/rise
     // Close a setback on the nearest floor line so no window is cut by it.
     const level=(y:number)=>{
@@ -62,6 +62,7 @@ export function shells(model:CityModel){
     }
     const outward=volume<0?-1:1
     for(const face of walls){
+      surface++
       const [a,b,c]=face
       let nx=(Y(b)-Y(a))*(Z(c)-Z(a))-(Z(b)-Z(a))*(Y(c)-Y(a)),nz=(X(b)-X(a))*(Y(c)-Y(a))-(Y(b)-Y(a))*(X(c)-X(a))
       const flat=(Math.hypot(nx,nz)||1)*outward
@@ -75,23 +76,23 @@ export function shells(model:CityModel){
       const kind=above?crown:2
       // Whole bays meet at the corners. Returns too narrow for one stay solid.
       const columns=kind===4||width<style[15]*.62||high-low<1.7||(above&&high-low<5)?0:Math.max(1,Math.round(width/style[15]))
-      const mx=(X(a)+X(c))/2+nx,mz=(Z(a)+Z(c))/2+nz
-      const bright=access(mx,mz,high-1,nx,nz,bin),dim=access(mx,mz,Math.max(3,low),nx,nz,bin)
       const angle=Math.atan2(nx,-nz)
       for(const k of face){
         const u=(-X(k)*nz+Z(k)*nx-lo)/Math.max(width,.01),y=Y(k)
-        put(X(k),y,Z(k),angle,kind,id,tile,dim+(bright-dim)*(y-low)/Math.max(.1,high-low),columns?u*columns:0,level(y))
+        put(X(k),y,Z(k),angle,kind,id,tile,access(k),columns?u*columns:0,level(y))
       }
     }
+    surface++
     for(const face of roofs){
       const [a,b,c]=face
       const ux=X(b)-X(a),uy=Y(b)-Y(a),uz=Z(b)-Z(a),vx=X(c)-X(a),vy=Y(c)-Y(a),vz=Z(c)-Z(a)
       const nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx
       const pitched=Math.abs(ny)<.985*Math.hypot(nx,ny,nz)
       const kind=pitched&&roofKinds[style[16]]!==4?roofKinds[style[16]]:4
-      for(const k of face)put(X(k),Y(k),Z(k),Math.atan2(nx,-nz),kind,id,tile,1,0,0)
+      for(const k of face)put(X(k),Y(k),Z(k),Math.atan2(nx,-nz),kind,id,tile,access(k),0,0)
     }
   }
+  if(sky&&sky.length!==Math.ceil(sample/2))throw Error('Rebuild sky visibility after changing shells')
   return out
 }
 
