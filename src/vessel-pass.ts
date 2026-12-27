@@ -9,24 +9,38 @@ layout(location=2) in float material;
 ${projection}
 uniform vec4 tile, pose;
 uniform bool mirrored;
+uniform vec2 plane; // length in metres and climb angle, or zero
+uniform vec4 sun;
 out vec3 local, surface, projection;
 flat out int part;
 void main(){
   float s=sin(pose.w),c=cos(pose.w);
   mat2 turn=mat2(c,-s,s,c);
-  vec2 offset=turn*pos.xz;
-  projection=projectPoint(pose.xyz+vec3(offset.x,mirrored?-pos.y:pos.y,offset.y));
+  vec3 body=pos;
+  vec3 facing=normal;
+  if(plane.x>0.){
+    float a=sin(plane.y),b=cos(plane.y);
+    mat2 pitch=mat2(b,-a,a,b);
+    body.yz=pitch*(pos.yz*plane.x);
+    facing.yz=pitch*normal.yz;
+    // A landing light carries for miles. Keep each lamp about a pixel wide
+    // after dark however far away the airplane is.
+    if(material>3.5&&material<6.5)body+=normalize(facing)*distance(pose.xyz,observer.xyz)*.0007*(1.-.95*sun.z);
+  }
+  vec2 offset=turn*body.xz;
+  projection=projectPoint(pose.xyz+vec3(offset.x,mirrored?-body.y:body.y,offset.y));
   float depth=projection.z;
-  gl_Position=vec4((projection.xy-tile.xy*depth)*2./tile.zw-depth,depth-100.,depth);
+  gl_Position=vec4((projection.xy-tile.xy*depth)*2./tile.zw-depth,depth-2.*near.x,depth);
   part=int(material);
-  surface=normal;
-  surface.xz=turn*normal.xz;
+  surface=facing;
+  surface.xz=turn*facing.xz;
   local=pos;
 }`
 const fragment=`#version 300 es
 precision highp float;
 uniform highp sampler2D cityDepth;
 uniform vec4 camera,sun;
+uniform vec2 plane;
 uniform float time, speed, cityBase;
 uniform vec4 wake;
 in vec3 local, surface, projection;
@@ -85,6 +99,16 @@ void main(){
   if(part==10)paint=vec3(.055,.46,.75);
   if(part==11)paint=vec3(1.,.29,.05);
   bool pane=part==2;
+  if(part==12){
+    // White over a grey belly, with the window line and cockpit glass.
+    paint=mix(vec3(.50,.53,.57),vec3(.90,.91,.92),smoothstep(-.024,-.012,local.y));
+    float row=step(.0,local.y-.006)*step(local.y,.0135)*step(-.33,local.z)*step(local.z,.40);
+    float ports=row*step(.45,fract(local.z*92.));
+    paint=mix(paint,vec3(.09,.11,.14),ports*.8);
+    if(local.z>.447&&local.z<.474&&local.y>.008)paint=vec3(.05,.07,.09);
+  }
+  if(part==13)paint=local.y>.075?vec3(.16,.27,.45):vec3(.66,.69,.72);
+  if(part==14)paint=vec3(.72,.74,.77);
   if(part==7){
     paint=mix(vec3(.12,.18,.26),vec3(.92,.88,.77),smoothstep(-.59,-.48,local.y));
     if(local.y>-.53&&local.y<-.38)paint=vec3(.72,.16,.084);
@@ -104,12 +128,19 @@ void main(){
     }
     col=mix(vec3(.059,.082,.1),glass,bar);
   }
+  if(plane.x>0.&&part==12&&day<1.){
+    float row=step(.006,local.y)*step(local.y,.0135)*step(-.33,local.z)*step(local.z,.40);
+    col+=(1.-day)*row*vec3(.75,.58,.36);
+  }
   if(part>=4&&part<=6){
     col=part==4?vec3(1.,.09,.03):part==5?vec3(.06,1.,.47):vec3(1.,.93,.68);
-    if(part==4&&local.z<0.)col*=.29+.71*step(.82,fract(time*1.1));
+    if(part==4&&local.z<0.&&plane.x==0.)col*=.29+.71*step(.82,fract(time*1.1));
+    // Anti-collision beacon and the double flash of the tail strobe.
+    if(plane.x>0.&&part==4&&abs(local.x)<.01)col*=step(.86,fract(time*.93));
+    if(plane.x>0.&&part==6&&local.z<-.4)col*=.35+3.*(step(.94,fract(time*.8))+step(.94,fract(time*.8+.12)));
   }
   vec3 haze=mix(vec3(.1,.155,.24)+sun.w*.25,vec3(.73,.82,.92),day);
-  color=vec4(mix(col,haze,1.-exp(-projection.z*.00016)),1.);
+  color=vec4(mix(col,haze,1.-exp(-projection.z*(plane.x>0.?.000085:.00016))),1.);
 }`
 
 const composite=`#version 300 es
@@ -149,14 +180,14 @@ const tw=1024,th=512
 
 // Crop tightly around the projected vehicle, including its wake. Supersample
 // this patch instead of allocating another full-resolution city framebuffer.
-function bounds(v:Vehicle,view:number[],eye:number[],region:number[],w:number,h:number){
+function bounds(v:Vehicle,view:number[],eye:number[],region:number[],w:number,h:number,close:number){
   const [angle,fx,fy,water]=view,[left,bottom,width,height]=region
   const s=Math.sin(angle-v.yaw),c=Math.cos(angle-v.yaw)
   const x=v.x-eye[0],z=v.z-eye[2],up=v.h-eye[1]
   const tilt=Math.sin(eye[3]),level=Math.cos(eye[3])
   const forward=z*Math.sin(angle)-x*Math.cos(angle)
   const depth=forward*level+up*tilt
-  if(depth<65)return
+  if(depth<(v.size?Math.min(400,8*close):close+15))return
   const across=x*Math.sin(angle)+z*Math.cos(angle)
   let l=w,r=0,b=h,t=0
   // Only the hull reaches mast height. Extending that box down the entire
@@ -164,7 +195,7 @@ function bounds(v:Vehicle,view:number[],eye:number[],region:number[],w:number,h:
   function include(span:number,aft:number,bow:number,low:number,high:number){
     for(const u of [-span,span])for(const f of [aft,bow])for(const y of [low,high]){
       const along=forward-u*c+f*s
-      const d=Math.max(50,along*level+(up+y)*tilt)
+      const d=Math.max(close,along*level+(up+y)*tilt)
       const X=(.5+fx*(across+u*s+f*c)/d-left)*w/width
       const Y=(water+fy*((up+y)*level-along*tilt)/d-bottom)*h/height
       l=Math.min(l,Math.floor(X)-1)
@@ -173,7 +204,8 @@ function bounds(v:Vehicle,view:number[],eye:number[],region:number[],w:number,h:
       t=Math.max(t,Math.ceil(Y)+1)
     }
   }
-  if(v.air)include(6,-8,6,-2,3)
+  if(v.size)include(.48*v.size,-.52*v.size,.51*v.size,-.17*v.size,.26*v.size)
+  else if(v.air)include(6,-8,6,-2,3)
   else{
     include(7,-16,16,-15,11)
     const reach=v.wake?.[3]??0
@@ -212,7 +244,7 @@ export function vesselPass(gl:WebGL2RenderingContext,link:(v:string,f:string)=>W
   const loc=(name:string)=>gl.getUniformLocation(draw,name)
   const tile=loc('tile'),pose=loc('pose'),speed=loc('speed'),clock=loc('time')
   const camera=loc('camera'),sun=loc('sun'),observer=loc('observer'),base=loc('cityBase')
-  const trail=loc('wake'),mirror=loc('mirrored')
+  const range=loc('near'),trail=loc('wake'),mirror=loc('mirrored'),plane=loc('plane')
   const size=gl.getUniformLocation(blend,'size'),opacity=gl.getUniformLocation(blend,'opacity')
   const offset=gl.getUniformLocation(blend,'offset'),river=gl.getUniformLocation(blend,'river')
   gl.useProgram(draw)
@@ -220,8 +252,8 @@ export function vesselPass(gl:WebGL2RenderingContext,link:(v:string,f:string)=>W
   gl.useProgram(blend)
   gl.uniform1i(gl.getUniformLocation(blend,'model'),7)
   gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA)
-  return (actors:Vehicle[],view:number[],eye:number[],cityBase:number,light:number[],seconds:number,w:number,h:number,region:number[]=full)=>{
-    const visible=actors.map(v=>bounds(v,view,eye,region,w,h)).filter(v=>v!==undefined)
+  return (actors:Vehicle[],view:number[],eye:number[],cityBase:number,light:number[],seconds:number,w:number,h:number,region:number[]=full,near:number[]=[50,0])=>{
+    const visible=actors.map(v=>bounds(v,view,eye,region,w,h,near[0])).filter(v=>v!==undefined)
       .sort((a,b)=>b.depth-a.depth)
     for(const {rect,v,depth} of visible){
       const [x,y,W,H]=rect
@@ -241,10 +273,12 @@ export function vesselPass(gl:WebGL2RenderingContext,link:(v:string,f:string)=>W
       gl.uniform4fv(camera,view)
       gl.uniform4fv(observer,eye)
       gl.uniform1f(base,cityBase)
+      gl.uniform2fv(range,near)
       gl.uniform4fv(sun,light)
       gl.uniform4f(tile,region[0]+x/w*region[2],region[1]+y/h*region[3],W/w*region[2],H/h*region[3])
       gl.uniform4f(pose,v.x,v.h,v.z,v.yaw)
       gl.uniform1f(speed,v.speed)
+      gl.uniform2f(plane,v.size??0,v.climb??0)
       if(v.wake)gl.uniform4fv(trail,v.wake)
       gl.uniform1f(clock,seconds)
       gl.bindVertexArray(vao)
@@ -255,8 +289,9 @@ export function vesselPass(gl:WebGL2RenderingContext,link:(v:string,f:string)=>W
         gl.viewport(0,0,width,height)
       }
       gl.uniform1i(mirror,0)
-      const start=v.air?mesh.split:0
-      gl.drawArrays(gl.TRIANGLES,start,v.air?mesh.data.length/vehicleStride-start:mesh.split)
+      const last=mesh.data.length/vehicleStride
+      const [start,end]=v.size?[mesh.plane,last]:v.air?[mesh.split,mesh.plane]:[0,mesh.split]
+      gl.drawArrays(gl.TRIANGLES,start,end-start)
       gl.bindVertexArray(null)
       gl.disable(gl.DEPTH_TEST)
       gl.bindFramebuffer(gl.FRAMEBUFFER,null)

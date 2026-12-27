@@ -1,15 +1,29 @@
-import {pierEye} from './river'
+import {pierEye,crop} from './river'
 import {vesselPass} from './vessel-pass'
 import type {Vehicle} from './traffic'
 import type {Crop} from './zoom'
-import {city,stride} from './city'
-import {screen,project,shadow,building,sky,finish} from './harbor'
+import {city,downtown,banks} from './city'
+import {pack,packedStride,stride} from './mesh'
+import {styleTable} from './shells'
+import type {CityModel} from './shells'
+import {bridge} from './bridge'
+import {railPass} from './rail-pass'
+import {carPass} from './car-pass'
+import {solid} from './solid'
+import type {Train} from './trains'
+import {screen,project,shadow,building,sky,finish,planVertex,planFragment} from './harbor'
 
-export function renderer(gl:WebGL2RenderingContext,rows:number[][]){
+export function renderer(gl:WebGL2RenderingContext,model:CityModel,paint:number[]=[]){
   const full=[0,0,1,1],reflection=[0,0,1,1]
   let eye=pierEye,cityBase=0
+  // Solar map centres: the whole city, then the blocks nearest the lens.
+  const downtownFocus=[[-900,100,920],[-760,95,430]],bridgeFocus=[[-300,100,700],[560,60,620]]
+  let focus=downtownFocus,marches=30,near=[50,0]
   let cw=0,ch=0,roomTime=0
-  function link(v:string,f:string){
+  // Asking for a program's status waits for its compiler. Start every
+  // program before asking about the first so the driver can overlap them.
+  const started=new Map<string,WebGLProgram>()
+  function begin(v:string,f:string){
     const p=gl.createProgram()!
     for(const [type,source] of [[gl.VERTEX_SHADER,v],[gl.FRAGMENT_SHADER,f]] as const){
       const shader=gl.createShader(type)!
@@ -19,6 +33,12 @@ export function renderer(gl:WebGL2RenderingContext,rows:number[][]){
       gl.deleteShader(shader)
     }
     gl.linkProgram(p)
+    started.set(v+f,p)
+    return p
+  }
+  function link(v:string,f:string){
+    const p=started.get(v+f)??begin(v,f)
+    started.delete(v+f)
     if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p)+' '+gl.getAttachedShaders(p)?.map(s=>gl.getShaderInfoLog(s)))
     return p
   }
@@ -26,22 +46,23 @@ export function renderer(gl:WebGL2RenderingContext,rows:number[][]){
     const p=link(v,f)
     const camera=gl.getUniformLocation(p,'camera'),sun=gl.getUniformLocation(p,'sun')
     const observer=gl.getUniformLocation(p,'observer'),base=gl.getUniformLocation(p,'cityBase')
-    const atlas=gl.getUniformLocation(p,'useDetail')
+    const steps=gl.getUniformLocation(p,'marches')
+    const wide=gl.getUniformLocation(p,'wideFocus'),tight=gl.getUniformLocation(p,'nearFocus')
+    const planes=gl.getUniformLocation(p,'near')
     const mirror=gl.getUniformLocation(p,'mirror'),water=gl.getUniformLocation(p,'riverScale')
     const clock=gl.getUniformLocation(p,'waveTime'),rooms=gl.getUniformLocation(p,'roomTime')
     const crop=gl.getUniformLocation(p,'region'),size=gl.getUniformLocation(p,'skySize')
     gl.useProgram(p)
-    gl.uniform1i(gl.getUniformLocation(p,'occluders'),1)
-    gl.uniform1i(gl.getUniformLocation(p,'cityDepth'),6)
-    gl.uniform1i(gl.getUniformLocation(p,'mirroredCity'),8)
-    gl.uniform1i(gl.getUniformLocation(p,'stone'),2)
-    gl.uniform1i(gl.getUniformLocation(p,'office'),3)
-    gl.uniform1i(gl.getUniformLocation(p,'clouds'),4)
-    gl.uniform1i(gl.getUniformLocation(p,'detailMap'),5)
-    return (view:number[],light:number[],seconds=0,region=full)=>{
+    const units:Record<string,number>={occluders:1,scan:2,bump:3,clouds:4,sharp:5,cityDepth:6,
+      plan:8,planColor:9,mirroredCity:10,styles:11}
+    for(const name in units)gl.uniform1i(gl.getUniformLocation(p,name),units[name])
+    return Object.assign((view:number[],light:number[],seconds=0,region:number[]=full)=>{
       gl.useProgram(p)
       const reflected=region===reflection
-      if(atlas)gl.uniform1i(atlas,+(region!==full&&!reflected&&hasDetail))
+      if(steps)gl.uniform1i(steps,reflected?7:marches)
+      if(wide)gl.uniform3fv(wide,focus[0])
+      if(tight)gl.uniform3fv(tight,focus[1])
+      if(planes)gl.uniform2fv(planes,near)
       if(mirror)gl.uniform1i(mirror,+reflected)
       if(water)gl.uniform2f(water,reflection[3],gl.canvas.height)
       if(crop)gl.uniform4fv(crop,region)
@@ -52,19 +73,30 @@ export function renderer(gl:WebGL2RenderingContext,rows:number[][]){
       gl.uniform4fv(sun,light)
       if(clock)gl.uniform1f(clock,seconds)
       if(rooms)gl.uniform1f(rooms,roomTime)
-    }
+    },{program:p})
   }
-  const air=program(screen,sky), towers=program(project,building), resolve=program(screen,finish)
   const depthOnly=`#version 300 es
     precision highp float;
     void main(){}`
+  for(const [v,f] of [[project,building],[screen,sky],[screen,finish],[shadow,depthOnly],[project,depthOnly],[planVertex,planFragment]])begin(v,f)
+  const air=program(screen,sky), towers=program(project,building), resolve=program(screen,finish)
   const cast=program(shadow,depthOnly),surface=program(project,depthOnly)
-  const mesh=city(rows)
+  const survey=link(planVertex,planFragment)
+  const closeMap=gl.getUniformLocation(cast.program,'close')
+  // Downtown draws in every view. The far banks and the Manhattan Bridge
+  // follow it in the same buffer for the cameras that can see them.
+  const landmarks=city(model),blocks=downtown(model),far=banks(model),span=bridge()
+  const mesh=pack([landmarks,blocks,paint]),crossing=pack([span,far]),obstacles=solid([blocks,far],[landmarks,span])
+  const cityCount=mesh.byteLength/packedStride,total=cityCount+crossing.byteLength/packedStride,bridgeCount=span.length/stride
+  let count=cityCount
   gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer())
-  gl.bufferData(gl.ARRAY_BUFFER,mesh,gl.STATIC_DRAW)
-  for(const [location,size,offset] of [[0,3,0],[1,2,3],[2,4,5],[3,1,9],[4,2,10]]){
+  gl.bufferData(gl.ARRAY_BUFFER,mesh.byteLength+crossing.byteLength,gl.STATIC_DRAW)
+  gl.bufferSubData(gl.ARRAY_BUFFER,0,mesh)
+  gl.bufferSubData(gl.ARRAY_BUFFER,mesh.byteLength,crossing)
+  for(const [location,size,type,normalized,offset] of [[0,3,gl.FLOAT,0,0],[1,2,gl.FLOAT,0,12],
+    [2,1,gl.SHORT,1,20],[3,2,gl.UNSIGNED_BYTE,0,22],[4,4,gl.UNSIGNED_SHORT,0,24]]){
     gl.enableVertexAttribArray(location)
-    gl.vertexAttribPointer(location,size,gl.FLOAT,false,stride*4,offset*4)
+    gl.vertexAttribPointer(location,size,type,!!normalized,packedStride,offset)
   }
   const maxSize=Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE),gl.getParameter(gl.MAX_RENDERBUFFER_SIZE))
   const ext=gl.getExtension('EXT_texture_filter_anisotropic')
@@ -77,30 +109,42 @@ export function renderer(gl:WebGL2RenderingContext,rows:number[][]){
     for(const axis of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(tex,axis,gl.CLAMP_TO_EDGE)
     return map
   }
-  // One texel is sufficient for inactive samplers. In particular, a visit at
-  // noon doesn't allocate or fetch an entire night texture (and vice versa).
+  // The sky and river store independent scalar masks. The façade scans hold
+  // eight 512px layers: relative colour on the left, relief on the right.
+  const stack=gl.TEXTURE_2D_ARRAY,cell=512
   const materials=new Map<number,WebGLTexture>()
-  let hasDetail=false
-  function upload(unit:number,image?:ImageBitmap){
-    if(unit===5)hasDetail=!!image
-    const old=materials.get(unit)
-    if(old)gl.deleteTexture(old)
-    materials.set(unit,texture(unit))
-    if(image){
-      // Filter wall albedo and night radiance in linear light. The sky and
-      // river store independent scalar masks rather than display colors.
-      const format=unit===4?gl.RGBA8:gl.SRGB8_ALPHA8
-      gl.texStorage2D(tex,Math.floor(Math.log2(image.width))+1,format,image.width,image.height)
+  async function upload(unit:number,image:ImageBitmap){
+    if(unit===4){
+      const old=materials.get(unit)
+      if(old)gl.deleteTexture(old)
+      materials.set(unit,texture(unit))
+      gl.texStorage2D(tex,Math.floor(Math.log2(image.width))+1,gl.RGBA8,image.width,image.height)
       gl.texSubImage2D(tex,0,0,0,gl.RGBA,gl.UNSIGNED_BYTE,image)
       gl.texParameteri(tex,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
       if(ext)gl.texParameterf(tex,ext.TEXTURE_MAX_ANISOTROPY_EXT,anisotropy)
       gl.generateMipmap(tex)
-    }else gl.texStorage2D(tex,1,gl.RGBA8,1,1)
+      gl.activeTexture(gl.TEXTURE0)
+      return
+    }
+    const layers=image.height/cell
+    const halves=await Promise.all([0,1].map(i=>createImageBitmap(image,i*cell,0,cell,image.height)))
+    for(const [i,half] of halves.entries()){
+      gl.activeTexture(gl.TEXTURE2+i)
+      gl.bindTexture(stack,gl.createTexture())
+      gl.texStorage3D(stack,10,gl.RGBA8,cell,cell,layers)
+      gl.texSubImage3D(stack,0,0,0,0,cell,cell,layers,gl.RGBA,gl.UNSIGNED_BYTE,half)
+      gl.texParameteri(stack,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
+      if(ext)gl.texParameterf(stack,ext.TEXTURE_MAX_ANISOTROPY_EXT,anisotropy)
+      gl.generateMipmap(stack)
+      half.close()
+    }
     gl.activeTexture(gl.TEXTURE0)
   }
-  upload(2)
-  upload(3)
-  upload(5)
+  // One row of finishes per surveyed building.
+  texture(11)
+  gl.texStorage2D(tex,1,gl.RGBA32F,5,model.styles.length)
+  gl.texSubImage2D(tex,0,0,0,5,model.styles.length,gl.RGBA,gl.FLOAT,styleTable(model))
+  for(const f of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(tex,f,gl.NEAREST)
   function framebuffer(){
     const frame=gl.createFramebuffer()!
     gl.bindFramebuffer(gl.FRAMEBUFFER,frame)
@@ -109,20 +153,53 @@ export function renderer(gl:WebGL2RenderingContext,rows:number[][]){
   function validate(){
     if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('Incomplete skyline framebuffer')
   }
-  const shadows=framebuffer()
-  const shadowSize=innerWidth>760?4096:2048
-  const shadowMap=texture(1)
-  gl.texStorage2D(tex,1,gl.DEPTH_COMPONENT24,shadowSize,shadowSize)
-  gl.texParameteri(tex,gl.TEXTURE_MIN_FILTER,gl.LINEAR)
-  gl.texParameteri(tex,gl.TEXTURE_COMPARE_MODE,gl.COMPARE_REF_TO_TEXTURE)
-  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,tex,shadowMap,0)
-  gl.drawBuffers([gl.NONE])
-  gl.readBuffer(gl.NONE)
-  validate()
+  // Chrome falls back to drawing on the CPU when it has no usable GPU. Keep
+  // the live scene there, with smaller maps, shorter rays and no extra
+  // samples, rather than seconds per frame.
+  const info=gl.getExtension('WEBGL_debug_renderer_info')
+  const software=/swiftshader|llvmpipe|softpipe|software|basic render/i.test(String(gl.getParameter(info?info.UNMASKED_RENDERER_WEBGL:gl.RENDERER)))
+  const desktop=innerWidth>760&&!software
+  // Unit 1 covers the city and river, unit 5 the waterfront blocks.
+  const shadows=([[1,desktop?2048:1024],[5,desktop?4096:2048]] as const).map(([unit,size])=>{
+    const frame=framebuffer(),map=texture(unit)
+    gl.texStorage2D(tex,1,gl.DEPTH_COMPONENT24,size,size)
+    gl.texParameteri(tex,gl.TEXTURE_MIN_FILTER,gl.LINEAR)
+    gl.texParameteri(tex,gl.TEXTURE_COMPARE_MODE,gl.COMPARE_REF_TO_TEXTURE)
+    gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,tex,map,0)
+    gl.drawBuffers([gl.NONE])
+    gl.readBuffer(gl.NONE)
+    validate()
+    return {frame,size}
+  })
+  // Roof heights and wall tints seen from above. Drawn once and marched by
+  // every reflective pane, so the glass shows its real neighbours.
+  {
+    const frame=framebuffer(),w=desktop?1792:1152,h=w
+    const heights=texture(8)
+    gl.texStorage2D(tex,1,gl.DEPTH_COMPONENT24,w,h)
+    gl.texParameteri(tex,gl.TEXTURE_MIN_FILTER,gl.NEAREST)
+    gl.texParameteri(tex,gl.TEXTURE_MAG_FILTER,gl.NEAREST)
+    gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,tex,heights,0)
+    const tints=texture(9)
+    gl.texStorage2D(tex,1,gl.RGBA8,w,h)
+    gl.texParameteri(tex,gl.TEXTURE_MIN_FILTER,gl.NEAREST)
+    gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,tex,tints,0)
+    validate()
+    gl.viewport(0,0,w,h)
+    gl.enable(gl.DEPTH_TEST)
+    gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
+    gl.useProgram(survey)
+    gl.drawArrays(gl.TRIANGLES,0,cityCount)
+    gl.drawArrays(gl.TRIANGLES,cityCount+bridgeCount,total-cityCount-bridgeCount)
+    gl.disable(gl.DEPTH_TEST)
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null)
+    gl.deleteFramebuffer(frame)
+    gl.activeTexture(gl.TEXTURE0)
+  }
 
   // Cache the lower resolution view of undersides and lights seen from
   // the water. The vehicle pass mirrors moving hulls separately.
-  const mirrorFrame=framebuffer(),mirrorColor=texture(8),mirrorDepth=gl.createRenderbuffer()
+  const mirrorFrame=framebuffer(),mirrorColor=texture(10),mirrorDepth=gl.createRenderbuffer()
   gl.bindRenderbuffer(gl.RENDERBUFFER,mirrorDepth)
   gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,tex,mirrorColor,0)
   gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,mirrorDepth)
@@ -133,7 +210,7 @@ export function renderer(gl:WebGL2RenderingContext,rows:number[][]){
     reflection[3]=Math.min(1,view[3]-view[2]*Math.tan(eye[3])+.04)
     const scale=Math.min(.54*(quality||1),Math.sqrt(510000/(width*height)),maxSize/Math.max(width,height))
     const w=Math.max(1,Math.round(width*scale)),h=Math.max(1,Math.round(height*scale*.68))
-    gl.activeTexture(gl.TEXTURE8)
+    gl.activeTexture(gl.TEXTURE10)
     gl.bindFramebuffer(gl.FRAMEBUFFER,mirrorFrame)
     if(mw!==w||mh!==h){
       mw=w;mh=h
@@ -153,7 +230,7 @@ export function renderer(gl:WebGL2RenderingContext,rows:number[][]){
   }
 
   // Keep the same Z buffer for the moving pass. Towers and bridge cables
-  // can obscure aircraft without redrawing the 775 buildings each frame.
+  // can obscure aircraft without redrawing the city each frame.
   const cityFrame=framebuffer(),depth=texture(6)
   gl.texParameteri(tex,gl.TEXTURE_MIN_FILTER,gl.NEAREST)
   gl.texParameteri(tex,gl.TEXTURE_MAG_FILTER,gl.NEAREST)
@@ -164,14 +241,30 @@ export function renderer(gl:WebGL2RenderingContext,rows:number[][]){
   gl.bindFramebuffer(gl.FRAMEBUFFER,null)
   let previousLight:number[]|undefined
   let traffic:ReturnType<typeof vesselPass>|undefined
+  let railway:ReturnType<typeof railPass>|undefined
+  let trains:Train[]=[]
   let previous:[number,number,number,number][]=[]
   let actors:Vehicle[]=[]
-  function prepareTraffic(){
+  let street:ReturnType<typeof carPass>|undefined
+  let cars:Float32Array=new Float32Array(0)
+  function prepareTraffic(rail=false){
     traffic??=vesselPass(gl,link)
+    if(rail)railway??=railPass(gl,link)
+    street??=carPass(gl,program)
   }
   function overlay(view:number[],light:number[],seconds:number){
+    const {width,height}=gl.canvas,bottom=Math.round(height*cityBase)
+    if(count===total&&trains.length)railway?.(trains,eye,view,light,near)
+    else if(cars.length)gl.clear(gl.DEPTH_BUFFER_BIT)
+    // Cars on the elevated highway stand above the horizon seen from Pier 1.
+    const raised=cars.length?street?.(cars,view,eye,light,[0,bottom,width,height-bottom],full,view[3]-view[2]*Math.tan(eye[3])):undefined
+    gl.viewport(0,0,width,height)
     if(actors.length)prepareTraffic()
-    previous=traffic?.(actors,view,eye,cityBase,light,seconds,gl.canvas.width,gl.canvas.height)??[]
+    previous=traffic?.(actors,view,eye,cityBase,light,seconds,width,height,full,near)??[]
+    if(raised){
+      const [l,b,r,t]=raised.map((v,i)=>Math.max(0,Math.min(1,v))*(i%2?height:width))
+      previous.push([Math.floor(l)-1,Math.floor(b)-1,Math.ceil(r-l)+3,Math.ceil(t-b)+3])
+    }
   }
   // Early depth rejection keeps the expensive window shader off hidden
   // elevations. The prepass uses the exact same projection, including zoom.
@@ -180,33 +273,57 @@ export function renderer(gl:WebGL2RenderingContext,rows:number[][]){
     gl.clear(gl.DEPTH_BUFFER_BIT)
     gl.colorMask(false,false,false,false)
     surface(view,light,seconds,region)
-    gl.drawArrays(gl.TRIANGLES,0,mesh.length/stride)
+    gl.drawArrays(gl.TRIANGLES,0,count)
     gl.colorMask(true,true,true,true)
     gl.depthFunc(gl.EQUAL)
     towers(view,light,seconds,region)
-    gl.drawArrays(gl.TRIANGLES,0,mesh.length/stride)
+    gl.drawArrays(gl.TRIANGLES,0,count)
     gl.depthFunc(gl.LESS)
     gl.disable(gl.DEPTH_TEST)
   }
-  function draw(view:number[],light:number[],seconds:number,next:Vehicle[],position=pierEye,quality=0){
+  function draw(view:number[],light:number[],seconds:number,next:Vehicle[],position=pierEye,quality=0,rail:Train[]=[],fleet=cars,planes=[50,crop(position[1])],roaming=false){
     actors=next
+    trains=rail
+    cars=fleet
     eye=position
+    near=planes
+    // The other three shots look west from the original Pier 1 longitude
+    // or beyond it. Skip the eastern bank and suspension span there.
+    const visible=roaming||eye[0]>pierEye[0]?total:cityCount
+    if(visible!==count){
+      count=visible
+      previousLight=undefined
+    }
+    // Keep the fine shadow map around the blocks ahead of a free camera. It
+    // moves in steps, so most frames reuse it.
+    let aim=count===total?bridgeFocus:downtownFocus
+    if(roaming){
+      const reach=260,step=160
+      const x=Math.round((eye[0]-Math.cos(view[0])*reach)/step)*step,z=Math.round((eye[2]+Math.sin(view[0])*reach)/step)*step
+      aim=focus[1][0]===x&&focus[1][2]===z?focus:[bridgeFocus[0],[x,60,z]]
+    }
+    if(aim!==focus){focus=aim;previousLight=undefined}
+    // Shorter reflection rays keep the camera moves at the frame rate.
+    marches=software?5:desktop?quality&&quality<1.5?16:30:quality&&quality<1.5?12:18
     cityBase=eye===pierEye?view[3]:0
     const {width,height}=gl.canvas
     const bottom=Math.round(height*cityBase)
     if(light[0]>0&&previousLight!==light){
-      gl.bindFramebuffer(gl.FRAMEBUFFER,shadows)
-      gl.viewport(0,0,shadowSize,shadowSize)
       gl.enable(gl.DEPTH_TEST)
-      gl.clear(gl.DEPTH_BUFFER_BIT)
       cast(view,light)
-      gl.drawArrays(gl.TRIANGLES,0,mesh.length/stride)
+      for(const [i,{frame,size}] of shadows.entries()){
+        gl.bindFramebuffer(gl.FRAMEBUFFER,frame)
+        gl.viewport(0,0,size,size)
+        gl.clear(gl.DEPTH_BUFFER_BIT)
+        gl.uniform1i(closeMap,i)
+        gl.drawArrays(gl.TRIANGLES,0,count)
+      }
       gl.disable(gl.DEPTH_TEST)
     }
     previousLight=light
     roomTime=Math.floor(Date.now()/15000)*15%86400
     // The direct view uses its own mip chain for window glow at night.
-    const pixels=shadowSize===4096?15500000:7200000
+    const pixels=software?900000:desktop?15500000:7200000
     const scale=Math.min(quality||2,Math.sqrt(pixels/(width*(height-bottom))),maxSize/Math.max(width,height-bottom))
     const W=Math.floor(width*scale),H=Math.floor((height-bottom)*scale)
     gl.bindFramebuffer(gl.FRAMEBUFFER,cityFrame)
@@ -231,8 +348,12 @@ export function renderer(gl:WebGL2RenderingContext,rows:number[][]){
     overlay(view,light,seconds)
   }
   // Restore only the previous vehicle rectangles above the animated river.
-  function waves(view:number[],light:number[],seconds:number,next:Vehicle[]){
+  function waves(view:number[],light:number[],seconds:number,next:Vehicle[],rail:Train[]=[],fleet=cars){
     actors=next
+    cars=fleet
+    // In the high view the entire rail deck falls below the optical
+    // horizon, so the regular river scissor also restores the train pixels.
+    trains=rail
     const {width,height}=gl.canvas
     gl.enable(gl.SCISSOR_TEST)
     const shore=Math.ceil(height*(view[3]-view[2]*Math.tan(eye[3])))
@@ -310,8 +431,10 @@ export function renderer(gl:WebGL2RenderingContext,rows:number[][]){
     if(gl.isContextLost()||!gl.getContextAttributes()?.depth)throw Error('No depth buffer')
     try{
       zoomCity(view,light,seconds,crop)
+      gl.clear(gl.DEPTH_BUFFER_BIT)
+      if(cars.length)street?.(cars,view,eye,light,[0,0,W,H],region,1)
       if(actors.length)traffic?.(actors,view,eye,cityBase,light,seconds,W,H,
-        [region[0],view[3]+region[1]*(1-view[3]),region[2],region[3]*(1-view[3])])
+        [region[0],view[3]+region[1]*(1-view[3]),region[2],region[3]*(1-view[3])],near)
       target.drawImage(canvas,0,canvas.height-H,W,H,0,0,W,H)
     }finally{
       gl.disable(gl.DEPTH_TEST)
@@ -321,5 +444,5 @@ export function renderer(gl:WebGL2RenderingContext,rows:number[][]){
       overlay(view,light,seconds)
     }
   }
-  return {draw,upload,waves,detail,prepareTraffic}
+  return {draw,upload,waves,detail,prepareTraffic,obstacles,software}
 }

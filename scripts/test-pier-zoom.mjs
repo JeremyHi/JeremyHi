@@ -10,7 +10,7 @@ try{
   page.setDefaultTimeout(90000)
   const errors=[],requests=[]
   page.on('pageerror',e=>errors.push(e.message))
-  page.on('request',r=>{if(r.url().includes('/maps/detail.'))requests.push(r.url())})
+  page.on('request',r=>{if(/\/maps\/(detail|walls|windows)/.test(r.url()))requests.push(r.url())})
   await page.setViewport({width:390,height:844,deviceScaleFactor:1,isMobile:true,hasTouch:true})
   await setClock(page,'day')
   await page.goto(process.env.PREVIEW_URL||'http://127.0.0.1:4000/')
@@ -31,8 +31,6 @@ try{
   await pinch(2,2)
   await page.waitForFunction(()=>visualViewport.scale>3.85&&
     document.querySelector('.skyline-detail')?.clientWidth<102)
-  await page.waitForFunction(()=>performance.getEntriesByType('resource').some(r=>r.name.includes('/maps/detail.')))
-  assert.equal(requests.length,1)
   const before=await metrics()
   assert.ok(before[0]>=3.8*before[2]&&before[3]!==left)
   await client.send('Input.dispatchMouseEvent',{type:'mouseWheel',x:45,y:100,deltaX:45,deltaY:0})
@@ -49,7 +47,8 @@ try{
   await pinch(4)
   await new Promise(resolve=>setTimeout(resolve,500))
   assert.equal(await page.$(layer),null)
-  assert.equal(requests.length,1)
+  // Materials tile, so no zoom level needs another download.
+  assert.equal(requests.length,0)
   assert.deepEqual(errors,[])
-  console.log('PASS native 2× and 4× pinch, one detail request, pan, cleanup and reduced motion')
+  console.log('PASS native 2× and 4× pinch, no extra downloads, pan, cleanup and reduced motion')
 }finally{await browser.close()}

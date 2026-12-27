@@ -11,7 +11,7 @@ export async function testNavigation(browser, base) {
     page.on('pageerror', error => errors.push(error.message))
     page.on('request', request => {
       if (request.isNavigationRequest()) documents.push(request.url())
-      if (/\/pier\..*json$/.test(request.url())) models.push(request.url())
+      if (/\/city\..*json$/.test(request.url())) models.push(request.url())
     })
     await watchDraws(page)
     await setClock(page, 'night')

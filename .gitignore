@@ -30,3 +30,4 @@ Thumbs.db
 # Local review evidence
 test-results/
 /_generator/target/
+__pycache__/

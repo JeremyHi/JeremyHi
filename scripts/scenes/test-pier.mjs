@@ -1,102 +1,100 @@
 // Node 22.12: node --experimental-strip-types scripts/scenes/test-pier.mjs
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
-import {city,stride} from '../../src/city.ts'
+import {banks,brooklyn,city,downtown,stride} from '../../src/city.ts'
+import {axis,bridge,mid,railHeight} from '../../src/bridge.ts'
+import {pack,packedStride} from '../../src/mesh.ts'
+import {styleTable,surveyed} from '../../src/shells.ts'
 
-const rows=JSON.parse(await readFile(new URL('../../assets/scenes/pier.json',import.meta.url)))
-assert.equal(rows.length,775)
-assert.equal(new Set(rows.map(row=>row[0])).size,rows.length)
-let holes=0
-for(const row of rows){
-  const bin=row[0], count=row[13], base=14+count
-  assert.ok(row.every(Number.isSafeInteger) && count>0 && row[11]>0 && row[12]>0, bin)
-  // Compare signed double-areas in exact integer units. Interior rings
-  // must subtract from the plan and be absent from the triangle coverage.
-  const x=i=>row[base+2*i], z=i=>row[base+2*i+1]
-  const edge=(i,j)=>x(i)*z(j)-x(j)*z(i)
-  let start=0, area=0, roof=0
-  for(const size of row.slice(14,base)){
-    assert.ok(size>=3, bin)
-    let signed=0
-    for(let i=0;i<size;i++){
-      const a=start+i,b=start+(i+1)%size
-      assert.ok(x(a)!==x(b)||z(a)!==z(b), bin)
-      signed+=edge(a,b)
-    }
-    assert.notEqual(signed,0)
-    if(signed<0)holes++
-    area+=signed
-    start+=size
+const model=JSON.parse(await readFile(new URL('../../assets/scenes/city.json',import.meta.url)))
+const {shells,styles,ground}=model
+const triangles=mesh=>mesh.length/(stride*3)
+assert.ok(shells.length>1200)
+assert.equal(styles.length,shells.length)
+assert.equal(new Set(shells.map(s=>s[0])).size,shells.length)
+for(const [bin,x,z,roof,,storey,bank,points,walls,roofs] of shells){
+  assert.ok([bin,x,z,roof,...points].every(Number.isSafeInteger),bin)
+  assert.ok(roof>0&&(bank===0||bank===1),bin)
+  assert.ok(storey>2500&&storey<6700,'implausible storey height for '+bin)
+  assert.ok(walls.length>2&&roofs.length>0,bin)
+  for(const face of [...walls,...roofs]){
+    assert.equal(face.length%3,0)
+    assert.ok(face.every(i=>i>=0&&3*i<points.length),bin)
   }
-  const faces=base+2*start
-  assert.equal((row.length-faces)%3,0)
-  for(let i=faces;i<row.length;i+=3){
-    const a=row[i],b=row[i+1],c=row[i+2]
-    assert.ok(Math.min(a,b,c)>=0 && Math.max(a,b,c)<start, bin)
-    const triangle=edge(a,b)+edge(b,c)+edge(c,a)
-    assert.ok(triangle>0, bin)
-    roof+=triangle
-  }
-  assert.ok(area>0, bin)
-  assert.equal(roof,area,'Incorrect roof coverage for '+bin)
+  // Every shell reaches the street so no tower floats above the quay.
+  assert.ok(points.some((y,i)=>i%3===1&&y===0),'floating shell '+bin)
 }
-assert.equal(holes,23)
-const mesh=city(rows)
-assert.equal(mesh.length%(3*stride),0)
-assert.ok(mesh.every(Number.isFinite))
-assert.deepEqual(city(rows),mesh)
-console.log(rows.length,'buildings,',holes,'courtyard rings,',mesh.length/(3*stride),'deterministic triangles')
+for(const s of styles){
+  assert.equal(s.length,18)
+  assert.ok(s.every(Number.isFinite)&&s.slice(0,8).every(v=>v>=0&&v<=1))
+}
+// Published roof heights in metres above the river, within three per cent.
+const height=bin=>shells.find(s=>s[0]===bin)[3]/10
+for(const [bin,expected,name] of [[1000871,132,'120 Wall Street'],[1001007,254,'70 Pine Street'],
+  [1088797,329,'3 World Trade Center'],[1088795,298,'4 World Trade Center'],[1088646,250,'56 Leonard Street'],
+  [1087167,241,'Woolworth Building'],[1001018,248,'40 Wall Street']]){
+  assert.ok(Math.abs(height(bin)-expected)<.03*expected+3,name+' is '+height(bin))
+}
 
-// The waterfront façades use one recessed pane per elevation and setback.
-// For every pane check the following jamb starts at the glass and returns
-// to a projecting stone pier. A flat substitute would lose this depth.
-const panes=new Map()
-for(let i=0;i<mesh.length;i+=stride*3){
-  const kind=mesh[i+6]
-  if(kind!==14)continue
-  const tile=mesh[i+8]
-  const jamb=i+stride*6
-  assert.equal(mesh[jamb+6],16)
-  assert.deepEqual(mesh.slice(jamb,jamb+3),mesh.slice(i,i+3))
-  const dx=mesh[jamb+stride]-mesh[jamb],dz=mesh[jamb+stride+2]-mesh[jamb+2]
-  const outward=dx*Math.sin(mesh[i+5])-dz*Math.cos(mesh[i+5])
-  assert(outward>.4&&outward<.52,'incorrect jamb depth')
-  panes.set(tile,(panes.get(tile)||0)+1)
-  i+=stride*3
+const landmarks=city(model),near=downtown(model),far=banks(model),span=bridge()
+for(const mesh of [landmarks,near,far,span]){
+  assert.equal(mesh.length%(3*stride),0)
+  assert.ok(mesh.every(Number.isFinite))
 }
-assert.equal(panes.get(30),16,'two visible walls on each of eight 120 Wall tiers')
-assert.equal(panes.get(51),7,'seven 70 Pine tiers')
-assert(mesh.length/(stride*3)<80000,'review the Pier 1 geometry budget')
+assert.deepEqual(city(model),landmarks)
+assert.deepEqual(downtown(model),near)
+console.log(shells.length,'surveyed buildings,',triangles(near)+triangles(landmarks),'triangles from Pier 1,',
+  triangles(far)+triangles(span),'more for the far banks and Manhattan Bridge')
+assert.ok(triangles(near)+triangles(landmarks)<340000,'review the Pier 1 geometry budget')
+assert.ok(triangles(far)+triangles(span)<130000,'review the bridge view geometry budget')
 
-// Count the precast trim independently from other roofs. Four mechanical
-// bands include two concrete bands and two shadow strips. The cap and
-// paired ribs on the two façades use the same precast material.
-let precast=0,drips=0
-for(let i=0;i<mesh.length;i+=stride*3){
-  if(mesh[i+6]===21)precast++
-  if(mesh[i+6]===15&&mesh[i+8]===30){
-    const y=[mesh[i+1],mesh[i+stride+1],mesh[i+2*stride+1]]
-    if(Math.abs(Math.max(...y)-Math.min(...y)-.105)<.0001)drips++
+// Wall normals face away from their building. An inverted wall lights the
+// wrong side and turns every pane into a perfect mirror.
+let inverted=0
+for(const mesh of [near,far]){
+  const facing=new Map()
+  for(let i=0;i<mesh.length;i+=3*stride){
+    if(mesh[i+6]!==2)continue
+    const s=shells[mesh[i+8]-surveyed]
+    const mean=k=>(mesh[i+k]+mesh[i+stride+k]+mesh[i+2*stride+k])/3
+    const [a,b]=[1,2].map(j=>[0,1,2].map(k=>mesh[i+j*stride+k]-mesh[i+k]))
+    const area=Math.hypot(a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0])
+    const out=(mean(0)-s[1]/10)*Math.sin(mesh[i+5])-(mean(2)-s[2]/10)*Math.cos(mesh[i+5])
+    facing.set(s[0],(facing.get(s[0])??0)+Math.sign(out)*area)
+    // Rectangular walls end on a whole bay at each corner.
+    assert.ok([0,1,2].every(j=>mesh[i+j*stride+10]>=-1e-6))
   }
+  for(const sum of facing.values())if(sum<0)inverted++
 }
-assert.equal(precast,(2*(8+11)+2+1)*8,'55 Water ribs, mechanical bands and cap')
-assert.ok(drips>=140,'120 Wall drip edges missing')
+assert.ok(inverted<=2,inverted+' buildings face inward')
 
-// The architectural grid is independent of the cropped photograph. Every
-// textured triangle must span a nonzero area in window coordinates, even on
-// tapered faces. Rectangular walls must end on a whole bay at the corner.
-const elevations=new Set()
-for(let i=0;i<mesh.length;i+=stride*3){
-  const kind=mesh[i+6],tile=mesh[i+8]
-  if(kind>3)continue
-  const x=j=>mesh[i+stride*j+10],y=j=>mesh[i+stride*j+11]
-  const area=(x(1)-x(0))*(y(2)-y(0))-(x(2)-x(0))*(y(1)-y(0))
-  assert.ok(Math.abs(area)>0,'collapsed window grid on tile '+tile)
-  if(tile!==58&&kind!==3){
-    assert.ok([0,1,2].every(j=>Number.isInteger(x(j))))
-  }
-  elevations.add(tile)
+// The packed vertex keeps kinds, tiles and seeds exact. The shader compares them.
+const packed=pack([landmarks,near]),bytes=new Uint8Array(packed),words=new Uint16Array(packed)
+assert.equal(packed.byteLength,(landmarks.length+near.length)/stride*packedStride)
+for(let v=0;v<landmarks.length/stride;v+=97){
+  assert.equal(bytes[v*packedStride+22],landmarks[v*stride+6])
+  assert.equal(words[v*packedStride/2+13],landmarks[v*stride+8])
+  assert.ok(Math.abs(words[v*packedStride/2+12]/512-landmarks[v*stride+7])<.002)
 }
-for(const tile of [0,34,39,43,44,47,48,55,58,59,60,61]){
-  assert.ok(elevations.has(tile),'missing architectural coordinates for tile '+tile)
-}
+assert.equal(styleTable(model).length,styles.length*20)
+
+// Overhangs are seen from the river, so every projecting volume needs an
+// underside. Foliage stays opaque geometry for the depth and shadow passes.
+const counts=new Map()
+for(let i=6;i<landmarks.length;i+=stride*3)counts.set(landmarks[i],(counts.get(landmarks[i])||0)+1)
+assert.ok(counts.get(17)>1000,'missing soffits')
+assert.ok(counts.get(44)>40000,'missing inventoried trees')
+for(const kind of [22,23,24,25,26,27,28,32,43,45,46,47,49])assert.ok(counts.get(kind)>1,'missing waterfront kind '+kind)
+assert.ok(ground.bents.length>80&&ground.trees.length>1200&&ground.shore>200)
+
+// Both suspension bridges follow the city's surveyed outlines.
+assert.equal(railHeight(224),railHeight(-224))
+assert.ok(railHeight(224)>42&&railHeight(224)<railHeight(0))
+assert.ok(Math.abs(Math.hypot(...axis)-1)<1e-9&&Math.abs(Math.hypot(...brooklyn.axis)-1)<1e-3)
+assert.ok(mid[0]>580&&mid[0]<600)
+
+// Precast trim on 55 Water. Four mechanical bands include two concrete bands
+// and two shadow strips. The cap and ribs use the same material.
+let precast=0
+for(let i=0;i<landmarks.length;i+=stride*3)if(landmarks[i+6]===21)precast++
+assert.equal(precast,(2*(8+11)+2+1)*10,'55 Water ribs, mechanical bands and cap')

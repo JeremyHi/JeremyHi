@@ -1,5 +1,7 @@
 # NYC 3D City & Aerial Flyover Research
 
+> **Update, December 27, 2026.** The Pier 1 model described below has been replaced. It now covers 1,241 surveyed buildings on both banks with materials on every side, and visitors can fly through it. See [sources and modelling notes](skyline-sources.md). References to `pier.json`, `pier.mjs`, `walls.webp` and `windows.webp` describe the earlier version.
+
 *Compiled December 26, 2026 for `JeremyHi/JeremyHi` (`master` @ `e4555f6`) — designed as a baseline for cross-comparison with OpenAI Astra 6.3 findings.*
 
 ## Purpose & Target Vision

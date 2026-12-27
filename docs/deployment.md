@@ -12,7 +12,7 @@ The non-sudo site-deploy account owns /srv/jeremyhi.us and its staging and relea
 
 ## Pier 1 traffic relay
 
-Live vehicle positions require a one-time server setup separate from the static release. Both upstreams are fixed in `deploy/traffic.py`. The relay listens on 127.0.0.1 only. Keep the [adsb.fi attribution and personal-use terms](https://github.com/adsbfi/opendata#terms) with the site. No API keys or visitor coordinates are needed.
+Live vehicle positions require a one-time server setup separate from the static release. The ferry, helicopter and MTA feed URLs are fixed in `deploy/traffic.py`. The bridge viewer uses the existing Caddy route with the query `?trains=1`. When a release changes `deploy/traffic.py`, update and restart the relay first. Newer responses stay compatible with the older site. The static deployment does not install Python files. An older relay leaves the bridge visible with the MTA unavailable status. The relay listens on 127.0.0.1 only. Keep the [adsb.fi attribution and personal-use terms](https://github.com/adsbfi/opendata#terms) with the site. No API keys or visitor coordinates are needed.
 
 From a reviewed checkout on the host with Python 3.10+ and venv available, install the relay outside the document root. Repeat the install and restart after relay changes.
 
@@ -26,13 +26,15 @@ sudo systemctl daemon-reload
 sudo systemctl enable jeremyhi-traffic
 sudo systemctl restart jeremyhi-traffic
 curl -fsS http://127.0.0.1:8094/api/pier-traffic
+curl -fsS 'http://127.0.0.1:8094/api/pier-traffic?trains=1'
 sudo caddy validate --config deploy/Caddyfile --adapter caddyfile
 sudo install -m 0644 deploy/Caddyfile /etc/caddy/Caddyfile
 sudo systemctl reload caddy
 curl -fsS https://jeremyhi.us/api/pier-traffic
+curl -fsS 'https://jeremyhi.us/api/pier-traffic?trains=1'
 ```
 
-Check `now` against Unix time and check `ferries.available` and `helicopters.available`. An empty tracks list is normal at quiet times. Check `journalctl -u jeremyhi-traffic` on failure. The relay backs off a failed source for 30 seconds. The browser stops showing stale reports and keeps the solar skyline running. To remove the integration, revert the Caddy route and reload before disabling the service.
+Check `now` against Unix time and check `ferries.available`, `helicopters.available` and `airplanes.available`. An older relay omits `airplanes`, and the site then shows none. For trains, inspect the two entries in `groups` for BDFM and NQRW. Each healthy feed has a timestamp under 60 seconds old and a reports array. A null entry indicates an unavailable feed. Empty reports or tracks are normal at quiet times. Check `journalctl -u jeremyhi-traffic` on failure. The relay backs off a failed source for 30 seconds. The browser stops showing stale reports and keeps the solar skyline running. To remove the integration, revert the Caddy route and reload before disabling the service.
 
 ## Recovery
 

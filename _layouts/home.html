@@ -75,6 +75,16 @@
   <div class="scene-note">
     <dialog id="river-view" aria-label="Explore the Skyline">
       <div class="river-controls">
+        <output id="rail-status" hidden></output>
+        <div class="river-pad" role="group" aria-label="Move the camera" hidden>
+          <button type="button" data-move="forward" aria-label="Move forward"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button>
+          <button type="button" data-move="left" aria-label="Move left"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M19 12H5m6-6-6 6 6 6"/></svg></button>
+          <button type="button" data-move="back" aria-label="Move back"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14m6-6-6 6-6-6"/></svg></button>
+          <button type="button" data-move="right" aria-label="Move right"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14m-6 6 6-6-6-6"/></svg></button>
+          <button type="button" data-move="up" aria-label="Rise"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 4h14M12 20V9m-5 5 5-5 5 5"/></svg></button>
+          <button type="button" data-move="down" aria-label="Descend"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 20h14M12 4v11m5-5-5 5-5-5"/></svg></button>
+          <p id="free-hint"><span class="hint-mouse">Drag to look. Move with WASD or the arrow keys, Q and E for height, Shift for speed.</span><span class="hint-touch">Drag to look. Pinch or hold the arrows to move. Double-tap to fly there.</span></p>
+        </div>
         <button type="button" id="river-pause" aria-label="Pause scene" title="Pause scene">
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>
         </button>
@@ -82,6 +92,15 @@
           <button type="button" data-view="pier" aria-pressed="true" autofocus>Pier 1</button>
           <button type="button" data-view="rise" aria-pressed="false">River rise</button>
           <button type="button" data-view="landing" aria-pressed="false">Pier 11</button>
+          <button type="button" data-view="bridge" aria-pressed="false">Manhattan Bridge</button>
+          <button type="button" data-view="wall" aria-pressed="false">Wall Street</button>
+          <button type="button" data-view="seaport" aria-pressed="false">Seaport</button>
+          <button type="button" data-view="overlook" aria-pressed="false">Overlook</button>
+          <button type="button" data-view="free" aria-pressed="false" aria-describedby="free-hint">Free roam</button>
+        </div>
+        <div class="river-zoom" role="group" aria-label="Camera zoom">
+          <button type="button" data-zoom="-1" aria-label="Zoom out" title="Zoom out" disabled><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+          <button type="button" data-zoom="1" aria-label="Zoom in" title="Zoom in"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
         </div>
         <button type="button" id="river-close" aria-label="Close skyline view">
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>
@@ -107,7 +126,7 @@
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 21h20M4 21V9h5m0 12V3h7v18m0-10h4v10M12.5 7v1m0 3v1m0 3v1"/></svg>
             <div>
               <h3>Building Lower Manhattan</h3>
-              <p>I used <a href="https://data.cityofnewyork.us/d/5zhs-2jue">NYC Open Data</a> to place 775 buildings, then shaped the landmark rooftops by hand. Photos taken from Brooklyn give the façades their texture.</p>
+              <p>The shapes of more than 1,200 buildings come from <a href="https://data.cityofnewyork.us/d/tnru-abg2">New York’s 3-D survey</a>, along with the real piers, streets and trees. I matched the landmark façades by hand. Scanned stone, brick and metal cover the walls, and each pane of glass reflects the buildings around it. Open Explore the Skyline to fly through it.</p>
             </div>
           </section>
           <section>
@@ -122,29 +141,33 @@
             <div>
               <h3>Ripples on the East River</h3>
               <p>The river reflects the skyline your browser draws in WebGL. Three crossing waves break the reflected lights into moving streaks.</p>
-              <p>When they’re in view, ferries and helicopters follow recent positions from <a href="https://www.ferry.nyc/developer-tools/">NYC Ferry</a> and <a href="https://adsb.fi/">adsb.fi</a>. Positions are approximate, with about a 20-second delay for ferries and 12 seconds for helicopters. <span class="traffic-status"></span></p>
+              <p>When they’re in view, ferries, helicopters and airplanes follow recent positions from <a href="https://www.ferry.nyc/developer-tools/">NYC Ferry</a> and <a href="https://adsb.fi/">adsb.fi</a>. Positions are approximate, with about a 20-second delay for ferries and 12 seconds for aircraft. <span class="traffic-status"></span></p>
+              <p>Cars are simulated, because no public feed tracks them. They drive the real lanes at posted speeds, stop for signals and brake for one another.</p>
+              <p>On the Manhattan Bridge, I estimate subway crossings from station reports and predicted arrivals collected on my server from the <a href="https://www.mta.info/developers">MTA</a>. Trains can cross earlier or later, and some trips may be missing.</p>
             </div>
           </section>
           <details class="scene-credits">
             <summary>Photography &amp; credits <span class="toggle" aria-hidden="true"></span></summary>
             <ul>
               <li><strong>Rhododendrites</strong> · <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a><br>
-                Daylight façades and water from <a href="https://commons.wikimedia.org/wiki/File:Lower_Manhattan_from_BBP_(02096p).jpg">Lower Manhattan from BBP</a>.</li>
-              <li><strong>Jakub Hałun</strong> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a><br>
-                Façades from a <a href="https://commons.wikimedia.org/wiki/File:View_of_Manhattan_from_Brooklyn_Bridge_Park,_New_York_City,_20231005_0856_2141.jpg">wide view</a> and
-                <a href="https://commons.wikimedia.org/wiki/File:View_of_Manhattan_from_Brooklyn_Bridge_Park,_New_York_City,_20231005_0914_2148.jpg">detail of Manhattan</a>.</li>
-              <li><strong>Kidfly182</strong> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a><br>
-                June 2025 views of <a href="https://commons.wikimedia.org/wiki/File:Lower_Manhattan_Skyline_June_2025_038.jpg">Lower Manhattan</a>,
-                <a href="https://commons.wikimedia.org/wiki/File:Lower_Manhattan_Skyline_June_2025_036.jpg">the Seaport</a> and
-                <a href="https://commons.wikimedia.org/wiki/File:Lower_Manhattan_Skyline_June_2025_028.jpg">the waterfront</a>.</li>
+                Daylight river texture from <a href="https://commons.wikimedia.org/wiki/File:Lower_Manhattan_from_BBP_(02096p).jpg">Lower Manhattan from BBP</a>.</li>
               <li><strong>John Cunniff</strong> · <a href="https://creativecommons.org/licenses/by/2.0/">CC BY 2.0</a><br>
                 Evening river texture from <a href="https://commons.wikimedia.org/wiki/File:NYC_Downtown_and_Brooklyn_Bridge_Panorama_(Explored)_(19610363205).jpg">NYC Downtown and Brooklyn Bridge Panorama</a>.</li>
-              <li><strong>King of Hearts / Wikimedia Commons</strong> · <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a><br>
-                Windows and waterfront from <a href="https://commons.wikimedia.org/wiki/File:Lower_Manhattan_from_Brooklyn_May_2015_panorama.jpg">Lower Manhattan from Brooklyn, May 2015</a>.</li>
               <li><strong>Greg Zaal and Jarod Guest / Poly Haven</strong> · CC0<br>
                 Clouds from <a href="https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky">Kloofendal 48d Partly Cloudy</a>.</li>
+              <li><strong>City of New York and OpenStreetMap contributors</strong><br>
+                Building shapes, shoreline and trees from <a href="https://opendata.cityofnewyork.us/">NYC Open Data</a>. Streets, newer towers and some façade colors from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · ODbL.</li>
+              <li><strong>Poly Haven</strong> · CC0<br>
+                Façade materials from <a href="https://polyhaven.com/a/plastered_wall_04">Plastered Wall 04</a>,
+                <a href="https://polyhaven.com/a/red_bricks_04">Red Bricks 04</a>,
+                <a href="https://polyhaven.com/a/concrete_wall_008">Concrete Wall 008</a>,
+                <a href="https://polyhaven.com/a/granite_tile_03">Granite Tile 03</a>,
+                <a href="https://polyhaven.com/a/factory_wall">Factory Wall</a>,
+                <a href="https://polyhaven.com/a/concrete_wall_003">Concrete Wall 003</a>,
+                <a href="https://polyhaven.com/a/bitumen">Bitumen</a> and
+                <a href="https://polyhaven.com/a/green_metal_rust">Green Metal Rust</a>.</li>
             </ul>
-            <p>The cropped, rectified and relit textures and the resulting skyline renders are available under <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.</p>
+            <p>The adapted river textures and the resulting skyline renders are available under <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.</p>
           </details>
         </div>
       </div>

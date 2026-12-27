@@ -1,12 +1,14 @@
-// Positions use the same east/north metre grid as pier.json. Run slightly
+// Positions use the same east/north metre grid as city.json. Run slightly
 // behind the receiver so most frames interpolate two real observations.
-type Fix={at:number,x:number,z:number,h:number,speed:number,course:number|null}
+type Fix={at:number,x:number,z:number,h:number,speed:number,course:number|null,size?:number}
 type Feed={available:boolean,tracks:Fix[][]}
-type Snapshot={now:number,ferries:Feed,helicopters:Feed}
-export type Vehicle={x:number,z:number,h:number,yaw:number,speed:number,alpha:number,air:boolean,wake?:number[]}
+type Snapshot={now:number,ferries:Feed,helicopters:Feed,airplanes?:Feed}
+export type Vehicle={x:number,z:number,h:number,yaw:number,speed:number,alpha:number,air:boolean,wake?:number[],size?:number,climb?:number}
 
 const arc=(radians:number)=>Math.atan2(Math.sin(radians),Math.cos(radians))
 const expiry=(air:boolean)=>air?20:40
+// Metres per second. Airplanes carry a length, helicopters do not.
+const fastest=(air:boolean,size?:number)=>size?300:air?100:22
 
 export function sample(trail:Fix[],clock:number,air:boolean):Vehicle|undefined{
   const last=trail.at(-1)
@@ -38,7 +40,12 @@ export function sample(trail:Fix[],clock:number,air:boolean):Vehicle|undefined{
   if(![x,z,h,yaw,speed].every(Number.isFinite)||(!air&&z-x>1200))return
   const movingFade=speed>=.5?1-Math.max(0,at-last.at-(air?1:2))/4:1
   if(movingFade<=0)return
-  return {x,z,h,yaw,speed,air,alpha:Math.min(movingFade,(ttl-age)/4)}
+  const pose:Vehicle={x,z,h,yaw,speed,air,alpha:Math.min(movingFade,(ttl-age)/4)}
+  if(last.size){
+    pose.size=last.size
+    pose.climb=distance>4?Math.atan2(b.h-a.h,distance):0
+  }
+  return pose
 }
 
 type Track={trail:Fix[],air:boolean,pose?:Vehicle,stern:number[][]}
@@ -92,12 +99,12 @@ export function motion(){
     offset=data.now-now
     const old=new Set(tracks)
     tracks=[]
-    for(const air of [false,true]){
-      for(const trail of (air?data.helicopters:data.ferries).tracks){
+    for(const [air,feed] of [[false,data.ferries],[true,data.helicopters],[true,data.airplanes]] as const){
+      for(const trail of feed?.tracks??[]){
         if(!trail.length||trail.some((p,i)=>{
           if(!i)return false
           const prev=trail[i-1],dt=p.at-prev.at
-          return dt<=0||dt>expiry(air)||Math.hypot(p.x-prev.x,p.z-prev.z)>(air?100:22)*dt+25
+          return dt<=0||dt>expiry(air)||Math.hypot(p.x-prev.x,p.z-prev.z)>fastest(air,p.size)*dt+25
         }))continue
         let previous:Track|undefined
         for(const other of old){
@@ -125,7 +132,7 @@ export function motion(){
       if(pose&&dt<1){
         const dx=next.x-pose.x,dz=next.z-pose.z,dh=next.h-pose.h
         const distance=Math.hypot(dx,dz,dh)
-        const limit=air?100:22
+        const limit=fastest(air,next.size)
         // Fade through a gap that cannot be reconciled within two seconds.
         if(distance>limit*2){
           pose.alpha=Math.max(0,pose.alpha-dt*2)
@@ -140,6 +147,7 @@ export function motion(){
         next.h=pose.h+gain*dh
         const turn=arc(next.yaw-pose.yaw),rate=air?1.5:.45
         next.yaw=pose.yaw+(docked?0:Math.sign(turn)*Math.min(Math.abs(turn),dt*rate))
+        if(next.climb!==undefined)next.climb=(pose.climb??0)+((next.climb-(pose.climb??0))*(1-Math.exp(-dt)))
         // Foam follows actual motion and dissipates after prediction ends.
         next.speed=pose.speed+(distance*gain/Math.max(.001,dt)-pose.speed)*(1-Math.exp(-dt*2))
       }
@@ -172,9 +180,9 @@ export function traffic(){
       const response=await fetch('/api/pier-traffic',{signal:request.signal,cache:'no-store',priority:'low'})
       if(!response.ok)throw Error()
       const data:Snapshot=await response.json()
-      if(!Number.isFinite(data.now)||![data.ferries,data.helicopters].every(f=>
+      if(!Number.isFinite(data.now)||![data.ferries,data.helicopters,...(data.airplanes?[data.airplanes]:[])].every(f=>
         Array.isArray(f?.tracks)&&f.tracks.every(trail=>Array.isArray(trail)&&trail.every(p=>
-          p&&[p.at,p.x,p.z,p.h,p.speed].every(Number.isFinite)&&(p.course===null||Number.isFinite(p.course))))))throw Error()
+          p&&[p.at,p.x,p.z,p.h,p.speed].every(Number.isFinite)&&(p.course===null||Number.isFinite(p.course))&&(p.size===undefined||(p.size>=5&&p.size<=80))))))throw Error()
       if(controller!==request)return
       const now=performance.now()
       // Relay timestamps are taken after upstream fetches. Bound the RTT

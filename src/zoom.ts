@@ -10,8 +10,8 @@ export function skylineCrop(rect:Pick<DOMRect,'left'|'top'|'width'|'height'>,
   const h=Math.min(shore,offsetTop+height-rect.top)-y
   if(w<1||h<1)return
   // Reuse the drawing buffer. Limit the retained overlay to 12 MiB on
-  // phones, 20 MiB on desktop, even at extreme accessibility zoom.
-  const budget=rect.width<=760?3_000_000:5_000_000
+  // phones, 48 MiB on desktop, even at extreme accessibility zoom.
+  const budget=rect.width<=760?3_000_000:12_600_000
   const ratio=Math.min(scale*dpr,bufferWidth/w,bufferHeight/h,Math.sqrt(budget/(w*h)))
   if(ratio<=1.05*bufferWidth/rect.width)return
   return {x,y,w,h,W:Math.floor(w*ratio),H:Math.floor(h*ratio),
@@ -21,29 +21,12 @@ export function skylineCrop(rect:Pick<DOMRect,'left'|'top'|'width'|'height'>,
 
 export type Crop=NonNullable<ReturnType<typeof skylineCrop>>
 
-// Conservative projected bounds of the four towers in the detail atlas.
-// The eye and axes follow the vertex shader in harbor.ts.
-export function hasAtlasFace(crop:Crop,view:number[]){
-  const [left,bottom,width]=crop.region
-  const [angle,fx,fy,water]=view
-  const c=Math.cos(angle),s=Math.sin(angle)
-  for(const [east,north,r,height] of [[-981,192,54,219],[-868,255,34,170],[-807,306,44,107],[-721,365,37,133]]){
-    const x=east+216,z=north+94
-    const depth=z*s-x*c
-    const center=.5+(x*s+z*c)*fx/depth
-    const spread=(fx+Math.abs(center-.5))*r/(depth-r)
-    if(left<center+spread&&left+width>center-spread&&bottom<height*fy/((depth-r)*(1-water)))return true
-  }
-  return false
-}
-
 export function zoomLayer(canvas:HTMLCanvasElement,
-  current:()=>{view:number[],paint:(crop:Crop,target:CanvasRenderingContext2D)=>void}|undefined,release:()=>void){
+  current:()=>{view:number[],paint:(crop:Crop,target:CanvasRenderingContext2D)=>void}|undefined){
   const viewport=window.visualViewport
   let overlay:HTMLCanvasElement|undefined
   let timer=0,key=''
   function reset(){
-    release()
     clearTimeout(timer)
     key=''
     if(overlay){

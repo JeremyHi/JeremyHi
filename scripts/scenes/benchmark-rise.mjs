@@ -7,8 +7,9 @@ import {instants,setClock} from './pier-clock.mjs'
 
 const base=process.env.PREVIEW_URL||'http://127.0.0.1:4000/'
 const destination=process.argv[3]||'rise'
-assert.ok(['rise','landing'].includes(destination))
+assert.ok(['rise','landing','bridge'].includes(destination))
 const landing=destination==='landing'
+const bridge=destination==='bridge'
 const fixture=process.env.TRAFFIC_FIXTURE==='1'
 const phase=process.argv[2]||'day'
 assert.ok(Object.hasOwn(instants,phase),'Select a phase from pier-clock.mjs')
@@ -42,6 +43,13 @@ async function measure(width,height,deviceScaleFactor){
   if(fixture)await page.evaluateOnNewDocument(()=>{
     const real=window.fetch
     window.fetch=(url,options)=>{
+      if(url==='/api/pier-traffic?trains=1'){
+        const now=1000+performance.now()/1000
+        return Promise.resolve(Response.json({now,groups:[{timestamp:now,reports:[
+          {origin:'D22S',destination:'R31S',route:'D',at:845,arrival:1415},
+          {origin:'R30N',destination:'Q01N',route:'Q',at:775,arrival:1220}
+        ]}]}))
+      }
       if(url!=='/api/pier-traffic')return real(url,options)
       const now=120+performance.now()/1000
       const track=(x,z,h,vx,vz)=>Array.from({length:6},(_,i)=>{
@@ -53,7 +61,7 @@ async function measure(width,height,deviceScaleFactor){
         helicopters:{available:true,tracks:[track(-715,-40,78,1.3,10)]}}))
     }
   })
-  await page.evaluateOnNewDocument(()=>{
+  await page.evaluateOnNewDocument(bridge=>{
     const proto=WebGL2RenderingContext.prototype
     const uniform=proto.uniform4fv,location=proto.getUniformLocation,observers=new Set()
     window.samples=[]
@@ -64,10 +72,11 @@ async function measure(width,height,deviceScaleFactor){
     }
     proto.uniform4fv=function(loc,data){
       const t=document.timeline.currentTime
-      if(observers.has(loc)&&window.samples.at(-1)?.[0]!==t)window.samples.push([t,data[1]])
+      // Bridge altitude peaks over the river. Easting is monotonic.
+      if(observers.has(loc)&&window.samples.at(-1)?.[0]!==t)window.samples.push([t,bridge?data[0]+221:data[1]])
       return uniform.apply(this,arguments)
     }
-  })
+  },bridge)
   await page.goto(base)
   await page.waitForSelector('#river-rise:not([hidden])')
   const gpu=await page.$eval('#flight',canvas=>{
@@ -80,8 +89,8 @@ async function measure(width,height,deviceScaleFactor){
   await page.click('[data-view='+destination+']')
   await page.waitForFunction(()=>window.samples.at(-1)?.[1]>5)
   // Keep the trace entirely inside the moving shot, excluding both holds.
-  const displayed=await displayTrace(page,landing?16500:12500)
-  const end=landing?48:104
+  const displayed=await displayTrace(page,bridge?18500:landing?16500:12500)
+  const end=bridge?1065+221:landing?48:104
   await page.waitForFunction(y=>window.samples.at(-1)?.[1]===y,{},end)
   const samples=await page.evaluate(y=>window.samples.filter(([,h])=>h>5&&h<y),end)
   assert.ok(samples.length>1&&samples.every(([,h],i)=>!i||h>=samples[i-1][1]))
@@ -90,7 +99,16 @@ async function measure(width,height,deviceScaleFactor){
   if(process.env.RISE_CAPTURE_DIR){
     await page.mouse.move(0,0)
     await wait(350)
-    await page.screenshot({path:process.env.RISE_CAPTURE_DIR+'/'+(landing?'landing':'river')+'-'+width+'-'+phase+'.jpg',quality:88})
+    await page.screenshot({path:process.env.RISE_CAPTURE_DIR+'/'+(bridge?'bridge':landing?'landing':'river')+'-'+width+'-'+phase+'.jpg',quality:88})
+  }
+  if(bridge){
+    if(fixture)assert.match(await page.$eval('#rail-status',e=>e.textContent),/Estimated/)
+    for(let i=0;i<3;i++){
+      await page.click('[data-zoom="1"]')
+      await wait(950)
+    }
+    console.log({width,zoomed:await displayTrace(page,3000)})
+    assert.equal(await page.$eval('#flight',e=>e.getContext('webgl2').getError()),0)
   }
   await page.close()
 }

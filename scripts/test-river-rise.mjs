@@ -22,6 +22,12 @@ export async function testRiverRise(browser,base){
       }
       const fetchOriginal=window.fetch
       window.fetch=(url,options)=>{
+        if(url==='/api/pier-traffic?trains=1'){
+          window.railSignal=options.signal
+          return Promise.resolve(Response.json({now:1000,groups:[{timestamp:999,reports:[
+            {origin:'R30N',destination:'Q01N',route:'Q',at:755,arrival:1220}
+          ]},null]}))
+        }
         if(url!=='/api/pier-traffic')return fetchOriginal(url,options)
         window.relay=options.signal
         const feed={available:true,tracks:[]}
@@ -72,8 +78,20 @@ export async function testRiverRise(browser,base){
     assert.ok(Math.abs(await page.evaluate(()=>scrollY)-y)<=1)
     assert.equal(await page.$eval('#water-toggle',el=>el.textContent),'Resume water')
     await page.tap('#river-rise')
+    assert.equal(await page.evaluate(()=>!!window.railSignal),false,'extra feed requested outside bridge')
+    await pick('bridge')
+    await page.waitForFunction(()=>document.querySelector('#rail-status').textContent.includes('Q · Estimated'))
+    assert.equal(await selected(),'bridge')
+    assert.equal(await page.$eval('[data-zoom="-1"]',el=>el.disabled),true)
+    await page.tap('[data-zoom="1"]')
+    assert.equal(await page.$eval('[data-zoom="-1"]',el=>el.disabled),false)
+    await page.tap('#river-pause')
+    assert.equal(await page.evaluate(()=>window.railSignal.aborted),true)
+    await page.tap('#river-pause')
+    await page.waitForFunction(()=>!window.railSignal.aborted)
     await page.goBack()
-    await page.waitForSelector('#river-view:not([open])')
+    await page.waitForSelector('#river-view:not([open])',travel)
+    assert.equal(await page.evaluate(()=>window.railSignal.aborted),true)
     await page.goForward()
     await page.waitForSelector('#river-view[open]')
     await page.tap('#river-close')
@@ -100,6 +118,49 @@ export async function testRiverRise(browser,base){
       await page.waitForSelector('#river-rise:not([hidden])')
       assert.equal(await page.evaluate(()=>window.altitude),5)
     }
-    console.log('PASS: manual views, mid-flight redirection, pause, history, focus and reduced motion')
+    // Take the camera, move it with a held button and look around.
+    await page.waitForSelector('#river-rise:not([hidden])')
+    await page.tap('#river-rise')
+    await page.tap('[data-view=free]')
+    assert.equal(await selected(),'free')
+    // Every control stays on screen from phones to laptops.
+    for(const [width,height] of [[1100,800],[768,1024],[844,390],[390,844]]){
+      await page.setViewport({width,height,isMobile:true,hasTouch:true})
+      assert.ok(await page.evaluate(()=>{
+        const view=document.querySelector('#river-view')
+        return view.scrollWidth<=innerWidth&&view.scrollLeft===0&&[...view.querySelectorAll('.river-pad button,#river-pause,#river-close,[data-zoom],[aria-pressed=true]')].every(b=>{
+          const r=b.getBoundingClientRect()
+          return r.width>=40&&r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1
+        })
+      }),'viewer controls leave the screen at '+width)
+    }
+    const eye=()=>page.evaluate(()=>[window.east,window.altitude])
+    const start=await eye()
+    await page.focus('[data-move=up]')
+    await page.keyboard.press('Enter')
+    await page.waitForFunction(y=>window.altitude>y+.3,travel,start[1])
+    await page.keyboard.down('KeyW')
+    await page.waitForFunction(x=>window.east<x-1,travel,start[0])
+    await page.keyboard.up('KeyW')
+    // Escape flies home before the page returns.
+    await page.keyboard.press('Escape')
+    assert.equal(await page.$eval('#river-view',e=>e.open&&e.hasAttribute('data-leaving')),true,'viewer cut away')
+    await page.waitForSelector('#river-view:not([open])',travel)
+    assert.equal(await page.evaluate(()=>window.altitude),5)
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'river-rise')
+    assert.equal(await page.evaluate(()=>!!history.state?.riverRise),false)
+    // A second Escape skips the rest of the flight.
+    await page.tap('#river-rise')
+    await page.tap('[data-view=overlook]')
+    await page.waitForFunction(()=>window.altitude>12,travel)
+    // Two in the same task must not step back past the homepage.
+    await page.evaluate(()=>{const b=document.querySelector('#river-close');b.click();b.click()})
+    await page.waitForSelector('#river-view[data-leaving]')
+    assert.equal(new URL(page.url()).pathname,'/')
+    await page.keyboard.press('Escape')
+    await page.waitForSelector('#river-view:not([open])')
+    await page.waitForFunction(()=>window.altitude===5,travel)
+    assert.equal(await page.$eval('#flight',c=>c.getContext('webgl2').getError()),0)
+    console.log('PASS: manual views, mid-flight redirection, pause, history, focus, free camera, flight home and reduced motion')
   }finally{await page.close()}
 }

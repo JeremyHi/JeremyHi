@@ -1,8 +1,10 @@
-import {camera,riverView} from './river'
+import {riverView} from './river'
+import {cars} from './cars'
 import {traffic} from './traffic'
+import {subway} from './trains'
 import {reflections} from './reflections'
 import {navigation} from './navigation'
-import {zoomLayer,hasAtlasFace,type Crop} from './zoom'
+import {zoomLayer} from './zoom'
 import {lighting} from './phase'
 import {renderer} from './pier'
 import {openingProgress} from './skyline-progress'
@@ -21,64 +23,42 @@ let light:number[]=[],gpu:ReturnType<typeof renderer>|undefined
 let ready=false,lastKey=''
 let activeView:number[]=[],paused=false
 let frame=0,lastFrame=0,seconds=0,resumeAt=0
-// One optional 2 MP patch replaces a second full-size desktop atlas on phones.
-let detailRequest:AbortController|undefined
-let detailOwner:typeof gpu
-function releaseDetail(){
-  detailRequest?.abort()
-  detailRequest=undefined
-  if(detailOwner&&detailOwner===gpu)detailOwner.upload(5)
-  detailOwner=undefined
-}
-async function requestDetail(engine:NonNullable<typeof gpu>,crop:Crop){
-  if(innerWidth>760||light[2]<=0||crop.region[2]>.36||!hasAtlasFace(crop,activeView)){
-    releaseDetail()
-    return
-  }
-  if(detailRequest||detailOwner===engine)return
-  const request=detailRequest=new AbortController()
-  try{
-    const response=await fetch('/assets/scenes/detail.webp',{signal:request.signal,priority:'low'})
-    if(!response.ok)throw Error('Detail atlas unavailable')
-    const image=await createImageBitmap(await response.blob())
-    try{
-      if(request.signal.aborted||engine!==gpu||!ready||staticMode)return
-      engine.upload(5,image)
-      detailOwner=engine
-      refreshZoom()
-    }finally{image.close()}
-  }catch(error){
-    if(!request.signal.aborted)console.warn(String(error))
-  }
-}
 const refreshZoom=zoomLayer(canvas,()=>{
   const engine=gpu
   if(!engine||!ready||staticMode||canvas.hidden||viewer?.open)return
-  return {view:activeView,paint:(crop,target)=>{
-    engine.detail(activeView,light,seconds,crop,target)
-    void requestDetail(engine,crop)
-  }}
-},releaseDetail)
+  return {view:activeView,paint:(crop,target)=>engine.detail(activeView,light,seconds,crop,target)}
+})
 const harbor=traffic()
+const railway=subway()
+let streets:ReturnType<typeof cars>|undefined
+const hourFormat=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'numeric',hourCycle:'h23'})
+let hour=12
+const nobody=new Float32Array(0)
 let home=false
 let viewer:ReturnType<typeof riverView>|undefined
 let pierView:number[]=[],aspect=1,quality=1,lateFrames=0
+// A settled viewer draws at the display's own density when it can keep up.
+let dense=true
 function stopped(){
   return viewer?.open?viewer.paused:paused
 }
 function toggleViewer(){
-  lastFrame=resumeAt=lateFrames=0
-  if(!viewer?.open)quality=1
+  resumeAt=lateFrames=0
+  if(!viewer?.open){quality=1;dense=true}
   render()
   schedule()
 }
 function redraw(){
   if(!gpu)return
-  const rise=viewer?.open?camera(pierView,aspect,viewer.shot):undefined
+  const rise=viewer?.open?viewer.camera(pierView,aspect):undefined
   activeView=rise?.view??pierView
-  gpu.draw(activeView,light,seconds,home?harbor.frame():[],rise?.eye,viewer?.open&&viewer.moving?quality:0)
+  // Leave headroom for the additional bridge geometry on mobile while
+  // sweeping over the river. Restore supersampling once the lens settles.
+  const scale=viewer?.open&&viewer.moving?Math.min(quality,viewer.bridge&&innerWidth<=760?.86:1):0
+  gpu.draw(activeView,light,seconds,home?harbor.frame():[],rise?.eye,scale,railway.frame(),home?streets?.frame()??nobody:nobody,rise?.near,rise?.free)
 }
 function syncTraffic(){
+  railway.enable(!!(home&&ready&&viewer?.open&&viewer.bridge&&!stopped()&&!document.hidden&&!staticMode))
   harbor.enable(home&&ready&&!stopped()&&!story?.open&&!document.hidden&&!staticMode,
     !home||!ready||document.hidden||staticMode)
 }
@@ -93,6 +73,7 @@ function animate(now:number){
     const elapsed=lastFrame?now-lastFrame:0
     const dt=Math.min(elapsed,viewer?.open?50:100)/1000
     seconds+=dt
+    if(home)streets?.step(Math.min(dt,.05),hour)
     lastFrame=now
     if(viewer?.open&&viewer.advance(dt)){
       // Reduce city shading cost only on sustained misses. Avoid allocating
@@ -103,7 +84,18 @@ function animate(now:number){
         lateFrames=0
       }
       redraw()
-    }else gpu.waves(activeView,light,seconds,home?harbor.frame():[])
+      if(!viewer.moving){
+        syncTraffic()
+        lateFrames=0
+        render()
+      }
+    }else {
+      if(viewer?.open&&dense){
+        lateFrames=Math.max(0,lateFrames+(elapsed>28?2:-1))
+        if(lateFrames>=24){dense=false;lateFrames=0;render()}
+      }
+      gpu.waves(activeView,light,seconds,home?harbor.frame():[],railway.frame(),home?streets?.frame()??nobody:nobody)
+    }
   }
   frame=requestAnimationFrame(animate)
 }
@@ -132,7 +124,7 @@ function bindScene(){
   home=!!document.querySelector('.landing')
   if(home){
     if(!waterToggle){
-      viewer=riverView(toggleViewer)
+      viewer=riverView(toggleViewer,()=>gpu?.obstacles)
       story=sceneStory(schedule)
       story?.addEventListener('toggle',syncTraffic)
       storyTime=document.querySelector('.scene-time')
@@ -150,7 +142,7 @@ function bindScene(){
     }
   }else{
     if(story?.open)story.close()
-    if(ready&&gpu)gpu.waves(activeView,light,seconds,[])
+    if(ready&&gpu)gpu.waves(activeView,light,seconds,[],[],nobody)
   }
   syncTraffic()
   if(waterToggle)waterToggle.hidden=!ready
@@ -163,6 +155,8 @@ function smooth(a:number,b:number,x:number){
 function showTime(now:Date){
   clock.textContent='NYC · '+format.format(now)
   clock.dateTime=now.toISOString()
+  const [h,m]=hourFormat.format(now).split(':').map(Number)
+  hour=h+m/60
   clock.hidden=false
   if(storyTime){
     storyTime.textContent=format.format(now)
@@ -189,19 +183,18 @@ function render(){
   if(!ready||!gpu||document.hidden){refreshZoom();return}
   const w=canvas.clientWidth,h=canvas.clientHeight
   if(!w||!h)return
-  const pixels=viewer?.open?(w<=760?720000:1600000):(w<=760?4200000:12600000)
-  const ratio=Math.min(devicePixelRatio,3,Math.sqrt(pixels/(w*h)))
+  const pixels=viewer?.open?(dense&&(!viewer.moving||viewer.paused)?(w<=760?2400000:5200000):w<=760?720000:1600000):(w<=760?4200000:12600000)
+  const ratio=Math.min(devicePixelRatio,3,Math.sqrt(pixels*(gpu.software?.2:1)/(w*h)))
   const W=Math.round(w*ratio),H=Math.round(h*ratio)
   const line=Math.round(h*Number(getComputedStyle(canvas).getPropertyValue('--shore-ratio')))
   const focal=line*1.26
   const view=[41*Math.PI/180,Math.max(focal/w,.41),focal/h,1-line/h]
-  const key=[W,H,...view,...light,viewer?.open].join()
+  const key=[W,H,...view,...light,viewer?.open,viewer?.open&&viewer.moving].join()
   if(key===lastKey){schedule();return}
   if(canvas.width!==W||canvas.height!==H){canvas.width=W;canvas.height=H}
   try{
-    // Link both vehicle programs in the opening hold, before the first
-    // report can trigger shader compilation halfway through the climb.
-    if(viewer?.open)gpu.prepareTraffic()
+    // Compile all traffic programs before any camera starts travelling.
+    if(viewer?.open)gpu.prepareTraffic(true)
     pierView=view
     aspect=w/h
     redraw()
@@ -234,11 +227,11 @@ function material(unit:number,file:string,stage:Promise<ReturnType<typeof render
     // Let the small opening still reach the screen before multi-megabyte maps.
     const response=await fetch('/assets/scenes/'+file,{priority:'low'})
     if(!response.ok)throw Error('Material unavailable: '+file)
-    const image=await createImageBitmap(await progress.read(unit,response))
+    const image=await createImageBitmap(await progress.read(unit,response),{colorSpaceConversion:'none',premultiplyAlpha:'none'})
     try{
       const engine=await stage
       if(engine===gpu&&!staticMode){
-        engine.upload(unit,image)
+        await engine.upload(unit,image)
         uploaded.add(unit)
         progress.uploaded(unit)
       }
@@ -256,12 +249,16 @@ async function prepare(next:number[]){
   textureLimit ||= gl.getParameter(gl.MAX_TEXTURE_SIZE)
   if(textureLimit<4096){render();return}
   if(!stage){
-    const current:Promise<ReturnType<typeof renderer>>=fetch('/assets/scenes/pier.json',{priority:'low'}).then(r=>{
+    const current:Promise<ReturnType<typeof renderer>>=Promise.all(['city.json','streets.json'].map(name=>fetch('/assets/scenes/'+name,{priority:'low'}).then(r=>{
       if(!r.ok)throw Error('Skyline model unavailable')
       return r.json()
-    }).then(rows=>{
+    }))).then(([model,network])=>{
       if(gl.isContextLost())throw Error('Lost skyline context')
-      const instance=renderer(gl,rows)
+      if(!streets){
+        streets=cars(network,innerWidth>760?620:420)
+        streets.warm(hour)
+      }
+      const instance=renderer(gl,model,streets.markings())
       if(stage===current)gpu=instance
       return instance
     }).catch(error=>{
@@ -270,26 +267,18 @@ async function prepare(next:number[]){
     })
     stage=current
   }
-  const [altitude,,day]=next
-  const full=innerWidth>760&&textureLimit>=8192
-  const walls=full?'walls.webp':'walls-phone.webp'
-  const windows=full?'windows.webp':'windows-phone.webp'
-  progress.begin([4,...(day>0?[2]:[]),...(day<1?[3]:[])])
+  progress.begin([4,2])
   // Keep the previous fully lit frame until every map needed for the new
   // solar position is resident. Never flash the poster at dusk or dawn.
   if(!ready)render()
   try{
     await Promise.all([stage,
       material(4,'clouds.webp',stage),
-      day>0&&material(2,walls,stage),
-      day<1&&material(3,windows,stage)
+      material(2,'materials.webp',stage)
     ])
     if(request!==generation)return
     light=next
     ready=true
-    // Start the second atlas a few degrees before the transition.
-    if(day===1&&altitude<13)material(3,windows,stage)?.catch(console.warn)
-    if(day===0&&altitude> -8)material(2,walls,stage)?.catch(console.warn)
   }catch(error){
     if(request!==generation)return
     progress.finish(false)
