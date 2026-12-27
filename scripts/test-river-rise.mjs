@@ -17,7 +17,7 @@ export async function testRiverRise(browser,base){
         return value
       }
       gl.uniform4fv=function(location,value){
-        if(observers.has(location))window.altitude=value[1]
+        if(observers.has(location)){window.altitude=value[1];window.east=value[0]}
         return set.apply(this,arguments)
       }
       const fetchOriginal=window.fetch
@@ -31,10 +31,22 @@ export async function testRiverRise(browser,base){
     await page.goto(base+'/')
     await page.waitForSelector('#river-rise:not([hidden])')
     assert.equal(await page.evaluate(()=>window.altitude),5)
+    assert.ok(await page.evaluate(()=>{
+      const clock=document.querySelector('#ny-time').getBoundingClientRect()
+      const trigger=document.querySelector('.mast #river-rise').getBoundingClientRect()
+      return Math.abs(clock.right-trigger.right)<1&&trigger.top>=clock.bottom&&trigger.bottom<100
+    }),'camera trigger must share the clock position')
     await page.$eval('#water-toggle',el=>el.click())
     await page.tap('#river-rise')
     await page.waitForSelector('#river-view[open]')
     const y=await page.evaluate(()=>scrollY)
+    const selected=()=>page.$eval('.river-scenes [aria-pressed=true]',el=>el.dataset.view)
+    const pick=view=>page.tap('[data-view='+view+']')
+    await new Promise(resolve=>setTimeout(resolve,1050))
+    assert.equal(await selected(),'pier')
+    assert.equal(await page.evaluate(()=>window.altitude),5,'viewer travelled before a choice')
+    await pick('rise')
+    assert.equal(await selected(),'rise')
     await page.waitForFunction(()=>window.altitude>5.05&&!window.relay.aborted)
     await page.tap('#river-pause')
     const paused=await page.evaluate(()=>window.altitude)
@@ -43,7 +55,11 @@ export async function testRiverRise(browser,base){
     assert.equal(await page.evaluate(()=>window.altitude),paused)
     await page.tap('#river-pause')
     await page.waitForFunction(h=>window.altitude>h&&!window.relay.aborted,{},paused)
-    await page.tap('#river-direction')
+    await pick('landing')
+    assert.equal(await selected(),'landing')
+    await page.waitForFunction(()=>window.east< -220)
+    await pick('pier')
+    assert.equal(await selected(),'pier')
     await page.waitForFunction(()=>window.altitude===5)
     assert.equal(await page.$eval('#flight',c=>c.getContext('webgl2').getError()),0)
     await page.keyboard.press('Escape')
@@ -80,6 +96,6 @@ export async function testRiverRise(browser,base){
       await page.waitForSelector('#river-rise:not([hidden])')
       assert.equal(await page.evaluate(()=>window.altitude),5)
     }
-    console.log('PASS: River rise, reverse, pause, history, focus and reduced motion')
+    console.log('PASS: manual views, mid-flight redirection, pause, history, focus and reduced motion')
   }finally{await page.close()}
 }

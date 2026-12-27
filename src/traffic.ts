@@ -46,27 +46,29 @@ type Track={trail:Fix[],air:boolean,pose?:Vehicle,stern:number[][]}
 // Sample the displayed stern path every two metres. Offsets at 15, 30 and
 // 45 metres behind the hull let the wake follow a turn instead of rotating
 // rigidly with the next bearing. Nothing persists beyond a track's lifetime.
-function wake(v:Vehicle,history:number[][]){
+function wake(v:Vehicle,history:number[][],now:number){
   const s=Math.sin(v.yaw),c=Math.cos(v.yaw)
   const x=v.x-11*s,z=v.z-11*c
+  while(history.length&&now-history.at(-1)![2]>14)history.pop()
   if(!history.length||Math.hypot(x-history[0][0],z-history[0][1])>=2){
-    history.unshift([x,z])
-    if(history.length>28)history.pop()
+    history.unshift([x,z,now])
+    if(history.length>37)history.pop()
   }
   const offsets:number[]=[]
   let last=0,side=0
   for(const [X,Z] of history){
     const along=(x-X)*s+(z-Z)*c,lateral=(X-x)*c-(Z-z)*s
     if(along<last)break
-    while(along>=15*(offsets.length+1)){
+    while(offsets.length<3&&along>=15*(offsets.length+1)){
       const t=(15*(offsets.length+1)-last)/(along-last)
       offsets.push(Math.max(-8,Math.min(8,side+t*(lateral-side))))
-      if(offsets.length===3)return offsets
     }
     last=along
     side=lateral
   }
   while(offsets.length<3)offsets.push(Math.max(-8,Math.min(8,side)))
+  // The wash can only extend over the observed, recently travelled path.
+  offsets.push(Math.min(62,last))
   return offsets
 }
 
@@ -144,7 +146,7 @@ export function motion(){
       next.alpha=Math.min(next.alpha,(pose?.alpha??0)+Math.min(.1,dt)*2)
       if(!air){
         if(!pose||dt>=1||next.speed<.3)track.stern.length=0
-        next.wake=wake(next,track.stern)
+        next.wake=wake(next,track.stern,now)
       }
       track.pose=next
       vehicles.push(next)

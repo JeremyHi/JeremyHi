@@ -8,12 +8,14 @@ layout(location=1) in vec3 normal;
 layout(location=2) in float material;
 ${projection}
 uniform vec4 tile, pose;
+uniform bool mirrored;
 out vec3 local, surface, projection;
 flat out int part;
 void main(){
   float s=sin(pose.w),c=cos(pose.w);
   mat2 turn=mat2(c,-s,s,c);
-  projection=projectPoint(pose.xyz+vec3((turn*pos.xz).x,pos.y,(turn*pos.xz).y));
+  vec2 offset=turn*pos.xz;
+  projection=projectPoint(pose.xyz+vec3(offset.x,mirrored?-pos.y:pos.y,offset.y));
   float depth=projection.z;
   gl_Position=vec4((projection.xy-tile.xy*depth)*2./tile.zw-depth,depth-100.,depth);
   part=int(material);
@@ -26,7 +28,7 @@ precision highp float;
 uniform highp sampler2D cityDepth;
 uniform vec4 camera,sun;
 uniform float time, speed, cityBase;
-uniform vec3 wake;
+uniform vec4 wake;
 in vec3 local, surface, projection;
 flat in int part;
 out vec4 color;
@@ -36,24 +38,30 @@ void main(){
   if(uv.y>0. && texture(cityDepth,uv).r<gl_FragCoord.z)discard;
   float day=sun.z;
   if(part==9){
-    // Two diverging ridges with a broken propeller wash between them.
-    float aft=-local.z-11., edge=abs(local.x);
+    // The two hulls throw bow waves before the propeller wash begins.
+    // Bend the wake along the observed stern path and advect foam aft.
+    float aft=-local.z-11.,edge=abs(local.x);
     vec3 bend=clamp(vec3(aft/15.)-vec3(0.,1.,2.),0.,1.);
-    float wash=abs(local.x-dot(bend,wake-vec3(0.,wake.xy)));
-    float drive=smoothstep(.3,5.5,speed);
-    float pulse=sin(.74*aft-3.*time+cos(local.x*2.))+.6*sin(aft*2.1+time+local.x);
-    float front=smoothstep(-24.,-10.,aft);
-    float trail=1.-smoothstep(2.,47.*sqrt(drive)+10.,aft);
-    float ridge=abs(wash-(3.6+.22*aft+.36*pulse));
-    float foam=sqrt(drive)*front*trail*(.62*exp(-ridge*ridge*.38)+
-      .32*(1.-smoothstep(.3,3.6+.06*max(aft,0.),abs(wash-2.9-.5*pulse))));
-    float shade=(1.-smoothstep(3.,7.,edge+.43*pulse))*(1.-smoothstep(11.,15.,abs(local.z)));
-    // Break the warm saloon reflection toward the eye over the nearby water.
-    float reflection=(1.-smoothstep(3.,15.,edge+.84*pulse))*(1.-smoothstep(8.,15.,abs(local.z)));
-    float light=reflection*max(0.,.46+.37*pulse)*(1.-day);
-    float alpha=clamp(.48*shade+foam+.26*light,0.,.93);
-    vec3 tint=mix(vec3(.24,.35,.46),vec3(.85,.94,1.),day);
-    color=vec4(.048*shade+foam*tint+vec3(.42,.26,.13)*light,alpha);
+    float lateral=local.x-dot(bend,wake.xyz-vec3(0.,wake.xy));
+    float wash=abs(lateral),drive=smoothstep(.4,6.,speed);
+    float travel=aft-time*3.8;
+    float chop=sin(2.1*travel+sin(lateral*1.7))+.6*sin(4.1*lateral+.8*travel);
+    float bow=13.-local.z;
+    float crest=abs(edge-(3.2+.21*max(0.,bow)+.14*chop));
+    float spray=exp(-crest*crest*2.4)*smoothstep(-1.,2.,bow)*(1.-smoothstep(4.,26.,bow));
+    float reach=min(wake.w,12.+51.*drive);
+    float trail=smoothstep(-3.,2.,aft)*(1.-smoothstep(.12*reach,max(1.,reach),aft));
+    float spread=max(aft,0.);
+    float ridge=abs(wash-(3.4+.29*spread+.28*chop));
+    float jets=abs(wash-3.05-.44*chop)/(1.1+.064*spread);
+    float churn=.5+.25*chop+.23*sin(5.*travel+cos(lateral*3.8));
+    float bubbles=exp(-jets*jets)*(.46+.54*churn);
+    float waves=exp(-ridge*ridge*.72)*(.57+.39*churn);
+    float foam=sqrt(drive)*(.7*spray+trail*(waves+bubbles));
+    float shade=(1.-smoothstep(3.,7.,edge+.36*chop))*(1.-smoothstep(11.,15.,abs(local.z)));
+    vec3 tint=mix(vec3(.24,.37,.49)+sun.w*.12,vec3(.83,.93,.99),day);
+    float alpha=clamp(.51*shade+foam,0.,.96);
+    color=vec4((vec3(.013,.029,.045)*shade+min(foam,.96)*tint),alpha);
     return;
   }
   if(part==8){
@@ -75,6 +83,7 @@ void main(){
   if(part==1)paint=vec3(.052,.105,.18);
   if(part==3)paint=vec3(.39,.46,.53);
   if(part==10)paint=vec3(.055,.46,.75);
+  if(part==11)paint=vec3(1.,.29,.05);
   bool pane=part==2;
   if(part==7){
     paint=mix(vec3(.12,.18,.26),vec3(.92,.88,.77),smoothstep(-.59,-.48,local.y));
@@ -86,7 +95,8 @@ void main(){
   col+=paint*mix(vec3(.69,.27,.09),vec3(.58,.53,.46),day)*direct;
   if(pane){
     float bar=step(.061,fract((local.x+local.z)*.66));
-    vec3 glass=vec3(.052,.119,.19)+vec3(.13,.22,.28)*max(0.,N.y);
+    float sky=clamp(.43+N.y+.18*sin((local.x+local.z)*1.8),.0,1.);
+    vec3 glass=vec3(.036,.091,.147)+vec3(.18,.26,.34)*sky;
     glass+=pow(direct,16.)*vec3(.83,.74,.53);
     if(part==2){
       float blind=.59+.36*fract(sin(floor((local.x+local.z)*.66)*1.31)*37.);
@@ -108,23 +118,27 @@ uniform sampler2D model;
 uniform vec2 size;
 uniform vec2 offset;
 uniform float opacity;
-uniform vec4 river; // waterline, height in patch units, night, wave time
+uniform vec4 river; // projected metre in patch coordinates, night, wave time
 in vec2 uv;
 out vec4 color;
 void main(){
-  vec2 p=uv*size;
-  vec2 d=vec2(offset);
+  vec2 margin=.5/vec2(textureSize(model,0));
+  vec2 p=clamp(uv*size,margin,size-margin);
+  vec2 d=offset;
   vec4 paint=.25*(texture(model,p+d)+texture(model,p-d)+
     texture(model,p+vec2(d.x,-d.y))+texture(model,p+vec2(-d.x,d.y)));
-  if(river.y>0. && uv.y<river.x){
-    // Reflect the actual saloon lights below the twin hulls. Wider, broken
-    // strokes toward the eye approximate rays scattered by the short waves.
-    float t=(river.x-uv.y)/river.y;
-    float chop=sin(47.*t+2.6*river.w+sin(uv.x*38.))+.53*sin(18.*t-3.*river.w);
-    vec2 q=vec2(uv.x+.012*chop,river.x+(.48*t+.17*chop)*river.y);
-    vec4 reflected=texture(model,clamp(q,.002,.998)*size);
-    float strength=(1.-paint.a)*(.24+.34*river.z)*(1.-smoothstep(.04,1.,t));
-    paint+=reflected*strength;
+  if(river.y>0.){
+    // The upper tile contains the same lit ferry mirrored across y=0.
+    // Break the image in narrow, irregular bands at the scale of the hull.
+    vec2 m=uv/river.xy;
+    float phase=m.y*6.7+sin(m.x*1.3+river.w);
+    float chop=sin(phase+river.w*2.9)+.53*sin(phase*2.24-river.w*2.);
+    vec2 q=uv+vec2(chop*.52,sin(phase*.66)+chop*1.34)*river.xy;
+    if(all(greaterThan(q,vec2(.0)))&&all(lessThan(q,vec2(1.)))){
+      vec4 reflected=texture(model,clamp(q*size,margin,size-margin)+vec2(0.,size.y));
+      float strength=(1.-paint.a)*(.35+.27*river.z)*(.85+.12*chop);
+      paint+=reflected*strength;
+    }
   }
   color=paint*opacity;
 }`
@@ -143,13 +157,13 @@ function bounds(v:Vehicle,view:number[],eye:number[],region:number[],w:number,h:
   const forward=z*Math.sin(angle)-x*Math.cos(angle)
   const depth=forward*level+up*tilt
   if(depth<65)return
-  const line=water+fy*(up*level-forward*tilt)/depth
   const across=x*Math.sin(angle)+z*Math.cos(angle)
   let l=w,r=0,b=h,t=0
-  const span=v.air?6:27
-  for(const u of [-span,span])for(const f of v.air?[-8,6]:[-70,16]){
-    const along=forward-u*c+f*s
-    for(const y of v.air?[-2,3]:[-12,11]){
+  // Only the hull reaches mast height. Extending that box down the entire
+  // wake wasted most of the tile during oblique views of a close ferry.
+  function include(span:number,aft:number,bow:number,low:number,high:number){
+    for(const u of [-span,span])for(const f of [aft,bow])for(const y of [low,high]){
+      const along=forward-u*c+f*s
       const d=Math.max(50,along*level+(up+y)*tilt)
       const X=(.5+fx*(across+u*s+f*c)/d-left)*w/width
       const Y=(water+fy*((up+y)*level-along*tilt)/d-bottom)*h/height
@@ -159,9 +173,15 @@ function bounds(v:Vehicle,view:number[],eye:number[],region:number[],w:number,h:
       t=Math.max(t,Math.ceil(Y)+1)
     }
   }
+  if(v.air)include(6,-8,6,-2,3)
+  else{
+    include(7,-16,16,-15,11)
+    const reach=v.wake?.[3]??0
+    include(Math.min(27,14+.29*reach),-Math.max(16,11+reach),16,0,0)
+  }
   l=Math.max(l,0);r=Math.min(w,r);b=Math.max(b,0);t=Math.min(h,t)
   if(l>=r||b>=t)return
-  return {rect:[l,b,r-l,t-b] as Rect,depth,line,v}
+  return {rect:[l,b,r-l,t-b] as Rect,depth,v}
 }
 
 export function vesselPass(gl:WebGL2RenderingContext,link:(v:string,f:string)=>WebGLProgram){
@@ -192,7 +212,7 @@ export function vesselPass(gl:WebGL2RenderingContext,link:(v:string,f:string)=>W
   const loc=(name:string)=>gl.getUniformLocation(draw,name)
   const tile=loc('tile'),pose=loc('pose'),speed=loc('speed'),clock=loc('time')
   const camera=loc('camera'),sun=loc('sun'),observer=loc('observer'),base=loc('cityBase')
-  const trail=loc('wake')
+  const trail=loc('wake'),mirror=loc('mirrored')
   const size=gl.getUniformLocation(blend,'size'),opacity=gl.getUniformLocation(blend,'opacity')
   const offset=gl.getUniformLocation(blend,'offset'),river=gl.getUniformLocation(blend,'river')
   gl.useProgram(draw)
@@ -203,14 +223,16 @@ export function vesselPass(gl:WebGL2RenderingContext,link:(v:string,f:string)=>W
   return (actors:Vehicle[],view:number[],eye:number[],cityBase:number,light:number[],seconds:number,w:number,h:number,region:number[]=full)=>{
     const visible=actors.map(v=>bounds(v,view,eye,region,w,h)).filter(v=>v!==undefined)
       .sort((a,b)=>b.depth-a.depth)
-    for(const {rect,v,depth,line} of visible){
+    for(const {rect,v,depth} of visible){
       const [x,y,W,H]=rect
-      const scale=Math.min(4,tw/W,th/H)
-      const width=Math.floor(W*scale),height=Math.floor(H*scale)
+      const tiles=v.air?1:2
+      // Supersample each axis independently. A long horizontal trail must
+      // not reduce the vertical resolution of the cabin or its reflection.
+      const width=Math.min(tw,4*W),height=Math.min(th/tiles,4*H)
       gl.bindFramebuffer(gl.FRAMEBUFFER,frame)
       gl.viewport(0,0,width,height)
       gl.enable(gl.SCISSOR_TEST)
-      gl.scissor(0,0,width,height)
+      gl.scissor(0,0,width,tiles*height)
       gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
       gl.disable(gl.SCISSOR_TEST)
       gl.enable(gl.DEPTH_TEST)
@@ -223,9 +245,16 @@ export function vesselPass(gl:WebGL2RenderingContext,link:(v:string,f:string)=>W
       gl.uniform4f(tile,region[0]+x/w*region[2],region[1]+y/h*region[3],W/w*region[2],H/h*region[3])
       gl.uniform4f(pose,v.x,v.h,v.z,v.yaw)
       gl.uniform1f(speed,v.speed)
-      if(v.wake)gl.uniform3fv(trail,v.wake)
+      if(v.wake)gl.uniform4fv(trail,v.wake)
       gl.uniform1f(clock,seconds)
       gl.bindVertexArray(vao)
+      if(!v.air){
+        gl.viewport(0,height,width,height)
+        gl.uniform1i(mirror,1)
+        gl.drawArrays(gl.TRIANGLES,0,mesh.hullCount)
+        gl.viewport(0,0,width,height)
+      }
+      gl.uniform1i(mirror,0)
       const start=v.air?mesh.split:0
       gl.drawArrays(gl.TRIANGLES,start,v.air?mesh.data.length/vehicleStride-start:mesh.split)
       gl.bindVertexArray(null)
@@ -235,9 +264,8 @@ export function vesselPass(gl:WebGL2RenderingContext,link:(v:string,f:string)=>W
       gl.useProgram(blend)
       gl.uniform2f(size,width/tw,height/th)
       gl.uniform1f(opacity,v.alpha)
-      const level=((line-region[1])*h/region[3]-y)/H
-      gl.uniform4f(river,level,v.air?0:12*view[2]*h/(depth*region[3]*H),1-light[2],seconds)
-      gl.uniform2f(offset,scale>=3.99?1/tw:0,scale>=3.99?1/th:0)
+      gl.uniform4f(river,view[1]*w/(depth*region[2]*W),v.air?0:view[2]*h/(depth*region[3]*H),1-light[2],seconds)
+      gl.uniform2f(offset,width>2*W?width/(4*W*tw):0,height>2*H?height/(4*H*th):0)
       gl.drawArrays(gl.TRIANGLES,0,3)
       gl.disable(gl.BLEND)
     }

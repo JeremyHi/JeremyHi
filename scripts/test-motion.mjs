@@ -112,12 +112,13 @@ async function checkTraffic(page){
     const draw=gl.drawArrays
     window.movingMeshes=new Set()
     gl.drawArrays=function(mode,start,count){
-      if(count>3&&gl.isEnabled(gl.BLEND))window.movingMeshes.add(start)
+      if(count>3&&gl.isEnabled(gl.BLEND))window.movingMeshes.add(start+':'+count)
       return draw.call(gl,mode,start,count)
     }
     pause.click()
   })
-  await page.waitForFunction(()=>window.movingMeshes.size===2)
+  // The helicopter, ferry with wake, and reflected hull use distinct ranges.
+  await page.waitForFunction(()=>window.movingMeshes.size===3)
   assert.equal(await page.$eval('.traffic-status',el=>el.textContent),'Connected to NYC Ferry and adsb.fi.')
   assert.equal(await page.$eval('#flight',el=>el.getContext('webgl2').getError()),0)
   await page.evaluate(()=>document.querySelector('#scene-open').click())

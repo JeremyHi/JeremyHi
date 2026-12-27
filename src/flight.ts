@@ -74,7 +74,7 @@ function toggleViewer(){
 }
 function redraw(){
   if(!gpu)return
-  const rise=viewer?.open&&viewer.progress?camera(pierView,aspect,viewer.progress):undefined
+  const rise=viewer?.open?camera(pierView,aspect,viewer.shot):undefined
   activeView=rise?.view??pierView
   gpu.draw(activeView,light,seconds,home?harbor.frame():[],rise?.eye,viewer?.open&&viewer.moving?quality:0)
 }
@@ -154,7 +154,7 @@ function bindScene(){
   }
   syncTraffic()
   if(waterToggle)waterToggle.hidden=!ready
-  viewer?.enable(ready)
+  viewer?.enable(ready&&home)
 }
 function smooth(a:number,b:number,x:number){
   const s=Math.max(0,Math.min(1,(x-a)/(b-a)))
@@ -185,7 +185,7 @@ function render(){
   if(!ready)syncTraffic()
   canvas.hidden=!ready
   if(waterToggle)waterToggle.hidden=!ready
-  viewer?.enable(ready)
+  viewer?.enable(ready&&home)
   if(!ready||!gpu||document.hidden){refreshZoom();return}
   const w=canvas.clientWidth,h=canvas.clientHeight
   if(!w||!h)return

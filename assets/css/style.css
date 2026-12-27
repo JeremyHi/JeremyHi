@@ -95,18 +95,18 @@ h1{font:var(--display);letter-spacing:-.075em}
 .base{font-size:14px;padding:clamp(12px,2vh,30px) 0;gap:10px}
 .landing{position:relative;overflow:clip;display:flex;flex-direction:column;min-height:calc(100svh - 44px)}
 .scene-note{color:#ffffffdf;text-align:center;font-size:14px;line-height:1.6;background:#041426}
-.scene-fallback>summary,#scene-open,#river-rise{
+.scene-fallback>summary,#scene-open{
   width:fit-content;margin:auto;list-style:none;cursor:pointer;
   padding:10px 12px;line-height:24px;text-decoration:underline;text-underline-offset:4px;
 }
 .scene-note summary::-webkit-details-marker{display:none}
-#river-rise:hover,#scene-open:hover,.scene-fallback>summary:hover{text-decoration-thickness:2px}
+#scene-open:hover,.scene-fallback>summary:hover{text-decoration-thickness:2px}
 #scene-open:hover{color:white}
-#river-rise:focus-visible,#scene-open:focus-visible{outline-offset:-3px}
+#scene-open:focus-visible{outline-offset:-3px}
 /* The native modal sits over the existing fixed canvas. Retain the document
    layout and scroll position so closing restores the precise reading view. */
 :root:has(#scene-dialog[open],#river-view[open]){overflow:hidden}
-body:has(#river-view[open]) :is(.mast,main,.base,.sky-load,#river-rise,#scene-open),
+body:has(#river-view[open]) :is(.mast,main,.base,.sky-load,#scene-open),
 body:has(#river-view[open])::after{opacity:0;transition:opacity .23s ease-out}
 .scene-note:has(#river-view[open]){background:transparent}
 #river-view{
@@ -115,15 +115,20 @@ body:has(#river-view[open])::after{opacity:0;transition:opacity .23s ease-out}
 }
 #river-view::backdrop{background:transparent}
 #river-view[open]{display:flex;align-items:flex-end;justify-content:center}
+.river-controls,.river-scenes{display:flex;align-items:center;justify-content:center}
 .river-controls{
-  display:flex;align-items:center;justify-content:center;flex-wrap:wrap;
-  gap:clamp(2px,1vw,13px);padding:33px 0 max(19px,env(safe-area-inset-bottom));width:100%;
-  background:linear-gradient(transparent,#021324bf 76%);font-size:clamp(14px,1.2vw,17px);
+  gap:clamp(1px,1.4vw,21px);padding:53px 0 max(21px,env(safe-area-inset-bottom));width:100%;
+  background:linear-gradient(transparent,#021324d4 84%);font-size:clamp(13px,3.6vw,17px);
 }
-.river-controls button{min-height:44px;padding-inline:clamp(7px,2vw,17px);border-radius:24px}
-.river-controls button:hover,.river-controls button:focus-visible{background:#ffffff26}
-#river-close{width:44px;padding:0;display:grid;place-items:center}
-#river-close svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.65}
+.river-controls button{min-height:44px;white-space:nowrap}
+.river-controls button:focus-visible{outline-offset:-2px}
+.river-scenes button{padding-inline:clamp(7px,2.8vw,25px);color:#e2edfa}
+.river-scenes button:hover,.river-scenes [aria-pressed=true]{color:white;text-decoration:underline;text-underline-offset:7px}
+.river-scenes [aria-pressed=true]{font-weight:600;text-decoration-thickness:2px}
+#river-pause,#river-close{width:44px;display:grid;place-items:center;border-radius:50%}
+#river-pause:hover,#river-close:hover{background:#ffffff24}
+.river-controls svg{width:23px;height:23px}
+#river-pause svg{stroke-width:2.4;width:20px}
 @media(prefers-reduced-transparency:reduce),(forced-colors:active){
   .river-controls{background:#041426;padding-top:6px}
 }
@@ -246,8 +251,13 @@ details[open]:not(.closing) .toggle::after { transform:rotate(0); }
 .scene-slot{flex:1 0 var(--scene-space);pointer-events:none}
 
 :root[data-phase=blue]{--photo:url(/assets/scenes/pier-blue.webp)}
+.city-clock{justify-self:end;position:relative;display:grid;justify-items:end;align-content:center;min-height:44px}
+#river-rise{display:flex;align-items:center;gap:6px;font-size:13px;line-height:21px;font-weight:500}
+#river-rise::after{content:"";position:absolute;inset:0}
+#river-rise:hover{text-decoration:underline;text-underline-offset:3px}
+#river-rise svg{width:18px;height:16px;stroke-width:1.55}
 #ny-time{
-  justify-self:end;display:flex;align-items:center;gap:8px;white-space:nowrap;
+  display:flex;align-items:center;gap:8px;white-space:nowrap;
   font-size:14px;font-variant-numeric:tabular-nums;font-weight:500;
 }
 #ny-time::before{content:"";width:6px;height:6px;border-radius:50%;background:#128065}

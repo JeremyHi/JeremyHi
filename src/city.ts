@@ -77,15 +77,13 @@ export function city(rows:number[][]) {
     const c=Math.cos(a),s=Math.sin(a)
     const X=[-1,1,1,-1].map((u,i)=>x+(u*w*c-(i<2?-1:1)*d*s)/2)
     const Z=[-1,1,1,-1].map((u,i)=>z+(u*w*s+(i<2?-1:1)*d*c)/2)
-    // The western backs of the unrotated, distant harbor silhouettes
-    // are hidden throughout the shot. Spend those triangles at Pier 11.
-    const faces=x< -6000?3:4
-    for(let i=0;i<faces;i++)wall(X[i],Z[i],y,X[(i+1)%4],Z[(i+1)%4],h,kind,id,h,i)
+    for(let i=0;i<4;i++)wall(X[i],Z[i],y,X[(i+1)%4],Z[(i+1)%4],h,kind,id,h,i)
     for(const i of [0,1,2,0,2,3])vertices.push(X[i],h,Z[i],0,0,0,4,id,0,1,0,0)
   }
   for(const row of rows){
     const [bin,x,z,height,width,depth,angle,year,base]=row
     const id=random()*100, a=angle*.001, h=height+base
+    if(bin===1087760)continue // Replace the survey extrusion with the open terminal below.
     neighbors=buildings.filter(o=>o.bin!==bin&&(o.x-x)**2+(o.z-z)**2<190**2)
     const stone=year<1950
     const options=stone?[5,8,11,6,20,25,30]:year<1980?[9,1,3,7,8,19,26,29,36]:[15,4,7,12,3,16,17,18,35]
@@ -602,52 +600,139 @@ export function city(rows:number[][]) {
     const x=-7800+random()*900,z=i*11-5990
     roof=15+random()**3*38+12*Math.sin(i*.4)
     material=8
-    block(x,z,-12,38,16+random()*19,roof,0,0,i)
+    // At seven kilometres only the silhouette survives. Spend the saved
+    // backs and roofs on the ferry slips, railings and the viaduct.
+    const half=16+random()*10
+    wall(x+19,z-half,-12,x+19,z+half,roof,0,i)
   }
-  // Pier 11. The survey footprint gives the deck axis. Estimate the
-  // covered walkway, paired floats and fenders in metres along that axis.
+
+  // For shore surfaces, UVs are local metres along and across each strip.
+  // The material ids here correspond to waterfront() in waterfront.ts.
+  function strip(a:number[],b:number[],c:number[],d:number[],kind:number){
+    const points=[a,b,c,d]
+    const angle=Math.atan2(b[2]-a[2],b[0]-a[0])
+    for(const i of [0,1,2,0,2,3]){
+      const [x,y,z,u,v]=points[i]
+      vertices.push(x,y,z,u,v,angle,kind,0,0,1,0,0)
+    }
+  }
+  // Pier 11. Use the survey orientation for the deck and local offsets for
+  // the glazed waiting room, pitched roof, boarding bridges and paired floats.
   const pier=rows.find(row=>row[0]===1087760)!
-  const angle=pier[6]*.001
+  const angle=pier[6]*.001,c=Math.cos(angle),s=Math.sin(angle)
+  const pointOnPier=(u:number,v:number,y:number)=>[pier[1]+c*u-s*v,y,pier[2]+s*u+c*v,u,v]
   function berth(u:number,v:number,y:number,w:number,d:number,h:number,kind=4){
-    const c=Math.cos(angle),s=Math.sin(angle)
     block(pier[1]+c*u-s*v,pier[2]+s*u+c*v,y,w,d,h,angle,kind,3)
   }
-  berth(2,0,-1,87,16,2.1)
-  berth(0,0,10,75,14.4,10.36,12)
+  function slab(u:number,U:number,v:number,V:number,y:number,Y:number,kind:number){
+    strip(pointOnPier(u,v,y),pointOnPier(U,v,y),pointOnPier(U,V,Y),pointOnPier(u,V,Y),kind)
+  }
+  berth(3,0,1.78,93,16,2.5,24)
+  slab(-43.5,49.5,-8,8,2.52,2.52,25)
+  berth(5,0,2.5,32,10,7.34,26)
+  slab(-13,23,-7,7,9.5,7.54,27)
+  slab(-12,22,-6.8,-6.8,6.1,9.5,28)
   for(const side of [-1,1]){
-    for(const u of [-24,9]){
-      berth(u,side*12,.35,28,5.3,1.3)
-      berth(u,side*8.8,1.2,5,3,2)
-      berth(u,side*11,4.5,18,3.1,4.8,12)
-      for(let i=-1;i<=1;i++)berth(u+i*8,side*10.5,1.3,.28,.28,4.5)
+    const v=side*7,h=side===1?7.54:9.5
+    berth(5,v,h-.24,36,.3,h+.1,29)
+    for(let u=-42;u<=48;u+=5){
+      berth(u,side*6.8,-1,.82,.82,1.8,30)
+      if(u< -12||u>22)berth(u,side*2.8,2.52,.21,.21,6.38,29)
+      else berth(u,side*6,2.52,.25,.25,h-.12,29)
+      berth(u,side*7.65,2.5,.094,.094,3.52,29)
+    }
+    berth(3,side*7.65,3.48,92,.09,3.57,29)
+    for(const u of [-24,10]){
+      // Decks ride close to the water. Raised piles and rub strips project
+      // through them, with a sloping gangway between pontoon and fixed deck.
+      berth(u,side*13,.08,30,5.8,1.22,30)
+      slab(u-15,u+15,side*10.1,side*15.9,1.23,1.23,25)
+      berth(u,side*15.65,1.22,30,.22,1.36,31)
+      slab(u-2,u+2,side*7.6,side*11.8,2.56,1.28,24)
+      for(const edge of [-1,1]){
+        slab(u+edge*1.95,u+edge*2.04,side*7.6,side*11.8,3.5,2.24,29)
+        berth(u+edge*2,side*10,1.8,.09,.09,2.8,29)
+      }
+      slab(u-10,u+10,side*9,side*13,5.24,4.8,27)
+      for(let i=-1;i<=1;i++){
+        berth(u+i*9,side*10.6,1.23,.24,.24,5.15,29)
+        berth(u+i*9,side*11.4,4.77,.2,3.9,4.96,29)
+      }
       for(const end of [-1,1]){
-        berth(u+end*12,side*14,-1,1.1,1.1,4.2,17)
-        berth(u+end*12,side*14,4.2,1.2,1.2,4.6,5)
+        berth(u+end*12,side*14,-1,1.1,1.1,5.2,30)
+        berth(u+end*12,side*14,4.7,1.15,1.15,5.24,29)
+        berth(u+end*12,side*14,5.24,.42,.42,5.52,5)
       }
+      for(let i=-14;i<=14;i+=4)berth(u+i,side*16,-.3,.52,.57,1.54,30)
     }
-    for(let u=-36;u<37;u+=6)berth(u,side*7.3,2.1,.46,.44,10.4,12)
   }
-  // Close the ground below the street canyons. The fixed view hides this
-  // behind the quay, but during the rise the gaps see down to street level.
-  function paving(points:number[][],kind:number){
-    for(const [x,y,z] of points)vertices.push(x,y,z,0,0,0,kind,0,0,1,0,0)
+  for(const [u,U] of [[-43,-11],[21,48]]){
+    slab(u,U,-4,4,6.65,6.16,27)
+    for(const v of [-3.9,3.9])berth((u+U)/2,v,v<0?6.43:5.94,U-u,.15,v<0?6.7:6.2,29)
+    for(let i=u+1;i<U;i+=4){
+      berth(i,0,6.02,.23,7.9,6.18,29)
+      berth(i,0,5.94,.14,4.9,6.02,5)
+    }
   }
-  // Manhattan esplanade, roadway and pier lights.
+
+  // Vary the height and folded silhouette of each crown along the promenade.
+  function planting(x:number,z:number,road:number){
+    block(x,z,2.8,6.3,2.2,3.38,road,24,2)
+    block(x,z,3.38,5.9,1.96,3.96,road,35,2)
+    const height=6.2+random()*3.25
+    block(x,z,3.4,.36,.34,height,road,30,2)
+    const crown=(a:number,r:number,h:number)=>[x+r*Math.cos(a),h,z+r*Math.sin(a),r,h]
+    const top=crown(0,0,height+2.42)
+    let last=crown(0,2.04,height)
+    for(let i=1;i<=7;i++){
+      const next=i===7?crown(0,2.04,height):crown(i*2*Math.PI/7,1.8+random()*1.14,height+random()*1.4-.72)
+      strip(last,top,next,crown(0,0,height-1.84),35)
+      last=next
+    }
+  }
+  // The road sits back from the seawall. Continue the paving, deck, coping
+  // and parapets through each bend, so there are no open ends between tiles.
   const shore=[[-1320,-98],[-1130,-38],[-994,61],[-780,243],[-610,382],[-466,531],[-330,705],[-187,995],[120,1550]]
+  let run=0
   for(let j=1;j<shore.length;j++){
-    const [x,z]=shore[j-1],[X,Z]=shore[j], n=Math.ceil(Math.hypot(X-x,Z-z)/8)
-    wall(x+8,z-8,-10,X+8,Z-8,16,9,0)
-    paving([[x+8,2,z-8],[X+8,2,Z-8],[-2090,2,1490]],22)
-    const deck=[[x+8,16,z-8],[X+8,16,Z-8],[X-10,16,Z+10],[x-10,16,z+10]]
-    paving([deck[0],deck[1],deck[2],deck[0],deck[2],deck[3]],23)
+    const [x,z]=shore[j-1],[X,Z]=shore[j],length=Math.hypot(X-x,Z-z)
+    const point=(t:number,r:number,y:number)=>[x+(X-x)*t+r,y,z+(Z-z)*t-r,run+length*t,r]
+    function band(r:number,y:number,R:number,Y:number,kind:number){
+      strip(point(0,r,y),point(1,r,y),point(1,R,Y),point(0,R,Y),kind)
+    }
+    const far=[-2090,2,1490,0,0]
+    for(const [x,y,z,u,v] of [point(0,-20,2),point(1,-20,2),far])
+      vertices.push(x,y,z,u,v,0,22,0,0,1,0,0)
+    band(9,-2,9,2.8,32)
+    band(9,2.8,-20,2.8,33)
+    band(9.12,2.45,9.12,2.86,24)
+    band(8.7,3.91,8.7,4,29)
+    band(8.7,3.34,8.7,3.4,29)
+    wall(x-19,z+19,2.6,X-19,Z+19,10,9,0)
+    band(-1,9.35,-1,11.4,34)
+    band(-1,9.35,-19,9.35,30)
+    band(-1,11.4,-19,11.4,23)
+    for(const r of [-1,-10,-19])band(r,11.4,r,12.28,24)
+    const n=Math.ceil(length/24)
+    const road=Math.atan2(Z-z,X-x)
     for(let i=0;i<n;i++){
-      const u=x+(X-x)*i/n,v=z+(Z-z)*i/n
-      if(i%3===1)block(u+10,v-10,3,1+random()*2,1,4,0,random()<.8?5:7,2)
-      if(i%3===0){
-        block(u+9,v-9,10,.3,.3,16,0,4,2)
-        block(u+9,v-9,16,1.6,1,17,0,5,2)
+      const u=(i+.5)/n
+      const [a,,b]=point(u,-3,0)
+      block(a,b,2.8,1.65,2.25,9.35,road,24,2)
+      const [A,,B]=point(u,6,0)
+      block(A,B,2.8,.16,.16,8.1,road,17,2)
+      block(A,B,8.1,1.36,.49,8.42,road,5,2)
+      if(j>=2&&j<=6&&Math.abs(A-pier[1])>51){
+        const [P,,Q]=point(u+.24/n,2.6,0)
+        if(random()>.28)planting(P,Q,road)
+        else block(P,Q,2.8,4.8,1,3.44,road,24,2)
+      }
+      for(let m=0;m<6;m++){
+        const l=(i+m/6)/n
+        strip(point(l,8.7,2.8),point(l+.001,8.7,2.8),point(l+.001,8.7,4),point(l,8.7,4),29)
       }
     }
+    run+=length
   }
   // Suspension bridge in deck coordinates. Build continuous inclined
   // segments rather than horizontal steps along each cable.

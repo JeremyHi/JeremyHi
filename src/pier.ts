@@ -6,7 +6,7 @@ import {city,stride} from './city'
 import {screen,project,shadow,building,sky,finish} from './harbor'
 
 export function renderer(gl:WebGL2RenderingContext,rows:number[][]){
-  const full=[0,0,1,1]
+  const full=[0,0,1,1],reflection=[0,0,1,1]
   let eye=pierEye,cityBase=0
   let cw=0,ch=0,roomTime=0
   function link(v:string,f:string){
@@ -27,22 +27,27 @@ export function renderer(gl:WebGL2RenderingContext,rows:number[][]){
     const camera=gl.getUniformLocation(p,'camera'),sun=gl.getUniformLocation(p,'sun')
     const observer=gl.getUniformLocation(p,'observer'),base=gl.getUniformLocation(p,'cityBase')
     const atlas=gl.getUniformLocation(p,'useDetail')
+    const mirror=gl.getUniformLocation(p,'mirror'),water=gl.getUniformLocation(p,'riverScale')
     const clock=gl.getUniformLocation(p,'waveTime'),rooms=gl.getUniformLocation(p,'roomTime')
     const crop=gl.getUniformLocation(p,'region'),size=gl.getUniformLocation(p,'skySize')
     gl.useProgram(p)
     gl.uniform1i(gl.getUniformLocation(p,'occluders'),1)
     gl.uniform1i(gl.getUniformLocation(p,'cityDepth'),6)
+    gl.uniform1i(gl.getUniformLocation(p,'mirroredCity'),8)
     gl.uniform1i(gl.getUniformLocation(p,'stone'),2)
     gl.uniform1i(gl.getUniformLocation(p,'office'),3)
     gl.uniform1i(gl.getUniformLocation(p,'clouds'),4)
     gl.uniform1i(gl.getUniformLocation(p,'detailMap'),5)
     return (view:number[],light:number[],seconds=0,region=full)=>{
       gl.useProgram(p)
-      if(atlas)gl.uniform1i(atlas,+(region!==full&&hasDetail))
+      const reflected=region===reflection
+      if(atlas)gl.uniform1i(atlas,+(region!==full&&!reflected&&hasDetail))
+      if(mirror)gl.uniform1i(mirror,+reflected)
+      if(water)gl.uniform2f(water,reflection[3],gl.canvas.height)
       if(crop)gl.uniform4fv(crop,region)
       if(size)gl.uniform2f(size,cw,ch)
       if(observer)gl.uniform4fv(observer,eye)
-      if(base)gl.uniform1f(base,cityBase)
+      if(base)gl.uniform1f(base,reflected?0:cityBase)
       gl.uniform4fv(camera,view)
       gl.uniform4fv(sun,light)
       if(clock)gl.uniform1f(clock,seconds)
@@ -115,6 +120,38 @@ export function renderer(gl:WebGL2RenderingContext,rows:number[][]){
   gl.readBuffer(gl.NONE)
   validate()
 
+  // Cache the lower resolution view of undersides and lights seen from
+  // the water. The vehicle pass mirrors moving hulls separately.
+  const mirrorFrame=framebuffer(),mirrorColor=texture(8),mirrorDepth=gl.createRenderbuffer()
+  gl.bindRenderbuffer(gl.RENDERBUFFER,mirrorDepth)
+  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,tex,mirrorColor,0)
+  gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,mirrorDepth)
+  let mw=0,mh=0
+  function reflect(view:number[],light:number[],seconds:number,quality:number){
+    const {width,height}=gl.canvas
+    // Change the crop as the horizon moves, never the allocation per frame.
+    reflection[3]=Math.min(1,view[3]-view[2]*Math.tan(eye[3])+.04)
+    const scale=Math.min(.54*(quality||1),Math.sqrt(510000/(width*height)),maxSize/Math.max(width,height))
+    const w=Math.max(1,Math.round(width*scale)),h=Math.max(1,Math.round(height*scale*.68))
+    gl.activeTexture(gl.TEXTURE8)
+    gl.bindFramebuffer(gl.FRAMEBUFFER,mirrorFrame)
+    if(mw!==w||mh!==h){
+      mw=w;mh=h
+      gl.texImage2D(tex,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null)
+      gl.bindRenderbuffer(gl.RENDERBUFFER,mirrorDepth)
+      gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,w,h)
+      validate()
+    }
+    gl.viewport(0,0,mw,mh)
+    air(view,light,seconds,reflection)
+    gl.drawArrays(gl.TRIANGLES,0,3)
+    skyline(view,light,seconds,reflection)
+    gl.invalidateFramebuffer(gl.FRAMEBUFFER,[gl.DEPTH_ATTACHMENT])
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null)
+    gl.generateMipmap(tex)
+    gl.activeTexture(gl.TEXTURE0)
+  }
+
   // Keep the same Z buffer for the moving pass. Towers and bridge cables
   // can obscure aircraft without redrawing the 775 buildings each frame.
   const cityFrame=framebuffer(),depth=texture(6)
@@ -168,8 +205,7 @@ export function renderer(gl:WebGL2RenderingContext,rows:number[][]){
     }
     previousLight=light
     roomTime=Math.floor(Date.now()/15000)*15%86400
-    // Resolve the detailed skyline independently of the water. Keep the
-    // resulting mip chain available for rough reflections in the final pass.
+    // The direct view uses its own mip chain for window glow at night.
     const pixels=shadowSize===4096?15500000:7200000
     const scale=Math.min(quality||2,Math.sqrt(pixels/(width*(height-bottom))),maxSize/Math.max(width,height-bottom))
     const W=Math.floor(width*scale),H=Math.floor((height-bottom)*scale)
@@ -188,6 +224,7 @@ export function renderer(gl:WebGL2RenderingContext,rows:number[][]){
     skyline(view,light,seconds)
     gl.bindFramebuffer(gl.FRAMEBUFFER,null)
     gl.generateMipmap(tex)
+    reflect(view,light,seconds,quality)
     gl.viewport(0,0,width,height)
     resolve(view,light,seconds)
     gl.drawArrays(gl.TRIANGLES,0,3)

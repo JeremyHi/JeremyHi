@@ -79,7 +79,24 @@ export function vehicles(){
   tube([0,7.6,3],[0,10.43,3],.1)
   tube([-1.5,9.2,3],[1.5,9.2,3],.13,paint)
   oval(0,10.48,3,.2,.18,.2,white,6)
-  // A water-plane patch for a speed-dependent wake and broken reflection.
+  // Vent housings, life rings, back benches and the exposed upper deck.
+  for(const side of [-1,1]){
+    const x=side*2.4
+    deck(x,steel,[5.37,.49,-3.5,-1.4,.22],[5.86,.46,-3.45,-1.45,.22])
+    for(let i=0;i<4;i++){
+      const z=-5.5-i*1.19
+      tube([x-.78,5.92,z],[x+.78,5.92,z],.115,paint)
+      tube([x-.78,5.72,z+.22],[x+.78,5.72,z+.22],.16,blue)
+    }
+    for(const z of [-8.5,.3]){
+      const ring=(i:number)=>[side*3.98,5.72+.31*Math.cos(i*Math.PI/6),z+.31*Math.sin(i*Math.PI/6)]
+      for(let i=0;i<12;i++)tube(ring(i),ring(i+1),.079,i%3?11:paint)
+    }
+  }
+  tube([-.93,8.27,5],[.93,8.27,5],.18,paint)
+  tube([0,7.6,5],[0,8.28,5],.12,steel)
+  const hullCount=out.length/vehicleStride
+  // A water-plane patch for the bow waves, hull shadow and propeller wash.
   quad([-27,0,-70],[27,0,-70],[27,0,16],[-27,0,16],foam)
   const split=out.length/vehicleStride
 
@@ -100,5 +117,5 @@ export function vehicles(){
   oval(0,-.54,3.2,.24,.2,.24,white,6)
   quad([-5.6,1.91,-5.6],[5.6,1.91,-5.6],[5.6,1.91,5.6],[-5.6,1.91,5.6],rotor)
   quad([.24,-.03,-8],[.24,1.93,-8],[.24,1.93,-6.04],[.24,-.03,-6.04],rotor)
-  return {data:new Float32Array(out),split}
+  return {data:new Float32Array(out),split,hullCount}
 }
