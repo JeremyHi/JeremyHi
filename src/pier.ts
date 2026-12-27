@@ -13,7 +13,7 @@ import {railPass} from './rail-pass'
 import {carPass} from './car-pass'
 import {solid} from './solid'
 import type {Train} from './trains'
-import {screen,project,shadow,building,sky,finish,planVertex,planFragment,wideExtent,nearExtent} from './harbor'
+import {screen,project,shadow,building,sky,finish,planVertex,planFragment,probeFragment,probeSize,wideExtent,nearExtent} from './harbor'
 
 export function renderer(gl:WebGL2RenderingContext,model:CityModel,paint:number[]=[]){
   const full=[0,0,1,1],reflection=[0,0,1,1]
@@ -56,7 +56,7 @@ export function renderer(gl:WebGL2RenderingContext,model:CityModel,paint:number[
     const crop=gl.getUniformLocation(p,'region'),size=gl.getUniformLocation(p,'skySize')
     gl.useProgram(p)
     const units:Record<string,number>={occluders:1,scan:2,bump:3,clouds:4,sharp:5,cityDepth:6,
-      plan:8,planColor:9,mirroredCity:10,styles:11}
+      plan:8,planColor:9,mirroredCity:10,styles:11,horizons:12}
     for(const name in units)gl.uniform1i(gl.getUniformLocation(p,name),units[name])
     return Object.assign((view:number[],light:number[],seconds=0,region:number[]=full)=>{
       gl.useProgram(p)
@@ -80,10 +80,12 @@ export function renderer(gl:WebGL2RenderingContext,model:CityModel,paint:number[
   const depthOnly=`#version 300 es
     precision highp float;
     void main(){}`
-  for(const [v,f] of [[project,building],[screen,sky],[screen,finish],[shadow,depthOnly],[project,depthOnly],[planVertex,planFragment]])begin(v,f)
+  for(const [v,f] of [[project,building],[screen,sky],[screen,finish],[shadow,depthOnly],[project,depthOnly],[planVertex,planFragment],[screen,probeFragment]])begin(v,f)
   const air=program(screen,sky), towers=program(project,building), resolve=program(screen,finish)
   const cast=program(shadow,depthOnly),surface=program(project,depthOnly)
-  const survey=link(planVertex,planFragment)
+  const survey=link(planVertex,planFragment),probe=link(screen,probeFragment)
+  const softSun=gl.getUniformLocation(towers.program,'softSun')
+  let strips=0,strip=0
   const closeMap=gl.getUniformLocation(cast.program,'close')
   // One buffer holds the city and then the Manhattan Bridge, both sorted into
   // tiles. Each pass draws only the tiles that reach its own view.
@@ -200,6 +202,18 @@ export function renderer(gl:WebGL2RenderingContext,model:CityModel,paint:number[
     gl.useProgram(survey)
     gl.drawArrays(gl.TRIANGLES,0,cityCount)
     gl.disable(gl.DEPTH_TEST)
+    // Detach the height map before sampling it in the skyline probe pass.
+    gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,tex,null,0)
+    const horizons=texture(12)
+    gl.texStorage2D(tex,1,gl.RGBA8,probeSize,probeSize)
+    gl.texParameteri(tex,gl.TEXTURE_MIN_FILTER,gl.LINEAR)
+    gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,tex,horizons,0)
+    validate()
+    gl.viewport(0,0,probeSize,probeSize)
+    gl.useProgram(probe)
+    gl.uniform1i(gl.getUniformLocation(probe,'plan'),8)
+    gl.drawArrays(gl.TRIANGLES,0,3)
+    gl.deleteProgram(probe)
     gl.bindFramebuffer(gl.FRAMEBUFFER,null)
     gl.deleteFramebuffer(frame)
     gl.activeTexture(gl.TEXTURE0)
@@ -293,6 +307,7 @@ export function renderer(gl:WebGL2RenderingContext,model:CityModel,paint:number[
     gl.colorMask(true,true,true,true)
     gl.depthFunc(gl.EQUAL)
     towers(view,light,seconds,region)
+    gl.uniform1i(softSun,+(desktop&&region!==reflection&&(eye===pierEye||region!==full)))
     submit(seen)
     gl.depthFunc(gl.LESS)
     gl.disable(gl.DEPTH_TEST)
@@ -352,6 +367,9 @@ export function renderer(gl:WebGL2RenderingContext,model:CityModel,paint:number[
       gl.activeTexture(gl.TEXTURE0)
       validate()
     }
+    // Never carry a partial refinement across a move, resize or sun change.
+    strips=desktop&&!quality&&eye!==pierEye&&light[0]>0?Math.ceil(cw*ch/650000):0
+    strip=0
     gl.viewport(0,0,cw,ch)
     air(view,light)
     gl.drawArrays(gl.TRIANGLES,0,3)
@@ -365,11 +383,45 @@ export function renderer(gl:WebGL2RenderingContext,model:CityModel,paint:number[
     gl.drawArrays(gl.TRIANGLES,0,3)
     overlay(view,light,seconds)
   }
+  // Reuse the settled depth buffer, processing at most one band each frame.
+  // Keep the original projection for exact depth equality. The tighter
+  // frustum is only for tile rejection. No history buffer or depth writes.
+  function refine(view:number[],light:number[],seconds:number){
+    const y=Math.floor(strip*ch/strips),end=Math.floor(++strip*ch/strips)
+    const part=[0,y/ch,1,(end-y)/ch]
+    const seen=visible.select(mesh,frustum(view,eye,near[0],cityBase,part))
+    gl.bindFramebuffer(gl.FRAMEBUFFER,cityFrame)
+    gl.viewport(0,0,cw,ch)
+    gl.enable(gl.SCISSOR_TEST)
+    gl.scissor(0,y,cw,end-y)
+    gl.enable(gl.DEPTH_TEST)
+    gl.depthMask(false)
+    gl.depthFunc(gl.EQUAL)
+    towers(view,light,seconds)
+    gl.uniform1i(softSun,1)
+    submit(seen)
+    gl.depthMask(true)
+    gl.depthFunc(gl.LESS)
+    gl.disable(gl.DEPTH_TEST)
+    gl.disable(gl.SCISSOR_TEST)
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null)
+    gl.viewport(0,0,gl.canvas.width,gl.canvas.height)
+    if(strip===strips){
+      gl.activeTexture(gl.TEXTURE0)
+      gl.bindTexture(tex,image)
+      gl.generateMipmap(tex)
+      resolve(view,light,seconds)
+      gl.drawArrays(gl.TRIANGLES,0,3)
+      return true
+    }
+    return false
+  }
   // Restore only the previous vehicle rectangles above the animated river.
   function waves(view:number[],light:number[],seconds:number,next:Vehicle[],rail:Train[]=[],fleet=cars){
     // With no water in view and no traffic now or a moment ago, the last
     // frame still stands.
-    if(!visible.river&&!drawn&&!next.length&&!rail.length&&!fleet.length)return
+    const updated=strip<strips&&refine(view,light,seconds)
+    if(!updated&&!visible.river&&!drawn&&!next.length&&!rail.length&&!fleet.length)return
     actors=next
     cars=fleet
     // In the high view the entire rail deck falls below the optical

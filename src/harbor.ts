@@ -184,11 +184,22 @@ vec3 solarBox(vec3 pos,vec3 center,vec2 extent){
 vec3 solar(vec3 pos){return solarBox(pos,wideFocus,vec2(${wideExtent}));}
 vec3 solarNear(vec3 pos){return solarBox(pos,nearFocus,vec2(${nearExtent}));}
 `
-export const shadowed=`float visibility(vec3 p,vec3 n){
+export const shadowed=`uniform bool softSun;
+float visibility(vec3 p,vec3 n){
   vec3 q=solarNear(p+n*.22)*.5+.5;
   if(all(greaterThan(q.xy,vec2(.004)))&&all(lessThan(q.xy,vec2(.996)))){
     q.z-=.00005;
     vec2 r=vec2(1.05)/vec2(textureSize(sharp,0));
+    // The extra ring integrates a wider penumbra once the camera settles.
+    if(softSun){
+      vec2 a=vec2(1.62,.78)*r,b=vec2(-a.y,a.x);
+      vec2 u=vec2(.72,-.24)*r,v=vec2(-u.y,u.x);
+      return (texture(sharp,q)
+        +texture(sharp,q+vec3(a,0.))+texture(sharp,q-vec3(a,0.))
+        +texture(sharp,q+vec3(b,0.))+texture(sharp,q-vec3(b,0.))
+        +texture(sharp,q+vec3(u,0.))+texture(sharp,q-vec3(u,0.))
+        +texture(sharp,q+vec3(v,0.))+texture(sharp,q-vec3(v,0.)))/9.;
+    }
     return .2*(texture(sharp,q)+texture(sharp,q+vec3(r.x,.35*r.y,0.))+texture(sharp,q+vec3(-.35*r.x,r.y,0.))
       +texture(sharp,q-vec3(r.x,.35*r.y,0.))+texture(sharp,q-vec3(-.35*r.x,r.y,0.)));
   }
@@ -224,9 +235,64 @@ void main(){
   color=vec4(sqrt(mix(s.wall,s.glass*.10,s.aperture.x*s.aperture.y*.8)),s.curtain);
 }`
 
+// Beyond the near reflection ray, store the two roof edges that bound the
+// skyline from low and high windows. One 48x48 plan per compass direction,
+// packed 8x8. Built once, in the same metre grid as the height field.
+export const probeSize=384
+const horizonGrid=planBounds+`
+const float probeCell=${probeSize/8}.;
+const float probeRange=1024.;
+`
+export const probeFragment=common+horizonGrid+`
+uniform highp sampler2D plan;
+void main(){
+  vec2 cell=gl_FragCoord.xy/probeCell;
+  float bearing=dot(floor(cell),vec2(1.,8.))*6.2831853/64.;
+  vec2 origin=fract(cell),ray=vec2(cos(bearing),sin(bearing))/planBox.zw;
+  vec2 high=vec2(-10.);
+  color=vec4(0.);
+  for(int i=0;i<32;i++){
+    float range=130.+28.*float(i);
+    vec2 q=origin+ray*range;
+    if(any(lessThan(q,vec2(0.)))||any(greaterThan(q,vec2(1.))))break;
+    float top=1.-textureLod(plan,q,0.).r;
+    if(top*planTop<16.)continue;
+    vec2 slopes=(top*planTop-vec2(12.,210.))/range;
+    vec2 edge=vec2(top,range/probeRange);
+    if(slopes.x>high.x)color.rg=edge;
+    if(slopes.y>high.y)color.ba=edge;
+    high=max(high,slopes);
+  }
+}`
+const horizonLight=`
+uniform highp sampler2D horizons;
+vec4 skylineEdge(vec2 origin,float i){
+  vec2 tile=mod(vec2(i,floor(i/8.)),8.);
+  return textureLod(horizons,(tile+origin)/8.,0.);
+}
+vec3 distantReflection(vec3 p,vec3 dir,vec3 sky){
+  if(p.y+130.*dir.y<=0.||p.y+130.*dir.y>planTop&&dir.y>=0.)return sky;
+  vec2 origin=(p.xz-planBox.xy)/planBox.zw;
+  if(any(lessThan(origin,vec2(0.)))||any(greaterThan(origin,vec2(1.))))return sky;
+  // Keep bilinear filtering inside each tile. Blend adjacent headings so
+  // the horizon slides continuously during a turn, including across north.
+  origin=clamp(origin,.5/probeCell,1.-.5/probeCell);
+  float heading=atan(dir.z,dir.x)*(64./6.2831853);
+  vec4 e=mix(skylineEdge(origin,floor(heading)),skylineEdge(origin,floor(heading)+1.),fract(heading));
+  vec2 range=e.ga*probeRange;
+  vec2 y=p.y+dir.y*range;
+  vec2 gap=e.rb*planTop-y;
+  vec2 blur=vec2(6.)+.045*range;
+  vec2 cover=smoothstep(-blur,blur,gap)*smoothstep(vec2(-8.),vec2(12.),y)*smoothstep(vec2(0.),vec2(110.),range);
+  float silhouette=max(cover.x,cover.y);
+  vec3 haze=mix(vec3(.019,.016,.014)+sun.w*vec3(.023,.031,.044),vec3(.085,.115,.14),sun.z);
+  return mix(sky,haze,.56*silhouette);
+}
+`
+
 export const building=`#version 300 es
 #define MIRROR
-`+common.replace('#version 300 es\n','')+solarProjection+atmosphere+planBounds+`
+`+common.replace('#version 300 es\n','')+solarProjection+atmosphere+horizonGrid+horizonLight+`
 uniform highp vec4 region;
 uniform highp sampler2DShadow occluders,sharp;
 uniform highp sampler2D plan;
@@ -269,7 +335,11 @@ vec3 reflection(vec3 p,vec3 R){
   bool hit=false;
   for(int i=0;i<marches;i++){
     vec3 q=p+dir*t;
-    float gap=q.y-roofline(q.xz);
+    // A descending ray can leave the waterfront. Do not shade an
+    // empty height texel as a building beneath sea level.
+    float height=roofline(q.xz);
+    if(q.y<=0.&&height<=0.)return environment(R);
+    float gap=q.y-height;
     if(gap<0.){hit=true;break;}
     clear=min(clear,gap/t);
     last=t;
@@ -278,8 +348,8 @@ vec3 reflection(vec3 p,vec3 R){
   }
   if(!hit){
     // A near miss still catches the blurred edge of the roofline.
-    float brush=smoothstep(mix(.045,.010,sun.z),0.,clear);
-    return environment(R)*(1.-.55*brush);
+    float brush=1.-smoothstep(0.,mix(.045,.010,sun.z),clear);
+    return distantReflection(p,dir,environment(R))*(1.-.55*brush);
   }
   for(int i=0;i<4;i++){
     float m=.5*(last+t);
@@ -295,20 +365,24 @@ vec3 reflection(vec3 p,vec3 R){
   vec2 slope=vec2(roofline(q.xz+e.xy)-roofline(q.xz-e.xy),roofline(q.xz+e.yx)-roofline(q.xz-e.yx));
   vec3 n=vec3(-dir.x,0.,-dir.z);
   if(dot(slope,slope)>9.)n=normalize(mix(n,vec3(-normalize(slope).x,0.,-normalize(slope).y),.8));
+  // A ray entering through a flat roof should show the sky-lit cap,
+  // without a second set of windows projected onto it.
+  bool cap=dir.y<0.&&abs(roofline(q.xz)-q.y)<.18;
+  if(cap){n=vec3(0.,1.,0.);albedo=vec3(.13,.128,.122);}
   vec2 solarDir=vec2(-cos(sun.y),sin(sun.y));
-  float facing=max(0.,dot(n.xz,solarDir))*cos(radians(sun.x));
+  float facing=cap?sin(radians(sun.x)):max(0.,dot(n.xz,solarDir))*cos(radians(sun.x));
   float lit=sun.x>0.&&facing>.02?facing*visibility(q+n*1.5,n):0.;
   float along=dot(q.xz,vec2(-n.z,n.x));
   float floors=abs(fract(q.y/3.85)-.5)*2.,bay=abs(fract(along/2.9)-.5)*2.;
   float window=smoothstep(.18,.36,floors)*smoothstep(.14,.30,bay);
   float far=smoothstep(60.,260.,t);
-  window=mix(window,.55,far);
+  window=cap?0.:mix(window,.55,far);
   vec3 col=albedo*(1.32-.62*window)*(mix(vec3(.008,.011,.02)+w*vec3(.05,.06,.10),vec3(.28,.33,.40),d)*(.45+.55*smoothstep(0.,90.,q.y))+sunlight()*2.5*lit);
   vec2 office=floor(vec2(along/2.9,q.y/3.85));
   // A bent pane smears its neighbour's windows into one soft glow. Only
   // the closest facade keeps a trace of separate offices.
   float glowing=mix(window*smoothstep(.45,.95,hash(office)),.17,.68+.32*far);
-  col+=(1.-d)*glowing*mix(vec3(.8,.46,.2),vec3(.70,.62,.50),.35+.3*hash(office+3.))*.30*exp(-t*.0016);
+  if(!cap)col+=(1.-d)*glowing*mix(vec3(.8,.46,.2),vec3(.70,.62,.50),.35+.3*hash(office+3.))*.30*exp(-t*.0016);
   float haze=1.-exp(-t*mix(.0011,.0004,d));
   return mix(col,environment(normalize(vec3(R.x,abs(R.y)+.04,R.z))),haze);
 }
@@ -340,13 +414,23 @@ void main(){
   vec3 col=vec3(0.),glow=vec3(0.);
   if(wallKind){
     if(k==11.)tile=42.;
-    Style s=style(tile,id);
+    // Surveyed 111 Wall uses continuous aluminium strips between
+    // floors. The plant band and crown have no occupiable rooms.
+    bool eleven=k==3.&&tile>=100.;
+    Style s=style(eleven?39.:tile,id);
     vec2 grid=k==14.?wallUV:bays;
     if(k==11.)grid=vec2(run/2.1,(y-5.)/5.5);
     float drop=219.-y;
     bool water=tile==37.||tile==38.||(k<3.5&&(tile==2.));
     if(water)grid=vec2(clamp(wallUV.x,0.,1.)*(tile==37.?49.:70.),(y-219.+10.92)/3.7338+80.);
-    if(water&&drop<10.92){
+    if(eleven&&(y>96.1||(y>41.8&&y<50.16))){
+      vec2 panel=vec2(grid.x*2.,y/.28);
+      vec2 footprint=max(fwidth(panel),vec2(.001));
+      float seam=span(panel.x,0.,.065,footprint.x);
+      float vent=span(panel.y,0.,.36,footprint.y);
+      vec3 screen=vec3(.35,.32,.27)*(1.-.22*seam-.36*vent);
+      col=opaque(y>96.1?screen*.53:screen,n,V,.52,.3,light,y);
+    }else if(water&&drop<10.92){
       // Mechanical louvres between the header and the coping.
       float slat=mix(.5,fract(y/.23),1.-smoothstep(.3,1.,fwidth(y/.23)));
       vec3 albedo=drop>3.16&&drop<8.9?vec3(.035,.038,.045)*(.6+.8*slat):vec3(.50,.46,.40);
@@ -368,7 +452,15 @@ void main(){
       albedo=k==13.?vec3(.105,.118,.128):vec3(.125,.128,.132)*(.8+.5*hash(vec2(id,2.)));
       if(id==3.)albedo=vec3(.175,.16,.14);
       if(id==2.)albedo=vec3(.07,.075,.08);
-      if(Ng.y>.7){layer=5.;size=11.;albedo=vec3(.13,.128,.122);}
+      if(Ng.y>.7){
+        // Bitumen membrane in metre-wide rolls, lapped along the slope.
+        layer=6.;size=4.;rough=.88;
+        vec2 sheet=uv+id;
+        float lap=span(sheet.x,0.,.052,fuv.x);
+        float joint=span(sheet.y*.125,0.,.006,fuv.y*.125);
+        float wear=noise(sheet*vec2(.31,.09));
+        albedo=vec3(.13,.128,.122)*(.84+.32*wear)*(1.-.22*max(lap,joint));
+      }
       else if(id!=3.&&id!=2.){
         layer=4.;size=2.4;rough=.55;metal=.35;
         float slat=fract(uv.y/.26),post=span(uv.x/1.45,0.,.09,fuv.x/1.45);
@@ -386,7 +478,10 @@ void main(){
     }else if(k==12.||k==15.||k==16.){
       albedo=k==12.?vec3(.47,.435,.37):tile==51.?vec3(.45,.375,.28):tile==50.?vec3(.45,.45,.445):vec3(.52,.465,.375);
       if(tile==48.||tile==47.)albedo=vec3(.42,.36,.335);
-      if(tile==39.)albedo=vec3(.40,.40,.39);
+      if(tile==39.){
+        // Satin aluminium on the narrow vertical blades at 111 Wall.
+        albedo=vec3(.46,.408,.336);layer=4.;metal=.24;strength=.12;rough=.48;
+      }
       if(tile==60.||tile==59.)albedo=vec3(.42,.39,.34);
       if(tile==51.&&k!=12.){layer=1.;size=2.6;}else size=6.;
       if(tile==30.||tile==50.){
@@ -489,10 +584,16 @@ void main(){
     }
   }
   vec3 base=display(col+glow);
-  float haze=1.-exp(-max(0.,dist-510.)*mix(.00008,.000155,d));
+  // Perspective along the sloping sightline. Attenuate less above
+  // the humid street layer, more when looking into the low sun.
+  float path=length(world-observer.xyz);
+  float density=exp(-max(0.,(y+observer.y)*.5)/860.);
+  float forward=pow(max(0.,dot(V,light.L)),6.);
+  float depth=max(0.,path-390.)*mix(.00008,.00018,d)*density;
+  float haze=1.-exp(-depth*(1.+forward*(.32+.58*t)));
   float warm=exp(-abs(sun.x-3.)*.091);
   vec3 air=mix(vec3(.114,.141,.215)+vec3(.31,.199,.165)*t,vec3(.808,.861,.901),d);
-  air+=warm*vec3(.23,.055,0.);
+  air+=warm*mix(.28,1.,forward)*vec3(.23,.055,0.);
   color=vec4(mix(base,air,haze),1.);
 }`
 // Resolve the direct and reflected projections at the water plane.

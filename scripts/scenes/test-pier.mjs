@@ -6,6 +6,7 @@ import {axis,bridge,mid,railHeight} from '../../src/bridge.ts'
 import {pack,packedStride} from '../../src/mesh.ts'
 import {styleTable,surveyed} from '../../src/shells.ts'
 import {manhattan} from './manhattan.mjs'
+import {bake} from './bake-sky.mjs'
 
 const model=JSON.parse(await readFile(new URL('../../assets/scenes/city.json',import.meta.url)))
 const {shells,styles,ground}=model
@@ -46,6 +47,22 @@ for(const [bin,expected,name] of [[1000871,132,'120 Wall Street'],[1001007,254,'
   assert.ok(Math.abs(height(bin)-expected)<.03*expected+3,name+' is '+height(bin))
 }
 
+// An east-facing receiver sees a nearby wall, but not one behind it.
+// Shared corners are packed only once and are interpolated on both triangles.
+assert.ok(model.sky?.length>0,'run bake-sky.mjs after manhattan.mjs')
+function testLight(offset){
+  const wall=(bin,x,h)=>[bin,x,0,h,0,4000,0,[0,0,-100,0,h,-100,0,h,100,0,0,100],[[0,1,2,0,2,3]],[]]
+  const sample={shells:[wall(1,0,200),wall(2,5*offset,100)],styles:styles.slice(0,2)}
+  sample.sky=bake(sample,[])
+  const mesh=downtown(sample)
+  return Array.from({length:6},(_,i)=>mesh[stride*i+9])
+}
+const shaded=testLight(1)
+assert.equal(shaded[0],shaded[3])
+assert.equal(shaded[2],shaded[4])
+assert.ok(shaded[0]<.65&&shaded[1]===1,'nearby wall should shade only the lower floor')
+assert.ok(testLight(-1).every(v=>v===1),'back-facing blocker')
+assert.throws(()=>downtown({...model,sky:'AA=='}),/Rebuild sky/)
 const landmarks=city(model),near=downtown(model),span=bridge()
 for(const mesh of [landmarks,near,span]){
   assert.equal(mesh.length%(3*stride),0)
@@ -64,7 +81,7 @@ let inverted=0
 for(const mesh of [near]){
   const facing=new Map()
   for(let i=0;i<mesh.length;i+=3*stride){
-    if(mesh[i+6]!==2)continue
+    if(mesh[i+6]!==2&&mesh[i+6]!==3)continue
     const s=shells[mesh[i+8]-surveyed]
     const mean=k=>(mesh[i+k]+mesh[i+stride+k]+mesh[i+2*stride+k])/3
     const [a,b]=[1,2].map(j=>[0,1,2].map(k=>mesh[i+j*stride+k]-mesh[i+k]))
@@ -77,6 +94,11 @@ for(const mesh of [near]){
   for(const sum of facing.values())if(sum<0)inverted++
 }
 assert.ok(inverted<=2,inverted+' buildings face inward')
+
+// Nine four-pane bays along the full river elevation of 111 Wall.
+let panes=0
+for(let i=0;i<near.length;i+=stride)if(near[i+6]===3)panes=Math.max(panes,near[i+10])
+assert.equal(panes,36)
 
 // The packed vertex keeps kinds, tiles and seeds exact. The shader compares them.
 const packed=pack([landmarks,near]),bytes=new Uint8Array(packed),words=new Uint16Array(packed)
@@ -108,3 +130,28 @@ assert.ok(mid[0]>580&&mid[0]<600)
 let precast=0
 for(let i=0;i<landmarks.length;i+=stride*3)if(landmarks[i+6]===21)precast++
 assert.equal(precast,(2*(8+11)+2+1)*10,'55 Water ribs, mechanical bands and cap')
+
+// Projecting trim stays on its survey wall, even where a face turns by
+// fractions of a degree. Compare both ends of every strip with the original
+// wall triangles in plan, independently of the trim generator's bearing.
+for(const bin of [1000865,1000875,1000871,1000868,1000006]){
+  const [,x,z,,,,,p,walls]=shells.find(row=>row[0]===bin)
+  const id=Math.fround(bin*7.31%100)
+  const segments=[]
+  for(const face of walls)for(let j=0;j<face.length;j+=3)for(let k=0;k<3;k++){
+    const a=3*face[j+k],b=3*face[j+(k+1)%3]
+    const dx=p[b]-p[a],dz=p[b+2]-p[a+2]
+    if(dx||dz)segments.push([p[a],p[a+2],dx,dz])
+  }
+  let count=0
+  for(let i=0;i<landmarks.length;i+=stride){
+    if(landmarks[i+7]!==id||landmarks[i+6]!==15)continue
+    count++
+    const X=10*landmarks[i]-x,Z=10*landmarks[i+2]-z
+    assert.ok(segments.some(([a,b,dx,dz])=>{
+      const t=Math.min(1,Math.max(0,((X-a)*dx+(Z-b)*dz)/(dx*dx+dz*dz)))
+      return Math.hypot(X-a-t*dx,Z-b-t*dz)<6
+    }),'detached trim on '+bin)
+  }
+  assert.ok(count>0&&count<3000,'trim budget for '+bin)
+}

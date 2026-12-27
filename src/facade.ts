@@ -83,7 +83,7 @@ Style style(float tile,float id){
     s.wall=vec3(.040,.043,.050);s.glass=vec3(.56,.62,.70);s.coat=.12;s.frame=vec3(.055,.056,.06);
     s.fin=.09;s.aperture=vec2(.95,.70);
   }
-  if(tile==39.){s.wall=vec3(.20,.205,.21);s.curtain=0.;s.aperture=vec2(.95,.66);s.recess=.12;
+  if(tile==39.){s.wall=vec3(.40,.36,.295);s.curtain=0.;s.aperture=vec2(.96,.70);s.recess=.12;
     s.glass=vec3(.56,.62,.60);s.coat=.11;s.fin=.06;s.frame=vec3(.10);}
   if(tile==48.){s.glass=vec3(.44,.64,.86);s.coat=.20;s.wall=vec3(.03,.05,.08);s.fin=.05;s.aperture=vec2(.96,.72);}
   if(tile==52.||tile==53.||tile==54.||tile==31.||tile==32.){ // 180 Maiden Lane
@@ -149,7 +149,12 @@ vec3 lampColor(float home,float heat){
 }
 // Trace the view ray into a box behind the glass: ceiling and luminaires,
 // partitions, floor and back wall. p enters at the pane, r points inward.
-vec3 room(vec2 p,vec3 r,vec3 size,vec2 suite,float home,float lamp,vec3 tint,vec3 skyIn,float fine){
+vec3 room(vec2 p,vec3 r,vec3 size,vec2 suite,float home,float lamp,vec3 tint,vec3 skyIn,float fine,float metres){
+  // Once an entire window is only a few pixels wide, preserve the suite's
+  // mean daylight and lamp power. A single fitting would shimmer in motion.
+  float resolved=1.-smoothstep(.42,1.05,metres);
+  vec3 average=skyIn*.092+tint*lamp*mix(.34,.31,home);
+  if(resolved<=0.)return average;
   vec3 inv=1./max(abs(r),vec3(1e-4));
   vec3 far=vec3(r.x>0.?size.x-p.x:p.x,r.y>0.?size.y-p.y:p.y,size.z)*inv;
   float t=min(far.x,min(far.y,far.z));
@@ -182,7 +187,23 @@ vec3 room(vec2 p,vec3 r,vec3 size,vec2 suite,float home,float lamp,vec3 tint,vec
     float desk=step(q.y,.78+.3*hash(vec2(floor(along/.9),suite.y)));
     color*=1.-.58*desk*fine;
   }
-  return color;
+  // A second plane between the glass and the back wall gives a nearby desk
+  // or sofa its own parallax. Clip it at the first room boundary.
+  if(fine>0.&&decor>.24){
+    float depth=min(size.z*.55,1.4+decor);
+    float travel=depth/r.z;
+    vec2 front=p+r.xy*travel;
+    float aa=max(.035,metres);
+    float cover=fine*smoothstep(-aa,aa,t-travel);
+    float x=abs(front.x-size.x*(.34+.32*decor));
+    float width=min(size.x*.42,.88+.25*home);
+    float desk=inside(x,-2.,width,aa)*inside(front.y,.12,.74+.18*home,aa);
+    float screen=inside(x,-2.,.31,aa)*inside(front.y,.78,1.19,aa)*(1.-home);
+    vec3 wood=vec3(.12,.085,.058)*(skyIn*.48+tint*lamp*.55);
+    color=mix(color,wood,cover*desk);
+    color=mix(color,vec3(.012,.025,.045)*(.4+lamp),cover*screen);
+  }
+  return mix(average,color,resolved);
 }
 struct Light{vec3 L,sun;float shadow,access;};
 // Sky dome, horizon and bounced street light around a surface normal.
@@ -198,17 +219,24 @@ vec3 ambient(vec3 N,float access,float y){
   vec3 street=vec3(.40,.335,.25)*exp(-max(0.,y-4.)/9.)*.40+vec3(.075,.048,.030)*exp(-y/75.)*.36;
   return dome*access+street*(1.-d)*(1.-.5*t);
 }
-float ggx(vec3 N,vec3 V,vec3 L,float rough){
-  vec3 H=normalize(L-V);
-  float a=rough*rough,n=max(dot(N,H),0.),k=n*n*(a*a-1.)+1.;
-  return min(a*a/(3.1416*k*k)*.25/max(.12,dot(N,-V)*.5+.1),24.);
-}
+// Height-correlated Smith visibility. Clamp the peak of the solar
+// highlight to keep subpixel glints stable on distant metal trim.
 vec3 opaque(vec3 albedo,vec3 N,vec3 V,float rough,float metal,Light s,float y){
-  float c=max(dot(N,s.L),0.)*s.shadow;
+  float nl=max(dot(N,s.L),0.),nv=clamp(-dot(N,V),.001,1.);
   vec3 f0=mix(vec3(.04),albedo,metal);
-  float grazing=pow(1.-clamp(dot(N,-V),0.,1.),5.);
-  vec3 col=albedo*(1.-metal)*(ambient(N,s.access,y)+s.sun*c);
-  col+=f0*ggx(N,V,s.L,max(rough,.16))*s.sun*c;
+  float grazing=pow(1.-nv,5.);
+  vec3 diffuse=albedo*(1.-metal);
+  vec3 col=diffuse*(1.-f0)*ambient(N,s.access,y);
+  if(nl*s.shadow>0.){
+    vec3 H=normalize(s.L-V);
+    float a=max(.16,rough);a*=a;
+    float a2=a*a,nh=clamp(dot(N,H),0.,1.);
+    float k=nh*nh*(a2-1.)+1.;
+    float smith=nl*sqrt(nv*nv*(1.-a2)+a2)+nv*sqrt(nl*nl*(1.-a2)+a2);
+    float spec=min(.5*a2/(3.141593*k*k*max(.001,smith)),24.);
+    vec3 F=f0+(1.-f0)*pow(1.-clamp(dot(H,s.L),0.,1.),5.);
+    col+=((1.-F)*diffuse+F*spec)*s.sun*(nl*s.shadow);
+  }
   vec3 R=reflect(V,N);
   vec3 mirror=mix(ambient(normalize(N+R),s.access,y),environment(R),(1.-rough)*metal);
   return col+(f0+(1.-f0)*grazing*(1.-rough)*.4)*mirror*mix(.35,1.,metal);
@@ -237,6 +265,22 @@ vec3 elevation(Style s,vec2 grid,vec3 n,vec3 V,float along,float id,float tile,f
   bool physical=k==14.;
   vec2 lo=vec2(.5-.5*s.aperture.x,(1.-s.aperture.y)*.40),hi=lo+s.aperture;
   if(physical){lo=tile==30.?vec2(.239,.24):vec2(.18,.24);hi=vec2(1.-lo.x,.82);s.recess=0.;}
+  // The river resolves broad stripes of openings, but no interior or
+  // second bounce off adjacent glass. Integrate the same aperture over
+  // the reflected pixel. Keep the actual lit rooms at night.
+  float diffusePass=mirror?smoothstep(.55,1.,d):0.;
+  vec3 daylight=vec3(0.);
+  if(diffusePass>0.){
+    vec2 opening=vec2(span(grid.x,lo.x,hi.x-lo.x,fw.x),span(grid.y,lo.y,hi.y-lo.y,fw.y));
+    float area=physical?.84:opening.x*opening.y;
+    float facing=clamp(-dot(V,n),0.,1.);
+    float F=s.coat+(1.-s.coat)*pow(1.-facing,5.);
+    vec3 incident=ambient(n,light.access,y)+light.sun*light.shadow*max(0.,dot(n,light.L));
+    vec3 reflected=environment(reflect(V,n))*F*mix(vec3(1.),s.glass,.45);
+    vec3 glass=reflected+incident*s.glass*.085;
+    daylight=mix(s.wall*incident+reflected*(s.curtain*.9),glass,area);
+    if(diffusePass>=1.)return daylight;
+  }
   vec2 shift=clamp(r.xy/r.z*s.recess/pitch,-s.aperture,s.aperture);
   vec2 inset=vec2(.055)/pitch;
   vec2 a=max(lo,lo-shift),b=min(hi,hi-shift);
@@ -261,9 +305,18 @@ vec3 elevation(Style s,vec2 grid,vec3 n,vec3 V,float along,float id,float tile,f
   float tenant=hash(suite+seed+51.),heat=hash(suite+seed+17.);
 
   // Wall: a tiling scan tinted for this building, relief, and long stains.
+  // Offset the scan by elevation without shifting the architectural grid.
+  vec2 offset=vec2(hash(seed+4.),hash(seed+9.));
   vec2 uv=vec2(along,y)/s.size,dx=dFdx(uv),dy=dFdy(uv);
-  vec3 tone=textureGrad(scan,vec3(uv,s.layer),dx,dy).rgb*2.;
-  vec3 relief=textureGrad(bump,vec3(uv,s.layer),dx,dy).rgb;
+  uv+=offset;
+  // Transition to the normalised scan mean below a pixel per tile.
+  // The two gradients are evaluated above the divergent branch.
+  float texels=1.-smoothstep(.35,1.,max(length(dx),length(dy)));
+  vec3 tone=vec3(1.),relief=vec3(.5);
+  if(texels>0.){
+    tone=mix(tone,textureGrad(scan,vec3(uv,s.layer),dx,dy).rgb*2.,texels);
+    relief=mix(relief,textureGrad(bump,vec3(uv,s.layer),dx,dy).rgb,texels);
+  }
   vec2 far=vec2(along/17.+id*.37,y/52.+id*.11);
   float stain=textureGrad(scan,vec3(far,5.),dFdx(far),dFdy(far)).g*2.;
   vec3 N=normalize(n+(T*(relief.x*2.-1.)+up*(relief.y*2.-1.))*.75);
@@ -283,7 +336,11 @@ vec3 elevation(Style s,vec2 grid,vec3 n,vec3 V,float along,float id,float tile,f
     albedo*=1.-.26*streak*smoothstep(.45,1.,below)*fine;
   }
   float metal=tile==58.?.92:tile==0.||tile==43.?.25:0.;
-  float rough=tile==58.?.34:mix(.62,1.,relief.z);
+  // Resolve stone and metal differently even where the normal map
+  // has filtered down to its mean. Polished granite retains a broad sheen.
+  float baseRough=tile==58.?.28:s.layer==3.?.39:s.layer==4.?.43:s.layer==1.?.74:.61;
+  float rough=mix(baseRough,min(1.,baseRough+.36),relief.z);
+  rough=mix(rough,max(.55,rough),smoothstep(.4,2.,metres));
   vec3 wall=opaque(albedo,N,V,rough,metal,light,y);
 
   // Reflection. Roller waves bend each pane; installation tilts it slightly.
@@ -319,7 +376,7 @@ vec3 elevation(Style s,vec2 grid,vec3 n,vec3 V,float along,float id,float tile,f
   float power=on*(.62+1.15*hash(suite+seed+29.))*mix(1.,1.3,1.-d)*mix(1.,.55+.9*unique,s.home);
   if(shop)power=max(power,step(.22,tenant)*(.35+.65*(1.-d))*(.55+.5*heat));
   vec3 skyIn=ambient(n,light.access,y)*1.1+light.sun*lit*l.z*.35;
-  vec3 inner=room(entry,r,size,suite+seed,s.home,power,lamp,skyIn,fine);
+  vec3 inner=room(entry,r,size,suite+seed,s.home,power,lamp,skyIn,fine,metres);
   // Corridors and exit lights keep dark floors from going completely black.
   inner+=lamp*(1.-d)*.011*(1.-on)*(.3+floorTone);
   // Shades drop to a stable height. Lit rooms glow through the fabric.
@@ -382,6 +439,6 @@ vec3 elevation(Style s,vec2 grid,vec3 n,vec3 V,float along,float id,float tile,f
     vec3 metalwork=s.frame*mix(sideLight,faceLight,clamp(tip/max(cover,1e-3),0.,1.))+mirror*.05;
     col=mix(col,metalwork,cover);
   }
-  return col;
+  return mix(col,daylight,diffusePass);
 }
 `

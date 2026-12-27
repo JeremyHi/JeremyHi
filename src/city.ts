@@ -2,6 +2,7 @@
 // Pier 11, Pier 17, One World Trade Center, 55 Water Street, 8 Spruce Street
 // and the Brooklyn Bridge. East, elevation and north in metres from Pier 1.
 import {waterfront} from './waterfront.ts'
+import {trim} from './trim.ts'
 import {stride} from './mesh.ts'
 import {shells} from './shells.ts'
 import type {CityModel} from './shells.ts'
@@ -79,7 +80,7 @@ export function city(model:CityModel){
       vertices.push(end?X:x,y,end?Z:z,u,v,normal,kind,id,side,access?.[i]??1,end?columns:0,y*levels)
     }
   }
-  function block(x:number,z:number,y:number,w:number,d:number,h:number,a:number,kind:number,id:number,tile?:number){
+  function block(x:number,z:number,y:number,w:number,d:number,h:number,a:number,kind:number,id:number,tile?:number,close=false){
     const outer=material
     if(tile!==undefined)material=tile
     const c=Math.cos(a),s=Math.sin(a)
@@ -90,7 +91,7 @@ export function city(model:CityModel){
     const top=kind>=8&&kind!==11&&kind!==13?kind:4
     for(const i of [0,1,2,0,2,3])vertices.push(X[i],h,Z[i],0,0,0,top,id,material,1,0,0)
     // The camera looks up at every overhang, so close it from below.
-    if(y>5&&Math.min(w,d)>.6)for(const i of [0,2,1,0,3,2])vertices.push(X[i],y,Z[i],0,0,0,17,id,material,.45,0,0)
+    if(close||y>5&&Math.min(w,d)>.6)for(const i of [0,2,1,0,3,2])vertices.push(X[i],y,Z[i],0,0,0,17,id,material,.45,0,0)
     material=outer
   }
   for(const row of rows){
@@ -231,6 +232,16 @@ export function city(model:CityModel){
       }
       bay(-4,-57,54,35,47,55,12)
       bay(-4,-57,55,20,24,58,4)
+      // The annex roof is directly below the elevated camera. Put the
+      // service deck, plenums and exhausts on top of the surveyed volume.
+      for(const side of [-1,1]){
+        bay(-4+side*17,-57,55,.34,46,55.86,12)
+        bay(-4,-57+side*23,55,34.4,.34,55.86,12)
+        bay(-4+side*6,-57,58,5.3,19,58.24,4)
+        for(const v of [-64.2,-59.4,-54.6,-49.8])plant(-4+side*6,v,58.24)
+        bay(-4+side*2.2,-57,58,.72,18.5,58.8,13)
+      }
+      bay(-4,-57,58,3,20,58.14,17)
       continue
     }
     {
@@ -264,6 +275,7 @@ export function city(model:CityModel){
 
   neighbors=[]
   material=0
+  trim(model,block)
   waterfront(vertices,block,model.ground)
   // For shore surfaces, UVs are local metres along and across each strip.
   // The material ids here correspond to waterfront() in waterfront.ts.
