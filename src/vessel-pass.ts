@@ -30,7 +30,7 @@ void main(){
   vec2 offset=turn*body.xz;
   projection=projectPoint(pose.xyz+vec3(offset.x,mirrored?-body.y:body.y,offset.y));
   float depth=projection.z;
-  gl_Position=vec4((projection.xy-tile.xy*depth)*2./tile.zw-depth,depth-100.,depth);
+  gl_Position=vec4((projection.xy-tile.xy*depth)*2./tile.zw-depth,depth-2.*near.x,depth);
   part=int(material);
   surface=facing;
   surface.xz=turn*facing.xz;
@@ -180,14 +180,14 @@ const tw=1024,th=512
 
 // Crop tightly around the projected vehicle, including its wake. Supersample
 // this patch instead of allocating another full-resolution city framebuffer.
-function bounds(v:Vehicle,view:number[],eye:number[],region:number[],w:number,h:number){
+function bounds(v:Vehicle,view:number[],eye:number[],region:number[],w:number,h:number,close:number){
   const [angle,fx,fy,water]=view,[left,bottom,width,height]=region
   const s=Math.sin(angle-v.yaw),c=Math.cos(angle-v.yaw)
   const x=v.x-eye[0],z=v.z-eye[2],up=v.h-eye[1]
   const tilt=Math.sin(eye[3]),level=Math.cos(eye[3])
   const forward=z*Math.sin(angle)-x*Math.cos(angle)
   const depth=forward*level+up*tilt
-  if(depth<(v.size?400:65))return
+  if(depth<(v.size?Math.min(400,8*close):close+15))return
   const across=x*Math.sin(angle)+z*Math.cos(angle)
   let l=w,r=0,b=h,t=0
   // Only the hull reaches mast height. Extending that box down the entire
@@ -195,7 +195,7 @@ function bounds(v:Vehicle,view:number[],eye:number[],region:number[],w:number,h:
   function include(span:number,aft:number,bow:number,low:number,high:number){
     for(const u of [-span,span])for(const f of [aft,bow])for(const y of [low,high]){
       const along=forward-u*c+f*s
-      const d=Math.max(50,along*level+(up+y)*tilt)
+      const d=Math.max(close,along*level+(up+y)*tilt)
       const X=(.5+fx*(across+u*s+f*c)/d-left)*w/width
       const Y=(water+fy*((up+y)*level-along*tilt)/d-bottom)*h/height
       l=Math.min(l,Math.floor(X)-1)
@@ -244,7 +244,7 @@ export function vesselPass(gl:WebGL2RenderingContext,link:(v:string,f:string)=>W
   const loc=(name:string)=>gl.getUniformLocation(draw,name)
   const tile=loc('tile'),pose=loc('pose'),speed=loc('speed'),clock=loc('time')
   const camera=loc('camera'),sun=loc('sun'),observer=loc('observer'),base=loc('cityBase')
-  const trail=loc('wake'),mirror=loc('mirrored'),plane=loc('plane')
+  const range=loc('near'),trail=loc('wake'),mirror=loc('mirrored'),plane=loc('plane')
   const size=gl.getUniformLocation(blend,'size'),opacity=gl.getUniformLocation(blend,'opacity')
   const offset=gl.getUniformLocation(blend,'offset'),river=gl.getUniformLocation(blend,'river')
   gl.useProgram(draw)
@@ -252,8 +252,8 @@ export function vesselPass(gl:WebGL2RenderingContext,link:(v:string,f:string)=>W
   gl.useProgram(blend)
   gl.uniform1i(gl.getUniformLocation(blend,'model'),7)
   gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA)
-  return (actors:Vehicle[],view:number[],eye:number[],cityBase:number,light:number[],seconds:number,w:number,h:number,region:number[]=full)=>{
-    const visible=actors.map(v=>bounds(v,view,eye,region,w,h)).filter(v=>v!==undefined)
+  return (actors:Vehicle[],view:number[],eye:number[],cityBase:number,light:number[],seconds:number,w:number,h:number,region:number[]=full,near:number[]=[50,0])=>{
+    const visible=actors.map(v=>bounds(v,view,eye,region,w,h,near[0])).filter(v=>v!==undefined)
       .sort((a,b)=>b.depth-a.depth)
     for(const {rect,v,depth} of visible){
       const [x,y,W,H]=rect
@@ -273,6 +273,7 @@ export function vesselPass(gl:WebGL2RenderingContext,link:(v:string,f:string)=>W
       gl.uniform4fv(camera,view)
       gl.uniform4fv(observer,eye)
       gl.uniform1f(base,cityBase)
+      gl.uniform2fv(range,near)
       gl.uniform4fv(sun,light)
       gl.uniform4f(tile,region[0]+x/w*region[2],region[1]+y/h*region[3],W/w*region[2],H/h*region[3])
       gl.uniform4f(pose,v.x,v.h,v.z,v.yaw)

@@ -269,6 +269,20 @@ export function city(model:CityModel){
     const half=16+random()*10
     wall(x+19,z-half,-12,x+19,z+half,roof,0,i%100)
   }
+  // The far bank of the Hudson: real outlines and heights as plain blocks.
+  const {towers=[],bank=[]}=model.ground.jersey??{}
+  for(let i=1;i<bank.length;i++){
+    const z=-1360+i*60
+    for(const [x,q] of [[bank[i-1],z],[bank[i],z+60],[-9000,z+60],[bank[i-1],z],[-9000,z+60],[-9000,z]])vertices.push(x,2.6,q,x,q,0,22,2,0,.8,0,0)
+  }
+  towers.forEach(([x,z,w,d,h,turn],i)=>{
+    const c=Math.cos(turn/1000),s=Math.sin(turn/1000)
+    const ring=[[1,-1],[1,1],[-1,1],[-1,-1]].map(([a,b])=>[x+(a*w*c-b*d*s)/2,z+(a*w*s+b*d*c)/2])
+    roof=h
+    material=0
+    ring.forEach(([X,Z],k)=>{const [U,V]=ring[(k+1)%4];wall(X,Z,2,U,V,h,0,i%97)})
+    for(const k of [0,1,2,0,2,3])vertices.push(ring[k][0],h,ring[k][1],ring[k][0],ring[k][1],0,4,1,0,1,0,0)
+  })
   material=0
   waterfront(vertices,block,model.ground)
   // For shore surfaces, UVs are local metres along and across each strip.

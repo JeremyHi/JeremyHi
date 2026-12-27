@@ -1,4 +1,4 @@
-import {pierEye} from './river'
+import {pierEye,crop} from './river'
 import {vesselPass} from './vessel-pass'
 import type {Vehicle} from './traffic'
 import type {Crop} from './zoom'
@@ -8,15 +8,17 @@ import {styleTable} from './shells'
 import type {CityModel} from './shells'
 import {bridge} from './bridge'
 import {railPass} from './rail-pass'
+import {carPass} from './car-pass'
+import {solid} from './solid'
 import type {Train} from './trains'
 import {screen,project,shadow,building,sky,finish,planVertex,planFragment} from './harbor'
 
-export function renderer(gl:WebGL2RenderingContext,model:CityModel){
+export function renderer(gl:WebGL2RenderingContext,model:CityModel,paint:number[]=[]){
   const full=[0,0,1,1],reflection=[0,0,1,1]
   let eye=pierEye,cityBase=0
   // Solar map centres: the whole city, then the blocks nearest the lens.
   const downtownFocus=[[-900,100,920],[-760,95,430]],bridgeFocus=[[-300,100,700],[560,60,620]]
-  let focus=downtownFocus,marches=30
+  let focus=downtownFocus,marches=30,near=[50,0]
   let cw=0,ch=0,roomTime=0
   // Asking for a program's status waits for its compiler. Start every
   // program before asking about the first so the driver can overlap them.
@@ -45,7 +47,8 @@ export function renderer(gl:WebGL2RenderingContext,model:CityModel){
     const camera=gl.getUniformLocation(p,'camera'),sun=gl.getUniformLocation(p,'sun')
     const observer=gl.getUniformLocation(p,'observer'),base=gl.getUniformLocation(p,'cityBase')
     const steps=gl.getUniformLocation(p,'marches')
-    const wide=gl.getUniformLocation(p,'wideFocus'),close=gl.getUniformLocation(p,'nearFocus')
+    const wide=gl.getUniformLocation(p,'wideFocus'),tight=gl.getUniformLocation(p,'nearFocus')
+    const planes=gl.getUniformLocation(p,'near')
     const mirror=gl.getUniformLocation(p,'mirror'),water=gl.getUniformLocation(p,'riverScale')
     const clock=gl.getUniformLocation(p,'waveTime'),rooms=gl.getUniformLocation(p,'roomTime')
     const crop=gl.getUniformLocation(p,'region'),size=gl.getUniformLocation(p,'skySize')
@@ -53,12 +56,13 @@ export function renderer(gl:WebGL2RenderingContext,model:CityModel){
     const units:Record<string,number>={occluders:1,scan:2,bump:3,clouds:4,sharp:5,cityDepth:6,
       plan:8,planColor:9,mirroredCity:10,styles:11}
     for(const name in units)gl.uniform1i(gl.getUniformLocation(p,name),units[name])
-    return Object.assign((view:number[],light:number[],seconds=0,region=full)=>{
+    return Object.assign((view:number[],light:number[],seconds=0,region:number[]=full)=>{
       gl.useProgram(p)
       const reflected=region===reflection
       if(steps)gl.uniform1i(steps,reflected?7:marches)
       if(wide)gl.uniform3fv(wide,focus[0])
-      if(close)gl.uniform3fv(close,focus[1])
+      if(tight)gl.uniform3fv(tight,focus[1])
+      if(planes)gl.uniform2fv(planes,near)
       if(mirror)gl.uniform1i(mirror,+reflected)
       if(water)gl.uniform2f(water,reflection[3],gl.canvas.height)
       if(crop)gl.uniform4fv(crop,region)
@@ -78,10 +82,11 @@ export function renderer(gl:WebGL2RenderingContext,model:CityModel){
   const air=program(screen,sky), towers=program(project,building), resolve=program(screen,finish)
   const cast=program(shadow,depthOnly),surface=program(project,depthOnly)
   const survey=link(planVertex,planFragment)
-  const near=gl.getUniformLocation(cast.program,'near')
+  const closeMap=gl.getUniformLocation(cast.program,'close')
   // Downtown draws in every view. The far banks and the Manhattan Bridge
   // follow it in the same buffer for the cameras that can see them.
-  const mesh=pack([city(model),downtown(model)]),span=bridge(),crossing=pack([span,banks(model)])
+  const landmarks=city(model),blocks=downtown(model),far=banks(model),span=bridge()
+  const mesh=pack([landmarks,blocks,paint]),crossing=pack([span,far]),obstacles=solid([blocks,far],[landmarks,span])
   const cityCount=mesh.byteLength/packedStride,total=cityCount+crossing.byteLength/packedStride,bridgeCount=span.length/stride
   let count=cityCount
   gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer())
@@ -235,14 +240,26 @@ export function renderer(gl:WebGL2RenderingContext,model:CityModel){
   let trains:Train[]=[]
   let previous:[number,number,number,number][]=[]
   let actors:Vehicle[]=[]
+  let street:ReturnType<typeof carPass>|undefined
+  let cars:Float32Array=new Float32Array(0)
   function prepareTraffic(rail=false){
     traffic??=vesselPass(gl,link)
     if(rail)railway??=railPass(gl,link)
+    street??=carPass(gl,program)
   }
   function overlay(view:number[],light:number[],seconds:number){
-    if(count===total&&trains.length)railway?.(trains,eye,view,light)
+    const {width,height}=gl.canvas,bottom=Math.round(height*cityBase)
+    if(count===total&&trains.length)railway?.(trains,eye,view,light,near)
+    else if(cars.length)gl.clear(gl.DEPTH_BUFFER_BIT)
+    // Cars on the elevated highway stand above the horizon seen from Pier 1.
+    const raised=cars.length?street?.(cars,view,eye,light,[0,bottom,width,height-bottom],full,view[3]-view[2]*Math.tan(eye[3])):undefined
+    gl.viewport(0,0,width,height)
     if(actors.length)prepareTraffic()
-    previous=traffic?.(actors,view,eye,cityBase,light,seconds,gl.canvas.width,gl.canvas.height)??[]
+    previous=traffic?.(actors,view,eye,cityBase,light,seconds,width,height,full,near)??[]
+    if(raised){
+      const [l,b,r,t]=raised.map((v,i)=>Math.max(0,Math.min(1,v))*(i%2?height:width))
+      previous.push([Math.floor(l)-1,Math.floor(b)-1,Math.ceil(r-l)+3,Math.ceil(t-b)+3])
+    }
   }
   // Early depth rejection keeps the expensive window shader off hidden
   // elevations. The prepass uses the exact same projection, including zoom.
@@ -259,18 +276,28 @@ export function renderer(gl:WebGL2RenderingContext,model:CityModel){
     gl.depthFunc(gl.LESS)
     gl.disable(gl.DEPTH_TEST)
   }
-  function draw(view:number[],light:number[],seconds:number,next:Vehicle[],position=pierEye,quality=0,rail:Train[]=[]){
+  function draw(view:number[],light:number[],seconds:number,next:Vehicle[],position=pierEye,quality=0,rail:Train[]=[],fleet=cars,planes=[50,crop(position[1])],roaming=false){
     actors=next
     trains=rail
+    cars=fleet
     eye=position
+    near=planes
     // The other three shots look west from the original Pier 1 longitude
     // or beyond it. Skip the eastern bank and suspension span there.
-    const visible=eye[0]>pierEye[0]?total:cityCount
+    const visible=roaming||eye[0]>pierEye[0]?total:cityCount
     if(visible!==count){
       count=visible
-      focus=count===total?bridgeFocus:downtownFocus
       previousLight=undefined
     }
+    // Keep the fine shadow map around the blocks ahead of a free camera. It
+    // moves in steps, so most frames reuse it.
+    let aim=count===total?bridgeFocus:downtownFocus
+    if(roaming){
+      const reach=260,step=160
+      const x=Math.round((eye[0]-Math.cos(view[0])*reach)/step)*step,z=Math.round((eye[2]+Math.sin(view[0])*reach)/step)*step
+      aim=focus[1][0]===x&&focus[1][2]===z?focus:[bridgeFocus[0],[x,60,z]]
+    }
+    if(aim!==focus){focus=aim;previousLight=undefined}
     // Shorter reflection rays keep the camera moves at the frame rate.
     marches=desktop?quality&&quality<1.5?16:30:quality&&quality<1.5?12:18
     cityBase=eye===pierEye?view[3]:0
@@ -283,7 +310,7 @@ export function renderer(gl:WebGL2RenderingContext,model:CityModel){
         gl.bindFramebuffer(gl.FRAMEBUFFER,frame)
         gl.viewport(0,0,size,size)
         gl.clear(gl.DEPTH_BUFFER_BIT)
-        gl.uniform1i(near,i)
+        gl.uniform1i(closeMap,i)
         gl.drawArrays(gl.TRIANGLES,0,count)
       }
       gl.disable(gl.DEPTH_TEST)
@@ -316,8 +343,9 @@ export function renderer(gl:WebGL2RenderingContext,model:CityModel){
     overlay(view,light,seconds)
   }
   // Restore only the previous vehicle rectangles above the animated river.
-  function waves(view:number[],light:number[],seconds:number,next:Vehicle[],rail:Train[]=[]){
+  function waves(view:number[],light:number[],seconds:number,next:Vehicle[],rail:Train[]=[],fleet=cars){
     actors=next
+    cars=fleet
     // In the high view the entire rail deck falls below the optical
     // horizon, so the regular river scissor also restores the train pixels.
     trains=rail
@@ -398,8 +426,10 @@ export function renderer(gl:WebGL2RenderingContext,model:CityModel){
     if(gl.isContextLost()||!gl.getContextAttributes()?.depth)throw Error('No depth buffer')
     try{
       zoomCity(view,light,seconds,crop)
+      gl.clear(gl.DEPTH_BUFFER_BIT)
+      if(cars.length)street?.(cars,view,eye,light,[0,0,W,H],region,1)
       if(actors.length)traffic?.(actors,view,eye,cityBase,light,seconds,W,H,
-        [region[0],view[3]+region[1]*(1-view[3]),region[2],region[3]*(1-view[3])])
+        [region[0],view[3]+region[1]*(1-view[3]),region[2],region[3]*(1-view[3])],near)
       target.drawImage(canvas,0,canvas.height-H,W,H,0,0,W,H)
     }finally{
       gl.disable(gl.DEPTH_TEST)
@@ -409,5 +439,5 @@ export function renderer(gl:WebGL2RenderingContext,model:CityModel){
       overlay(view,light,seconds)
     }
   }
-  return {draw,upload,waves,detail,prepareTraffic}
+  return {draw,upload,waves,detail,prepareTraffic,obstacles}
 }

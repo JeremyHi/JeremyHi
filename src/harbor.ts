@@ -10,6 +10,7 @@ void main(){
 // axis. City, depth prepass and vehicle tiles all use this same projection.
 export const projection=`
 uniform vec4 camera,observer;
+uniform vec2 near; // near plane in metres, and how far the bank is cropped
 vec3 projectPoint(vec3 point){
   vec3 offset=point-observer.xyz;
   vec2 axis=vec2(-cos(camera.x),sin(camera.x));
@@ -43,7 +44,7 @@ out float skylight;
 void main(){
   vec3 p=projectPoint(mirror?vec3(pos.x,-max(0.,pos.y),pos.z):pos);
   vec2 uv=vec2(p.x,(p.y-cityBase*p.z)/(1.-cityBase));
-  gl_Position=vec4((uv-region.xy*p.z)*2./region.zw-p.z,p.z-100.,p.z);
+  gl_Position=vec4((uv-region.xy*p.z)*2./region.zw-p.z,p.z-2.*near.x,p.z);
   facade=wallData();
   bays=indexGrid.zw/256.;
   wallUV=texcoord;
@@ -53,6 +54,7 @@ void main(){
 const common=`#version 300 es
 precision highp float;
 uniform vec4 camera,observer;
+uniform vec2 near;
 uniform float cityBase;
 uniform sampler2D clouds;
 uniform vec4 sun; // elevation, bearing from west, daylight, twilight
@@ -165,7 +167,7 @@ void main(){
 // Orthographic projections from the sun. The wide map covers the city and
 // the river. The near map spends four times the density on the waterfront,
 // or on the Manhattan Bridge once the camera reaches it.
-const solarProjection=`
+export const solarProjection=`
 uniform vec3 wideFocus,nearFocus;
 vec3 solarBox(vec3 pos,vec3 center,vec2 extent){
   vec3 p=pos-center;
@@ -179,12 +181,28 @@ vec3 solarBox(vec3 pos,vec3 center,vec2 extent){
 vec3 solar(vec3 pos){return solarBox(pos,wideFocus,vec2(1680.,1450.));}
 vec3 solarNear(vec3 pos){return solarBox(pos,nearFocus,vec2(640.,470.));}
 `
+export const shadowed=`float visibility(vec3 p,vec3 n){
+  vec3 q=solarNear(p+n*.22)*.5+.5;
+  if(all(greaterThan(q.xy,vec2(.004)))&&all(lessThan(q.xy,vec2(.996)))){
+    q.z-=.00005;
+    vec2 r=vec2(1.05)/vec2(textureSize(sharp,0));
+    return .2*(texture(sharp,q)+texture(sharp,q+vec3(r.x,.35*r.y,0.))+texture(sharp,q+vec3(-.35*r.x,r.y,0.))
+      +texture(sharp,q-vec3(r.x,.35*r.y,0.))+texture(sharp,q-vec3(-.35*r.x,r.y,0.)));
+  }
+  q=solar(p+n*1.1)*.5+.5;
+  if(any(lessThan(q.xy,vec2(.002)))||any(greaterThan(q.xy,vec2(.998))))return 1.;
+  q.z-=.0002;
+  vec2 r=vec2(.65)/vec2(textureSize(occluders,0));
+  return .25*(texture(occluders,q+vec3(r,0.))+texture(occluders,q-vec3(r,0.))
+    +texture(occluders,q+vec3(r.x,-r.y,0.))+texture(occluders,q+vec3(-r.x,r.y,0.)));
+}
+`
 export const shadow=`#version 300 es
 layout(location=0) in vec3 pos;
 uniform vec4 sun;
-uniform bool near;
+uniform bool close;
 `+solarProjection+`
-void main(){gl_Position=vec4(near?solarNear(pos):solar(pos),1.);}`
+void main(){gl_Position=vec4(close?solarNear(pos):solar(pos),1.);}`
 
 // Plan of the city from above: roof heights in depth, wall colour in RGB.
 // Reflected rays march across it, so glass shows the actual neighbours.
@@ -226,22 +244,7 @@ vec3 display(vec3 radiance){
   positive-=shoulder*shoulder/(.40+shoulder);
   return mix(positive*12.92,1.055*pow(positive,vec3(1./2.4))-.055,step(.0031308,positive));
 }
-float visibility(vec3 p,vec3 n){
-  vec3 q=solarNear(p+n*.22)*.5+.5;
-  if(all(greaterThan(q.xy,vec2(.004)))&&all(lessThan(q.xy,vec2(.996)))){
-    q.z-=.00005;
-    vec2 r=vec2(1.05)/vec2(textureSize(sharp,0));
-    return .2*(texture(sharp,q)+texture(sharp,q+vec3(r.x,.35*r.y,0.))+texture(sharp,q+vec3(-.35*r.x,r.y,0.))
-      +texture(sharp,q-vec3(r.x,.35*r.y,0.))+texture(sharp,q-vec3(-.35*r.x,r.y,0.)));
-  }
-  q=solar(p+n*1.1)*.5+.5;
-  if(any(lessThan(q.xy,vec2(.002)))||any(greaterThan(q.xy,vec2(.998))))return 1.;
-  q.z-=.0002;
-  vec2 r=vec2(.65)/vec2(textureSize(occluders,0));
-  return .25*(texture(occluders,q+vec3(r,0.))+texture(occluders,q-vec3(r,0.))
-    +texture(occluders,q+vec3(r.x,-r.y,0.))+texture(occluders,q+vec3(-r.x,r.y,0.)));
-}
-// Sky, the Brooklyn shore behind the camera and the river below.
+`+shadowed+`// Sky, the Brooklyn shore behind the camera and the river below.
 vec3 environment(vec3 R){
   float x=atan(R.z,-R.x),level=R.y/max(.001,length(R.xz)),d=sun.z,t=sun.w,cloud;
   float up=abs(level),a=atan(up);
@@ -369,7 +372,7 @@ void main(){
       albedo=k==13.?vec3(.105,.118,.128):vec3(.125,.128,.132)*(.8+.5*hash(vec2(id,2.)));
       if(id==3.)albedo=vec3(.175,.16,.14);
       if(id==2.)albedo=vec3(.07,.075,.08);
-      if(Ng.y>.7){layer=6.;size=16.;albedo=vec3(.13,.128,.122);}
+      if(Ng.y>.7){layer=5.;size=11.;albedo=vec3(.13,.128,.122);}
       else if(id!=3.&&id!=2.){
         layer=4.;size=2.4;rough=.55;metal=.35;
         float slat=fract(uv.y/.26),post=span(uv.x/1.45,0.,.09,fuv.x/1.45);
@@ -422,7 +425,8 @@ void main(){
       albedo=(k==33.?vec3(.27,.26,.245):vec3(.235,.23,.22))*(1.-.35*joint);
       layer=2.;size=2.7;strength=.5;
     }else if(k==23.){
-      albedo=vec3(.066,.067,.070)*(.85+.3*noise(uv*.21));layer=6.;size=9.;strength=.5;
+      // Worn asphalt: broad patches, then aggregate once it is close.
+      albedo=vec3(.068,.068,.070)*(.80+.4*noise(uv*.21))*mix(1.,.82+.36*noise(uv*11.),1.-smoothstep(.02,.12,max(fuv.x,fuv.y)));layer=5.;size=6.;strength=.4;
     }else if(k==24.||k==34.||k==43.){
       albedo=vec3(.29,.283,.265)*(1.-.4*seam(uv.x/3.05,.006));layer=2.;size=2.7;
     }else if(k==25.){
@@ -480,7 +484,8 @@ void main(){
       vec2 at=uv/size;dx=dFdx(at);dy=dFdy(at);
       vec3 tone=textureGrad(scan,vec3(at,layer),dx,dy).rgb*2.;
       vec3 relief=textureGrad(bump,vec3(at,layer),dx,dy).rgb;
-      vec2 far=vec2(run/17.,y/52.)+id*.13;
+      // Rain streaks run down walls. On the flat they become broad patches.
+      vec2 far=(abs(Ng.y)>.7?world.xz/vec2(61.,43.)+.19*noise(world.xz*.05):vec2(run/17.,y/52.))+id*.13;
       float stain=textureGrad(scan,vec3(far,5.),dFdx(far),dFdy(far)).g*2.;
       vec3 across=normalize(cross(up,Ng));
       vec3 N=normalize(Ng+(across*(relief.x*2.-1.)+up*(relief.y*2.-1.))*strength);
@@ -574,7 +579,7 @@ vec3 river(vec2 direction,float down,float forward,float coastHeight){
   vec2 offset=vec2(dot(slope,vec2(axis.y,-axis.x)),dot(slope,axis));
   vec2 ray=uv+vec2(.13,.44)*camera.yz*offset*scatter;
   ray.y/=riverScale.x;
-  vec3 crisp=textureLod(mirroredCity,ray,.35).rgb;
+  vec3 crisp=textureLod(mirroredCity,ray,mix(.35,2.1,smoothstep(12.,44.,observer.y))).rgb;
   vec3 soft=textureLod(mirroredCity,ray,2.4+scatter).rgb;
   float diffuse=clamp(.46+abs(chop)*.79+abs(fine),.38,.86);
   // Looking down, wave facets are small. Blur them before they fold bright
@@ -597,6 +602,11 @@ vec3 river(vec2 direction,float down,float forward,float coastHeight){
     vec3 mist=mix(vec3(.095,.121,.175)+sun.w*vec3(.656,.338,.223),vec3(.848,.904,.933),sun.z);
     float range=distanceToEye*coastHeight/observer.y;
     water=mix(water,mist,1.-exp(-.00021*max(0.,range-850.)));
+    // Meet the sky's own colour at the horizon, so no seam shows from above.
+    float line=camera.w-camera.z*tan(observer.w);
+    vec3 rim=textureLod(scene,vec2(uv.x,line+.006),3.).rgb;
+    rim+=(1.-sun.z)*(.28*max(rim-.22,vec3(0.))+.19*max(rim-.2,vec3(0.)));
+    water=mix(water,rim,exp(-down/length(direction)*mix(60.,24.,smoothstep(60.,320.,observer.y))));
   }
   return water;
 }
@@ -611,8 +621,8 @@ void main(){
   // Pier 1 crops the far bank to the optical horizon. Reveal its lowest
   // five metres gradually, avoiding a hard seam and a jump in the wave
   // coordinates on the first moving frame. Vessels remain at true altitude.
-  float coastHeight=observer.y-5.*(1.-smoothstep(5.,16.,observer.y));
-  float waterDepth=1.-50.*down/max(.0001,coastHeight);
+  float coastHeight=observer.y-near.y;
+  float waterDepth=1.-near.x*down/max(.0001,coastHeight);
   if(down>0. && (cityBase>0. || textureLod(cityDepth,pos,0.).r>waterDepth)){
     vec2 axis=vec2(-cos(camera.x),sin(camera.x));
     vec2 direction=axis*forward+vec2(axis.y,-axis.x)*ray.x;

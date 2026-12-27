@@ -53,7 +53,6 @@ export function waterfront(vertices:number[],block:Block,ground:Ground){
   edge(ground.parapet,8.1,9.75,46)
   edge(ground.parapet,9.75,11,43)
   edge(ground.parapet,9.75,11,43,.35)
-  const lanes:[number,number][][]=[[],[],[],[]]
   ground.bents.forEach(([X,Z,w,r],i)=>{
     const x=X/10,z=Z/10,half=Math.min(13,w/20),a=r/1000,u=-Math.sin(a),v=Math.cos(a)
     const place=(o:number)=>[x+u*o,z+v*o]
@@ -71,22 +70,25 @@ export function waterfront(vertices:number[],block:Block,ground:Ground){
       block((m+M)/2,(n+N)/2,18.35,.16,1.6,18.5,a,4,2)
       block(M,N,18.2,.4,.95,18.36,a,5,2)
     }
-    if(w<320)[-.64,-.3,.3,.64].forEach((o,k)=>lanes[k].push(place(o*half) as [number,number]))
   })
-  // Traffic frozen for this frame: cars, vans and the odd box truck.
-  for(const lane of lanes)for(let i=1;i<lane.length;i++){
-    const [x,z]=lane[i-1],[X,Z]=lane[i],length=Math.hypot(X-x,Z-z)
-    if(length>40||random()>.62)continue
-    const f=random(),px=x+(X-x)*f,pz=z+(Z-z)*f,a=Math.atan2(Z-z,X-x)
-    const color=[0,3,7,0,3,7,1,3,0,7,3,7,0,2,3,7,1,0,6,3][Math.floor(random()*20)]
-    if(random()>.92){
-      block(px,pz,10.4,6.4,2.4,13.1,a,45,2,random()>.4?0:7)
-      block(px+4.2*Math.cos(a),pz+4.2*Math.sin(a),10.3,1.9,2.2,12.3,a,48,2,0)
-      continue
+  // Ramps between the street and the elevated FDR Drive.
+  for(const [w,path] of ground.ramps??[]){
+    const half=w/20
+    const across=(i:number)=>{
+      const j=Math.max(0,i-3),k=Math.min(path.length-3,i+3),u=path[k]-path[j],v=path[k+2]-path[j+2],n=Math.hypot(u,v)||1
+      return [-v/n*half,u/n*half]
     }
-    const van=random()>.72?.45:0
-    block(px,pz,10.25,4.6,1.84,10.98+van*.5,a,48,2,color)
-    block(px,pz,10.98+van*.5,2.5+van*2,1.62,11.48+van,a,48,2,color)
+    let run=0
+    for(let i=3;i<path.length;i+=3){
+      const [x,y,z,X,Y,Z]=[path[i-3]/10,path[i-2]/100-.05,path[i-1]/10,path[i]/10,path[i+1]/100-.05,path[i+2]/10]
+      if(Math.max(y,Y)<2.6)continue
+      const [a,b]=across(i-3),[c,d]=across(i),length=Math.hypot(X-x,Z-z)
+      quad([[x-a,y,z-b],[X-c,Y,Z-d],[X+c,Y,Z+d],[x+a,y,z+b]],23,2,0,1,[x-a,z-b,X-c,Z-d,X+c,Z+d,x+a,z+b])
+      quad([[x+a,y-.9,z+b],[X+c,Y-.9,Z+d],[X-c,Y-.9,Z-d],[x-a,y-.9,z-b]],17,2,0,.35)
+      for(const s of [-1,1])for(const [o,O] of [[-.9,.85]])
+        quad([[x+a*s,y+o,z+b*s],[X+c*s,Y+o,Z+d*s],[X+c*s,Y+O,Z+d*s],[x+a*s,y+O,z+b*s]],24,2,0,.9,[run,y+o,run+length,Y+o,run+length,Y+O,run,y+O])
+      run+=length
+    }
   }
   // Promenade lamps every 24 m where the survey has open quay.
   for(const ring of [...ground.quay,...ground.berths]){

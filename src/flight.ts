@@ -1,4 +1,5 @@
-import {camera,riverView} from './river'
+import {riverView} from './river'
+import {cars} from './cars'
 import {traffic} from './traffic'
 import {subway} from './trains'
 import {reflections} from './reflections'
@@ -29,6 +30,10 @@ const refreshZoom=zoomLayer(canvas,()=>{
 })
 const harbor=traffic()
 const railway=subway()
+let streets:ReturnType<typeof cars>|undefined
+const hourFormat=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'numeric',hourCycle:'h23'})
+let hour=12
+const nobody=new Float32Array(0)
 let home=false
 let viewer:ReturnType<typeof riverView>|undefined
 let pierView:number[]=[],aspect=1,quality=1,lateFrames=0
@@ -45,12 +50,12 @@ function toggleViewer(){
 }
 function redraw(){
   if(!gpu)return
-  const rise=viewer?.open?camera(pierView,aspect,viewer.shot,viewer.zoom):undefined
+  const rise=viewer?.open?viewer.camera(pierView,aspect):undefined
   activeView=rise?.view??pierView
   // Leave headroom for the additional bridge geometry on mobile while
   // sweeping over the river. Restore supersampling once the lens settles.
   const scale=viewer?.open&&viewer.moving?Math.min(quality,viewer.bridge&&innerWidth<=760?.86:1):0
-  gpu.draw(activeView,light,seconds,home?harbor.frame():[],rise?.eye,scale,railway.frame())
+  gpu.draw(activeView,light,seconds,home?harbor.frame():[],rise?.eye,scale,railway.frame(),home?streets?.frame()??nobody:nobody,rise?.near,rise?.free)
 }
 function syncTraffic(){
   railway.enable(!!(home&&ready&&viewer?.open&&viewer.bridge&&!stopped()&&!document.hidden&&!staticMode))
@@ -68,6 +73,7 @@ function animate(now:number){
     const elapsed=lastFrame?now-lastFrame:0
     const dt=Math.min(elapsed,viewer?.open?50:100)/1000
     seconds+=dt
+    if(home)streets?.step(Math.min(dt,.05),hour)
     lastFrame=now
     if(viewer?.open&&viewer.advance(dt)){
       // Reduce city shading cost only on sustained misses. Avoid allocating
@@ -88,7 +94,7 @@ function animate(now:number){
         lateFrames=Math.max(0,lateFrames+(elapsed>28?2:-1))
         if(lateFrames>=24){dense=false;lateFrames=0;render()}
       }
-      gpu.waves(activeView,light,seconds,home?harbor.frame():[],railway.frame())
+      gpu.waves(activeView,light,seconds,home?harbor.frame():[],railway.frame(),home?streets?.frame()??nobody:nobody)
     }
   }
   frame=requestAnimationFrame(animate)
@@ -118,7 +124,7 @@ function bindScene(){
   home=!!document.querySelector('.landing')
   if(home){
     if(!waterToggle){
-      viewer=riverView(toggleViewer)
+      viewer=riverView(toggleViewer,()=>gpu?.obstacles)
       story=sceneStory(schedule)
       story?.addEventListener('toggle',syncTraffic)
       storyTime=document.querySelector('.scene-time')
@@ -136,7 +142,7 @@ function bindScene(){
     }
   }else{
     if(story?.open)story.close()
-    if(ready&&gpu)gpu.waves(activeView,light,seconds,[])
+    if(ready&&gpu)gpu.waves(activeView,light,seconds,[],[],nobody)
   }
   syncTraffic()
   if(waterToggle)waterToggle.hidden=!ready
@@ -149,6 +155,8 @@ function smooth(a:number,b:number,x:number){
 function showTime(now:Date){
   clock.textContent='NYC · '+format.format(now)
   clock.dateTime=now.toISOString()
+  const [h,m]=hourFormat.format(now).split(':').map(Number)
+  hour=h+m/60
   clock.hidden=false
   if(storyTime){
     storyTime.textContent=format.format(now)
@@ -181,7 +189,7 @@ function render(){
   const line=Math.round(h*Number(getComputedStyle(canvas).getPropertyValue('--shore-ratio')))
   const focal=line*1.26
   const view=[41*Math.PI/180,Math.max(focal/w,.41),focal/h,1-line/h]
-  const key=[W,H,...view,...light,viewer?.open].join()
+  const key=[W,H,...view,...light,viewer?.open,viewer?.open&&viewer.moving].join()
   if(key===lastKey){schedule();return}
   if(canvas.width!==W||canvas.height!==H){canvas.width=W;canvas.height=H}
   try{
@@ -241,12 +249,16 @@ async function prepare(next:number[]){
   textureLimit ||= gl.getParameter(gl.MAX_TEXTURE_SIZE)
   if(textureLimit<4096){render();return}
   if(!stage){
-    const current:Promise<ReturnType<typeof renderer>>=fetch('/assets/scenes/city.json',{priority:'low'}).then(r=>{
+    const current:Promise<ReturnType<typeof renderer>>=Promise.all(['city.json','streets.json'].map(name=>fetch('/assets/scenes/'+name,{priority:'low'}).then(r=>{
       if(!r.ok)throw Error('Skyline model unavailable')
       return r.json()
-    }).then(model=>{
+    }))).then(([model,network])=>{
       if(gl.isContextLost())throw Error('Lost skyline context')
-      const instance=renderer(gl,model)
+      if(!streets){
+        streets=cars(network,innerWidth>760?620:420)
+        streets.warm(hour)
+      }
+      const instance=renderer(gl,model,streets.markings())
       if(stage===current)gpu=instance
       return instance
     }).catch(error=>{

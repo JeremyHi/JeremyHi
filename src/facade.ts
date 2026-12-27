@@ -194,8 +194,8 @@ vec3 ambient(vec3 N,float access,float y){
   ground+=sunlight()*d*.085*max(0.,sin(radians(max(sun.x,0.))));
   float up=.5+.5*N.y;
   vec3 dome=mix(ground,mix(rim,zenith,smoothstep(.5,1.,up)),smoothstep(0.,.78,up));
-  // Sodium and storefront light climbs the first few storeys after dark.
-  vec3 street=vec3(.46,.33,.205)*exp(-max(0.,y-4.)/9.)*.40+vec3(.075,.048,.030)*exp(-y/75.)*.36;
+  // Street lamps and storefront light climb the first few storeys after dark.
+  vec3 street=vec3(.40,.335,.25)*exp(-max(0.,y-4.)/9.)*.40+vec3(.075,.048,.030)*exp(-y/75.)*.36;
   return dome*access+street*(1.-d)*(1.-.5*t);
 }
 float ggx(vec3 N,vec3 V,vec3 L,float rough){
@@ -216,6 +216,13 @@ vec3 opaque(vec3 albedo,vec3 N,vec3 V,float rough,float metal,Light s,float y){
 vec3 elevation(Style s,vec2 grid,vec3 n,vec3 V,float along,float id,float tile,float k,Light light){
   float y=world.y,d=sun.z;
   vec3 T=vec3(-n.z,0.,n.x),up=vec3(0.,1.,0.);
+  // Shops and lobbies: tall glazing between piers on a darker base course.
+  bool shop=tile>=100.&&y<6.5;
+  if(shop){
+    grid=vec2(grid.x*.5,(y-2.4)/4.1);
+    s.aperture=vec2(.84,.80);s.recess=.32;s.home=0.;s.curtain=0.;s.fin=0.;s.coat=.08;
+    s.wall=mix(s.wall,vec3(.115,.108,.10),.5);s.frame=vec3(.04);s.glass=vec3(.74,.77,.76);
+  }
   // Metres per cell. Both coordinates are affine on the wall, so the ratio
   // of their screen gradients is exact and independent of the camera.
   vec2 fw=max(fwidth(grid),vec2(1e-4));
@@ -310,12 +317,14 @@ vec3 elevation(Style s,vec2 grid,vec3 n,vec3 V,float along,float id,float tile,f
   on=max(on,.16*step(.80,tenant)*d);
   vec3 lamp=lampColor(s.home,heat);
   float power=on*(.62+1.15*hash(suite+seed+29.))*mix(1.,1.3,1.-d)*mix(1.,.55+.9*unique,s.home);
+  if(shop)power=max(power,step(.22,tenant)*(.35+.65*(1.-d))*(.55+.5*heat));
   vec3 skyIn=ambient(n,light.access,y)*1.1+light.sun*lit*l.z*.35;
   vec3 inner=room(entry,r,size,suite+seed,s.home,power,lamp,skyIn,fine);
   // Corridors and exit lights keep dark floors from going completely black.
   inner+=lamp*(1.-d)*.011*(1.-on)*(.3+floorTone);
   // Shades drop to a stable height. Lit rooms glow through the fabric.
   float drawn=s.home>.5?smoothstep(.45,1.,unique)*.95:clamp((hash(suite+seed+71.)-.42)*1.5+(unique-.5)*.3,0.,.96);
+  if(shop)drawn=0.;
   float local=(cell.y-lo.y)/(hi.y-lo.y),lw=fw.y/(hi.y-lo.y);
   float shade=smoothstep(1.-drawn-.5*lw,1.-drawn+.5*lw,local)*step(.06,drawn);
   float weave=.93+.07*sin(cell.y*pitch.y*52.)*(1.-smoothstep(.02,.06,metres));

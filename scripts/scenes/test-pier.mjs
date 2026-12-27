@@ -84,7 +84,7 @@ const counts=new Map()
 for(let i=6;i<landmarks.length;i+=stride*3)counts.set(landmarks[i],(counts.get(landmarks[i])||0)+1)
 assert.ok(counts.get(17)>1000,'missing soffits')
 assert.ok(counts.get(44)>40000,'missing inventoried trees')
-for(const kind of [22,23,24,25,26,27,28,32,43,45,46,47,48,49])assert.ok(counts.get(kind)>1,'missing waterfront kind '+kind)
+for(const kind of [22,23,24,25,26,27,28,32,43,45,46,47,49])assert.ok(counts.get(kind)>1,'missing waterfront kind '+kind)
 assert.ok(ground.bents.length>80&&ground.trees.length>1200&&ground.shore>200)
 
 // Both suspension bridges follow the city's surveyed outlines.

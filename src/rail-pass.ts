@@ -21,7 +21,7 @@ void main(){
   float height=44.-.000019*t*t+p.y;
   vec2 q=origin+rail*t+vec2(-rail.y,rail.x)*(run.y+p.z);
   vec3 clip=projectPoint(vec3(q.x,height,q.y));
-  gl_Position=vec4(clip.xy*2.-clip.z,clip.z-100.,clip.z);
+  gl_Position=vec4(clip.xy*2.-clip.z,clip.z-2.*near.x,clip.z);
 }`
 const fragment=`#version 300 es
 precision highp float;
@@ -111,14 +111,15 @@ export function railPass(gl:WebGL2RenderingContext,link:(vert:string,frag:string
   gl.bindVertexArray(null)
   const program=link(vertex,fragment)
   const loc=(name:string)=>gl.getUniformLocation(program,name)
-  const eye=loc('observer'),lens=loc('camera'),sun=loc('sun'),run=loc('run'),size=loc('pixels')
+  const range=loc('near'),eye=loc('observer'),lens=loc('camera'),sun=loc('sun'),run=loc('run'),size=loc('pixels')
   gl.useProgram(program)
   gl.uniform1i(loc('cityDepth'),6)
   gl.uniform2fv(loc('rail'),axis)
   gl.uniform2fv(loc('origin'),mid)
-  return (trains:Train[],observer:number[],view:number[],light:number[])=>{
+  return (trains:Train[],observer:number[],view:number[],light:number[],near:number[])=>{
     gl.useProgram(program)
     gl.uniform4fv(eye,observer)
+    gl.uniform2fv(range,near)
     gl.uniform4fv(lens,view)
     gl.uniform4fv(sun,light)
     gl.uniform2f(size,gl.canvas.width,gl.canvas.height)

@@ -142,7 +142,7 @@ Work uses a two-column `.work-grid` with `gap: 24px`. Independent products occup
 | `max-width: 540px` | Phone stills, narrower `--still-width`, tighter skyline-story panorama |
 | `width > 760px` | Desktop Work product column (`grid-area: 1 / 2 / span 2`) |
 
-`760px` is the layout and renderer split (`src/flight.ts` uses `innerWidth > 760` for the desktop atlas). Review at ~768px as a tablet stand-in, and also check `760px` and `761px` when changing that split.
+`760px` is the layout and renderer split (`src/pier.ts` and `src/flight.ts` use it to size shadow maps, traffic and render targets). Review at ~768px as a tablet stand-in, and also check `760px` and `761px` when changing that split.
 
 ### Height breakpoints
 
@@ -173,7 +173,11 @@ Do not change `--shore-ratio`, still crop, or canvas sizing without rechecking d
 
 **Home.** Centered hero, open skyline, then Selected work over the river: Mural Pay, Propheseer, Gemini. Each featured row uses the matching custom line icon from `_includes/project-icon.html`. Footer holds Pause water (when the live scene is ready), Socials, and Crypto addresses. The homepage scene note opens “Behind the skyline”. When live rendering is available, place “Explore the Skyline” directly under the [NYC clock](docs/preview/skyline-clock-1440-day.jpg) in the upper right. The two lines share one touch target.
 
-**Skyline viewer.** Open at Pier 1 and wait for a selection. Keep Pier 1, River rise, Pier 11, Manhattan Bridge, zoom, Pause and Close reachable above mobile browser controls. On narrow screens, put the destinations on their own row. In the bridge view, show the MTA estimate or availability above the controls. Underline the selected destination. Visitors can redirect during travel. Ease into the new path from the current position and return smoothly to the wide lens. Hold the camera at each stop and keep the New York light, skyline materials and traffic continuous. Target a minimum 60 fps during motion. Restore the portfolio lens, water preference, scroll and focus on exit. See [River rise](docs/preview/river-1440-blue.jpg), [Pier 11 at blue hour](docs/preview/landing-1440-blue.jpg), [Pier 11 on a phone at night](docs/preview/landing-390-night.jpg), [Manhattan Bridge](docs/preview/bridge-1440-blue.jpg) and [zoomed train detail](docs/preview/bridge-1440-zoom.jpg).
+**Skyline viewer.** Open at Pier 1 and wait for a selection. Keep every destination, zoom, Pause and Close reachable above mobile browser controls. The destinations are Pier 1, River rise, Pier 11, Manhattan Bridge, Wall Street, Seaport, Overlook and Free roam. On narrow screens they share one row that scrolls sideways, fades where more follow and centres the selection. Underline the selected destination. In the bridge view, show the MTA estimate or availability above the controls.
+
+Free roam adds a round movement pad and one line of guidance at the lower right. Show the pad only in Free roam. Every drag, pinch or double-tap needs a button that does the same job, at least 44px in size. The camera must never enter a building.
+
+Ease into each new path from the current position and hold at each stop. Keep the New York light, materials and traffic continuous. Target a minimum 60 fps during motion. Leaving always flies home to the portfolio lens before the page fades back in. Do not cut. A second Escape may skip the flight. Then restore the water preference, scroll and focus. See [River rise](docs/preview/river-1440-blue.jpg), [Pier 11 at blue hour](docs/preview/landing-1440-blue.jpg), [Pier 11 on a phone at night](docs/preview/landing-390-night.jpg), [Manhattan Bridge](docs/preview/bridge-1440-blue.jpg), [Wall Street](docs/preview/wall-1440-day.jpg), [Seaport](docs/preview/seaport-1440-day.jpg), [Overlook](docs/preview/overlook-1440-blue.jpg) and [Free roam on a phone](docs/preview/free-390-blue.jpg).
 
 **Work.** Sticky “Work” title, short intro, then three glass groups: Current role, Independent products, Previous experience. Project icons use the `#polished` gradient and `#chrome` filter defined in `work.html`. Native `<details>` disclosures, copy-link controls, and outbound marks stay as they are.
 
@@ -210,7 +214,7 @@ Keep these behaviors intact:
 
 Do not override these unless the task is explicitly to change that system, with matching tests and screenshots:
 
-1. **WebGL Pier 1 skyline and shoreline alignment.** Camera, `--shore-ratio`, `--waterline`, `--still-width`, `--scene-space`, still crop, `100lvh` canvas/still sizing, and the `55px` tower-to-Selected-work gap.
+1. **WebGL Pier 1 skyline and shoreline alignment.** Camera, `--shore-ratio`, `--waterline`, `--still-width`, `--scene-space`, still crop, `100lvh` canvas/still sizing, and the `55px` tower-to-Selected-work gap. Building shapes come from the city survey, so correct the data or the bake rather than nudging a tower by eye.
 2. **Chrome / glass project panels.** `.work-group` fills, rim masks, bevels, backdrop blur, toggle discs, sticky Work title glass, and featured-list reflections.
 3. **Custom per-project line icons.** Paths in `_includes/project-icon.html` and the Work chrome filter. Do not swap in a generic icon set.
 4. **Day / night font switch.** Helvetica Neue display by day; Georgia display at night and blue hour. Wordmark stays Georgia. Body stays Helvetica Neue.

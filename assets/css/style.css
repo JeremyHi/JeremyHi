@@ -108,11 +108,19 @@ h1{font:var(--display);letter-spacing:-.075em}
 :root:has(#scene-dialog[open],#river-view[open]){overflow:hidden}
 body:has(#river-view[open]) :is(.mast,main,.base,.sky-load,#scene-open),
 body:has(#river-view[open])::after{opacity:0;transition:opacity .23s ease-out}
+/* The camera flies home first. The page returns as it arrives. */
+body:has(#river-view[data-arriving]) :is(.mast,main,.base,#scene-open),
+body:has(#river-view[data-arriving])::after{opacity:1;transition:opacity .5s ease-in}
+.river-controls{transition:opacity .3s ease-out}
+#river-view[data-leaving] .river-controls{opacity:0;pointer-events:none}
 .scene-note:has(#river-view[open]){background:transparent}
 #river-view{
   position:fixed;inset:0;margin:0;padding:0;border:0;width:100%;height:100%;
   max-width:none;max-height:none;background:transparent;color:white;
+  overflow:hidden;touch-action:none;overscroll-behavior:none;user-select:none;-webkit-user-select:none;cursor:grab;
 }
+#river-view:active{cursor:grabbing}
+.river-controls{cursor:default}
 #river-view::backdrop{background:transparent}
 #river-view[open]{display:flex;align-items:flex-end;justify-content:center}
 .river-controls,.river-scenes,.river-zoom{display:flex;align-items:center;justify-content:center}
@@ -131,11 +139,49 @@ body:has(#river-view[open])::after{opacity:0;transition:opacity .23s ease-out}
 #river-pause:hover,#river-close:hover,.river-zoom button:enabled:hover{background:#ffffff24}
 .river-zoom button:disabled{opacity:.45;cursor:default}
 .river-controls svg{width:23px;height:23px}
+/* Hold to move. Four directions in a cross, height beside it. */
+.river-pad{
+  position:absolute;right:clamp(14px,3vw,44px);bottom:calc(100% - 34px);
+  display:grid;grid-template:repeat(2,48px)/repeat(4,48px);gap:4px;
+}
+.river-pad[hidden]{display:none}
+.river-pad button{
+  display:grid;place-items:center;width:48px;min-height:48px;border-radius:50%;
+  background:#0a2038a8;box-shadow:inset 0 0 0 1px #ffffff3d;touch-action:none;-webkit-touch-callout:none;
+}
+.river-pad button:is(:hover,:active){background:#2b4c70d9}
+.river-pad [data-move=forward]{grid-area:1/2}
+.river-pad [data-move=left]{grid-area:2/1}
+.river-pad [data-move=back]{grid-area:2/2}
+.river-pad [data-move=right]{grid-area:2/3}
+.river-pad [data-move=up]{grid-area:1/4}
+.river-pad [data-move=down]{grid-area:2/4}
+#free-hint{
+  position:absolute;right:0;bottom:calc(100% + 10px);width:max-content;max-width:min(330px,calc(100vw - 32px));
+  margin:0;font-size:14px;line-height:1.45;text-align:right;text-shadow:0 1px 5px #021324,0 0 14px #021324;
+}
+.hint-touch{display:none}
+@media(hover:none){.hint-mouse{display:none}.hint-touch{display:inline}}
 #river-pause svg{stroke-width:2.4;width:20px}
+@media(max-width:1240px){
+  .river-controls{flex-wrap:wrap;row-gap:2px}
+  /* One row that scrolls sideways when it must, faded where more follow. */
+  .river-scenes{
+    order:-1;flex:0 0 100%;min-width:0;box-sizing:border-box;
+    justify-content:safe center;overflow-x:auto;scrollbar-width:none;touch-action:pan-x;
+    scroll-snap-type:x proximity;scroll-padding-inline:28px;padding-inline:20px;
+    mask-image:linear-gradient(90deg,transparent,#000 26px,#000 calc(100% - 40px),transparent);
+  }
+  .river-scenes::-webkit-scrollbar{display:none}
+  .river-scenes button{flex:none;scroll-snap-align:center;padding-inline:clamp(9px,1.6vw,18px)}
+}
+@media(max-height:500px){
+  #free-hint{display:none}
+  .river-pad{bottom:calc(100% - 46px)}
+}
 @media(max-width:760px){
   .river-controls{flex-wrap:wrap;column-gap:clamp(10px,9vw,52px);row-gap:2px;padding-bottom:max(9px,env(safe-area-inset-bottom))}
-  .river-scenes{order:-1;flex-basis:100%}
-  .river-scenes button{padding-inline:clamp(6px,2.1vw,14px)}
+  .river-scenes button{padding-inline:clamp(9px,2.6vw,14px)}
 }
 @media(max-width:359px){
   .river-scenes button{padding-inline:5px;font-size:12px}

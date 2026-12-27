@@ -5,7 +5,7 @@ const root='_site/assets'
 const bundle=root+'/js/dist/flight.js', style=root+'/css/style.css'
 let js=await readFile(bundle,'utf8'),css=await readFile(style,'utf8')
 await mkdir(root+'/scenes/maps',{recursive:true})
-for(const name of ['city.json','clouds.webp','materials.webp','pier-night-phone.webp','pier-day-phone.webp','pier-blue-phone.webp','pier-day.webp','pier-night.webp','pier-blue.webp']){
+for(const name of ['city.json','streets.json','clouds.webp','materials.webp','pier-night-phone.webp','pier-day-phone.webp','pier-blue-phone.webp','pier-day.webp','pier-night.webp','pier-blue.webp']){
   const source=root+'/scenes/'+name
   const url='maps/'+name.replace('.', '.'+hash(await readFile(source))+'.')
   if(!js.includes(name)&&!css.includes(name))throw Error('Missing scene reference '+name)

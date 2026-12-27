@@ -4,7 +4,7 @@ import {stride} from './mesh.ts'
 export type Shell=[number,number,number,number,number,number,number,number[],number[][],number[][]]
 export type Flat=[number[],number[]]
 export type Ground={land:Flat,roads:Flat,green:Flat,deck:Flat,raised:Flat,quay:number[][],berths:number[][],
-  parapet:number[][],bents:number[][],trees:number[][],shore:number}
+  parapet:number[][],bents:number[][],trees:number[][],shore:number,ramps?:[number,number[]][],jersey?:{towers:number[][],bank:number[]}}
 export type CityModel={shells:Shell[],styles:number[][],ground:Ground}
 // Façade tiles from this number on index the table of surveyed styles.
 export const surveyed=100
