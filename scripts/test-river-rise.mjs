@@ -57,10 +57,14 @@ export async function testRiverRise(browser,base){
     await page.waitForFunction(h=>window.altitude>h&&!window.relay.aborted,{},paused)
     await pick('landing')
     assert.equal(await selected(),'landing')
-    await page.waitForFunction(()=>window.east< -220)
+    // Software WebGL in CI can take several hundred milliseconds per frame.
+    // The camera caps its time step at 50 ms even there. Keep checking every
+    // state, but give both moving legs time to actually render.
+    const travel={timeout:180000}
+    await page.waitForFunction(()=>window.east< -220,travel)
     await pick('pier')
     assert.equal(await selected(),'pier')
-    await page.waitForFunction(()=>window.altitude===5)
+    await page.waitForFunction(()=>window.altitude===5,travel)
     assert.equal(await page.$eval('#flight',c=>c.getContext('webgl2').getError()),0)
     await page.keyboard.press('Escape')
     await page.waitForSelector('#river-view:not([open])')
