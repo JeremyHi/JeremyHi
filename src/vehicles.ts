@@ -79,8 +79,25 @@ export function vehicles(){
   tube([0,7.6,3],[0,10.43,3],.1)
   tube([-1.5,9.2,3],[1.5,9.2,3],.13,paint)
   oval(0,10.48,3,.2,.18,.2,white,6)
-  // A water-plane patch for a speed-dependent wake and broken reflection.
-  quad([-19,0,-70],[19,0,-70],[19,0,16],[-19,0,16],foam)
+  // Vent housings, life rings, back benches and the exposed upper deck.
+  for(const side of [-1,1]){
+    const x=side*2.4
+    deck(x,steel,[5.37,.49,-3.5,-1.4,.22],[5.86,.46,-3.45,-1.45,.22])
+    for(let i=0;i<4;i++){
+      const z=-5.5-i*1.19
+      tube([x-.78,5.92,z],[x+.78,5.92,z],.115,paint)
+      tube([x-.78,5.72,z+.22],[x+.78,5.72,z+.22],.16,blue)
+    }
+    for(const z of [-8.5,.3]){
+      const ring=(i:number)=>[side*3.98,5.72+.31*Math.cos(i*Math.PI/6),z+.31*Math.sin(i*Math.PI/6)]
+      for(let i=0;i<12;i++)tube(ring(i),ring(i+1),.079,i%3?11:paint)
+    }
+  }
+  tube([-.93,8.27,5],[.93,8.27,5],.18,paint)
+  tube([0,7.6,5],[0,8.28,5],.12,steel)
+  const hullCount=out.length/vehicleStride
+  // A water-plane patch for the bow waves, hull shadow and propeller wash.
+  quad([-27,0,-70],[27,0,-70],[27,0,16],[-27,0,16],foam)
   const split=out.length/vehicleStride
 
   oval(0,0,.82,1.13,1.16,2.78,body,24)
@@ -100,5 +117,39 @@ export function vehicles(){
   oval(0,-.54,3.2,.24,.2,.24,white,6)
   quad([-5.6,1.91,-5.6],[5.6,1.91,-5.6],[5.6,1.91,5.6],[-5.6,1.91,5.6],rotor)
   quad([.24,-.03,-8],[.24,1.93,-8],[.24,1.93,-6.04],[.24,-.03,-6.04],rotor)
-  return {data:new Float32Array(out),split}
+  // Airplane of unit length, scaled to each aircraft's size class. A swept
+  // low-wing twin covers the regional and narrow-body jets seen here.
+  const plane=out.length/vehicleStride
+  const skin=12,wing=13,cowl=14
+  const hullAt=(z:number,r:number,y:number,n=20)=>Array.from({length:n},(_,i)=>
+    [r*Math.cos(i*2*Math.PI/n),y+r*Math.sin(i*2*Math.PI/n),z])
+  const sections=[[.5,.002,-.012],[.487,.016,-.009],[.462,.030,-.004],[.425,.042,0],[.37,.049,0],
+    [-.17,.049,0],[-.28,.042,.006],[-.38,.027,.018],[-.46,.012,.030],[-.5,.004,.034]]
+  for(let j=1;j<sections.length;j++){
+    const [a,b]=[sections[j-1],sections[j]].map(([z,r,y])=>hullAt(z,r,y))
+    a.forEach((p,i)=>{const k=(i+1)%a.length;quad(p,a[k],b[k],b[i],skin)})
+  }
+  // Closed tapered panel: root and tip as [span, height, leading, trailing].
+  function panel(root:number[],tip:number[],thick:number,m:number,upright=false){
+    const at=([u,h,l,t]:number[],f:number,s:number)=>{
+      const z=l+(t-l)*f,o=s*thick*(1-Math.abs(f-.35)*1.35)
+      return upright?[o,u,z]:[u,h+o,z]
+    }
+    for(const s of [-1,1])for(const [f,F] of [[0,.35],[.35,1]])
+      quad(at(root,f,s),at(tip,f,s),at(tip,F,s),at(root,F,s),m)
+  }
+  for(const side of [-1,1]){
+    panel([side*.03,-.026,.135,-.075],[side*.19,-.008,.03,-.075],.011,wing)
+    panel([side*.19,-.008,.03,-.075],[side*.455,.020,-.115,-.155],.006,wing)
+    panel([side*.455,.020,-.115,-.155],[side*.470,.072,-.155,-.180],.003,wing)
+    panel([side*.012,.030,-.39,-.47],[side*.175,.042,-.465,-.505],.004,wing)
+    tube([side*.165,-.047,.02],[side*.165,-.047,.115],.024,cowl,.029)
+    tube([side*.165,-.047,-.02],[side*.165,-.047,.02],.014,steel,.024)
+    oval(side*.468,.030,-.135,.004,.004,.006,side<0?red:green,5)
+    oval(side*.055,-.018,.13,.005,.005,.005,white,5)
+  }
+  panel([.030,0,-.335,-.475],[.185,0,-.462,-.512],.0055,wing,true)
+  oval(0,.054,.02,.004,.004,.007,red,5)
+  oval(0,.036,-.503,.004,.004,.004,white,5)
+  return {data:new Float32Array(out),split,hullCount,plane}
 }

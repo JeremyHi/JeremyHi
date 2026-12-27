@@ -16,7 +16,7 @@ function section(doc: Document) {
   }
 }
 
-export function navigation(bindScene: () => void) {
+export function navigation(bindScene: () => void, handleViewer: () => boolean) {
   const shell = document.getElementById('shell')!
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
   let active = section(document)
@@ -114,6 +114,7 @@ export function navigation(bindScene: () => void) {
     void visit(url, false)
   })
   window.addEventListener('popstate', () => {
+    if (handleViewer()) return
     if (active === pages.get(location.pathname) && location.hash && location.hash !== '#main') {
       pending?.abort()
       return

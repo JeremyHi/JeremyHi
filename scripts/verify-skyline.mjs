@@ -31,7 +31,7 @@ try{
     await page.setRequestInterception(true)
     let hold=true
     page.on('request',req=>{
-      if(hold&&/\/maps\/(pier\.|clouds|materials)/.test(req.url()))held.push(req)
+      if(hold&&/\/maps\/(city\.|clouds|materials)/.test(req.url()))held.push(req)
       else req.continue()
     })
     const response=await page.goto(base,{waitUntil:'domcontentloaded'})

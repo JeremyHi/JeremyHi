@@ -1,0 +1,123 @@
+import assert from 'node:assert/strict'
+import {setClock} from './scenes/pier-clock.mjs'
+
+// The timing benchmark lives separately. This suite also runs on software
+// WebGL, so assertions follow actual camera submissions rather than sleeps.
+export async function testRiverRise(browser,base){
+  const page=await browser.newPage()
+  try{
+    await page.setViewport({width:390,height:844,isMobile:true,hasTouch:true})
+    await setClock(page,'blue')
+    await page.evaluateOnNewDocument(()=>{
+      const gl=WebGL2RenderingContext.prototype
+      const loc=gl.getUniformLocation,set=gl.uniform4fv,observers=new Set()
+      gl.getUniformLocation=function(program,name){
+        const value=loc.apply(this,arguments)
+        if(value&&name==='observer')observers.add(value)
+        return value
+      }
+      gl.uniform4fv=function(location,value){
+        if(observers.has(location)){window.altitude=value[1];window.east=value[0]}
+        return set.apply(this,arguments)
+      }
+      const fetchOriginal=window.fetch
+      window.fetch=(url,options)=>{
+        if(url==='/api/pier-traffic?trains=1'){
+          window.railSignal=options.signal
+          return Promise.resolve(Response.json({now:1000,groups:[{timestamp:999,reports:[
+            {origin:'R30N',destination:'Q01N',route:'Q',at:755,arrival:1220}
+          ]},null]}))
+        }
+        if(url!=='/api/pier-traffic')return fetchOriginal(url,options)
+        window.relay=options.signal
+        const feed={available:true,tracks:[]}
+        return Promise.resolve(Response.json({now:120,ferries:feed,helicopters:feed}))
+      }
+    })
+    await page.goto(base+'/')
+    await page.waitForSelector('#river-rise:not([hidden])')
+    assert.equal(await page.evaluate(()=>window.altitude),5)
+    assert.ok(await page.evaluate(()=>{
+      const clock=document.querySelector('#ny-time').getBoundingClientRect()
+      const trigger=document.querySelector('.mast #river-rise').getBoundingClientRect()
+      return Math.abs(clock.right-trigger.right)<1&&trigger.top>=clock.bottom&&trigger.bottom<100
+    }),'camera trigger must share the clock position')
+    await page.$eval('#water-toggle',el=>el.click())
+    await page.tap('#river-rise')
+    await page.waitForSelector('#river-view[open]')
+    const y=await page.evaluate(()=>scrollY)
+    const selected=()=>page.$eval('.river-scenes [aria-pressed=true]',el=>el.dataset.view)
+    const pick=view=>page.tap('[data-view='+view+']')
+    await new Promise(resolve=>setTimeout(resolve,1050))
+    assert.equal(await selected(),'pier')
+    assert.equal(await page.evaluate(()=>window.altitude),5,'viewer travelled before a choice')
+    await pick('rise')
+    assert.equal(await selected(),'rise')
+    await page.waitForFunction(()=>window.altitude>5.05&&!window.relay.aborted)
+    await page.tap('#river-pause')
+    const paused=await page.evaluate(()=>window.altitude)
+    assert.equal(await page.evaluate(()=>window.relay.aborted),true)
+    await new Promise(resolve=>setTimeout(resolve,200))
+    assert.equal(await page.evaluate(()=>window.altitude),paused)
+    await page.tap('#river-pause')
+    await page.waitForFunction(h=>window.altitude>h&&!window.relay.aborted,{},paused)
+    await pick('landing')
+    assert.equal(await selected(),'landing')
+    // Software WebGL in CI can take several hundred milliseconds per frame.
+    // The camera caps its time step at 50 ms even there. Keep checking every
+    // state, but give both moving legs time to actually render.
+    const travel={timeout:180000}
+    await page.waitForFunction(()=>window.east< -220,travel)
+    await pick('pier')
+    assert.equal(await selected(),'pier')
+    await page.waitForFunction(()=>window.altitude===5,travel)
+    assert.equal(await page.$eval('#flight',c=>c.getContext('webgl2').getError()),0)
+    await page.keyboard.press('Escape')
+    await page.waitForSelector('#river-view:not([open])')
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'river-rise')
+    assert.ok(Math.abs(await page.evaluate(()=>scrollY)-y)<=1)
+    assert.equal(await page.$eval('#water-toggle',el=>el.textContent),'Resume water')
+    await page.tap('#river-rise')
+    assert.equal(await page.evaluate(()=>!!window.railSignal),false,'extra feed requested outside bridge')
+    await pick('bridge')
+    await page.waitForFunction(()=>document.querySelector('#rail-status').textContent.includes('Q · Estimated'))
+    assert.equal(await selected(),'bridge')
+    assert.equal(await page.$eval('[data-zoom="-1"]',el=>el.disabled),true)
+    await page.tap('[data-zoom="1"]')
+    assert.equal(await page.$eval('[data-zoom="-1"]',el=>el.disabled),false)
+    await page.tap('#river-pause')
+    assert.equal(await page.evaluate(()=>window.railSignal.aborted),true)
+    await page.tap('#river-pause')
+    await page.waitForFunction(()=>!window.railSignal.aborted)
+    await page.goBack()
+    await page.waitForSelector('#river-view:not([open])')
+    assert.equal(await page.evaluate(()=>window.railSignal.aborted),true)
+    await page.goForward()
+    await page.waitForSelector('#river-view[open]')
+    await page.tap('#river-close')
+    await page.waitForSelector('#river-view:not([open])')
+    await page.tap('#river-rise')
+    await page.tap('#river-pause')
+    await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}])
+    await page.waitForSelector('#river-rise[hidden]')
+    await page.waitForSelector('#river-view:not([open])')
+    assert.equal(await page.$eval('#flight',c=>c.hidden),true)
+    assert.equal(await page.evaluate(()=>window.relay.aborted),true)
+    await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'no-preference'}])
+    await page.waitForSelector('#river-rise:not([hidden])')
+    await page.tap('#river-rise')
+    const canLose=await page.$eval('#flight',canvas=>{
+      window.loss=canvas.getContext('webgl2').getExtension('WEBGL_lose_context')
+      window.loss?.loseContext()
+      return !!window.loss
+    })
+    if(canLose){
+      await page.waitForSelector('#river-rise[hidden]')
+      await page.waitForSelector('#river-view:not([open])')
+      await page.evaluate(()=>window.loss.restoreContext())
+      await page.waitForSelector('#river-rise:not([hidden])')
+      assert.equal(await page.evaluate(()=>window.altitude),5)
+    }
+    console.log('PASS: manual views, mid-flight redirection, pause, history, focus and reduced motion')
+  }finally{await page.close()}
+}

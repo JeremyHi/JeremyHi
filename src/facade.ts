@@ -2,6 +2,7 @@
 // metres. One cell of the architectural grid is one window by one floor.
 // The scans in materials.webp tile, so sharpness never depends on the zoom.
 export const facadeStyle=`
+uniform highp sampler2D styles;
 struct Style{
   vec3 wall,glass,frame;
   vec2 aperture;
@@ -10,10 +11,21 @@ struct Style{
   float fin;          // projecting mullion in metres
   float home;         // 1 residential, 0 offices
   float curtain;      // 1 when the spandrels are glass too
+  float flood;        // 1 for crowns lit from below after dark
 };
 Style style(float tile,float id){
-  float h=hash(vec2(id,61.)),g=hash(vec2(id,17.)),j=hash(vec2(id,5.3));
   Style s;
+  s.flood=0.;
+  // Surveyed buildings carry their own finish, baked by city_model.py.
+  if(tile>=100.){
+    int row=int(tile)-100;
+    vec4 a=texelFetch(styles,ivec2(0,row),0),b=texelFetch(styles,ivec2(1,row),0),c=texelFetch(styles,ivec2(2,row),0),
+      e=texelFetch(styles,ivec2(3,row),0),f=texelFetch(styles,ivec2(4,row),0);
+    s.wall=a.rgb;s.glass=b.rgb;s.coat=b.a;s.frame=c.rgb;s.recess=c.a;
+    s.aperture=e.xy;s.fin=e.z;s.home=e.w;s.curtain=f.x;s.layer=f.y;s.size=f.z;s.flood=f.w;
+    return s;
+  }
+  float h=hash(vec2(id,61.)),g=hash(vec2(id,17.)),j=hash(vec2(id,5.3));
   // Curtain wall is the default. Low-emissivity coatings differ by decade.
   s.curtain=1.;
   s.glass=h<.32?vec3(.60,.76,.92):h<.55?vec3(.62,.82,.76):h<.82?vec3(.80,.85,.88):vec3(.72,.60,.47);
@@ -183,7 +195,7 @@ vec3 ambient(vec3 N,float access,float y){
   float up=.5+.5*N.y;
   vec3 dome=mix(ground,mix(rim,zenith,smoothstep(.5,1.,up)),smoothstep(0.,.78,up));
   // Sodium and storefront light climbs the first few storeys after dark.
-  vec3 street=vec3(.62,.35,.15)*exp(-max(0.,y-4.)/9.)*.85+vec3(.075,.048,.030)*exp(-y/75.)*.36;
+  vec3 street=vec3(.46,.33,.205)*exp(-max(0.,y-4.)/9.)*.40+vec3(.075,.048,.030)*exp(-y/75.)*.36;
   return dome*access+street*(1.-d)*(1.-.5*t);
 }
 float ggx(vec3 N,vec3 V,vec3 L,float rough){
@@ -251,7 +263,7 @@ vec3 elevation(Style s,vec2 grid,vec3 n,vec3 V,float along,float id,float tile,f
   vec3 albedo=s.wall*tone*tone*mix(1.,stain,s.curtain>.5?.10:.42);
   float patch_=noise(vec2(along*.05,y*.03)+id);
   albedo*=.90+.20*patch_;
-  if(s.layer==0.&&s.curtain<.5&&tile!=58.&&tile!=0.&&tile!=43.){
+  if(s.layer==0.&&s.curtain<.5&&s.fin==0.&&tile!=58.&&tile!=0.&&tile!=43.){
     // Ashlar courses, 1.22 by 0.61 metres.
     vec2 block=vec2(along/1.22+.5*mod(floor(y/.61),2.),y/.61),bw=max(fwidth(vec2(along/1.22,y/.61)),vec2(1e-4));
     float joint=max(span(block.x,0.,.011,bw.x),span(block.y,0.,.022,bw.y));
@@ -269,7 +281,8 @@ vec3 elevation(Style s,vec2 grid,vec3 n,vec3 V,float along,float id,float tile,f
 
   // Reflection. Roller waves bend each pane; installation tilts it slightly.
   vec2 bow=(cell-.5)*vec2(.010,.008)*(hash(index+seed+7.)-.35);
-  vec2 tilt=(vec2(unique,hash(index+seed+2.))-.5)*vec2(.011,.008)+bow;
+  // After dark small tilts only break up points of light, so relax them.
+  vec2 tilt=((vec2(unique,hash(index+seed+2.))-.5)*vec2(.011,.008)+bow)*(.4+.6*d);
   tilt+=.0022*(vec2(noise(vec2(along*.55,y*.31)),noise(vec2(along*.37+9.,y*.62)))-.5);
   vec3 Ng=normalize(n+T*tilt.x+up*tilt.y);
   vec3 R=reflect(V,Ng);
@@ -314,7 +327,10 @@ vec3 elevation(Style s,vec2 grid,vec3 n,vec3 V,float along,float id,float tile,f
     vec2 p=vec2((cell.x-.5)*pitch.x+.5*(who-.9)*pitch.x,cell.y*pitch.y-.25);
     inner*=1.-.90*figure(p+r.xy/r.z*.7*vec2(1.,1.),metres,who)*(1.-shade);
   }
-  vec3 window=mirror*F+glint+inner*s.glass*(1.-F)*.86;
+  // Lamplight crosses the coating once and keeps most of its own colour.
+  // Daylight crosses it twice and takes on the full tint.
+  vec3 through=mix(vec3(dot(s.glass,vec3(.3,.5,.2))),s.glass,mix(.22,1.,d));
+  vec3 window=mirror*F+glint+inner*through*(1.-F)*.86;
 
   vec3 frameLight=ambient(n,light.access,y)+light.sun*lit*l.z;
   vec3 frame=s.frame*frameLight+.04*mirror;
