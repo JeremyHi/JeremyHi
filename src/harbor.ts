@@ -184,11 +184,22 @@ vec3 solarBox(vec3 pos,vec3 center,vec2 extent){
 vec3 solar(vec3 pos){return solarBox(pos,wideFocus,vec2(${wideExtent}));}
 vec3 solarNear(vec3 pos){return solarBox(pos,nearFocus,vec2(${nearExtent}));}
 `
-export const shadowed=`float visibility(vec3 p,vec3 n){
+export const shadowed=`uniform bool softSun;
+float visibility(vec3 p,vec3 n){
   vec3 q=solarNear(p+n*.22)*.5+.5;
   if(all(greaterThan(q.xy,vec2(.004)))&&all(lessThan(q.xy,vec2(.996)))){
     q.z-=.00005;
     vec2 r=vec2(1.05)/vec2(textureSize(sharp,0));
+    // The extra ring integrates a wider penumbra once the camera settles.
+    if(softSun){
+      vec2 a=vec2(1.62,.78)*r,b=vec2(-a.y,a.x);
+      vec2 u=vec2(.72,-.24)*r,v=vec2(-u.y,u.x);
+      return (texture(sharp,q)
+        +texture(sharp,q+vec3(a,0.))+texture(sharp,q-vec3(a,0.))
+        +texture(sharp,q+vec3(b,0.))+texture(sharp,q-vec3(b,0.))
+        +texture(sharp,q+vec3(u,0.))+texture(sharp,q-vec3(u,0.))
+        +texture(sharp,q+vec3(v,0.))+texture(sharp,q-vec3(v,0.)))/9.;
+    }
     return .2*(texture(sharp,q)+texture(sharp,q+vec3(r.x,.35*r.y,0.))+texture(sharp,q+vec3(-.35*r.x,r.y,0.))
       +texture(sharp,q-vec3(r.x,.35*r.y,0.))+texture(sharp,q-vec3(-.35*r.x,r.y,0.)));
   }
@@ -457,7 +468,10 @@ void main(){
     }else if(k==12.||k==15.||k==16.){
       albedo=k==12.?vec3(.47,.435,.37):tile==51.?vec3(.45,.375,.28):tile==50.?vec3(.45,.45,.445):vec3(.52,.465,.375);
       if(tile==48.||tile==47.)albedo=vec3(.42,.36,.335);
-      if(tile==39.)albedo=vec3(.40,.40,.39);
+      if(tile==39.){
+        // Satin aluminium on the narrow vertical blades at 111 Wall.
+        albedo=vec3(.33,.345,.365);layer=4.;metal=.62;strength=.12;rough=.42;
+      }
       if(tile==60.||tile==59.)albedo=vec3(.42,.39,.34);
       if(tile==51.&&k!=12.){layer=1.;size=2.6;}else size=6.;
       if(tile==30.||tile==50.){
@@ -560,10 +574,16 @@ void main(){
     }
   }
   vec3 base=display(col+glow);
-  float haze=1.-exp(-max(0.,dist-510.)*mix(.00008,.000155,d));
+  // Perspective along the sloping sightline. Attenuate less above
+  // the humid street layer, more when looking into the low sun.
+  float path=length(world-observer.xyz);
+  float density=exp(-max(0.,(y+observer.y)*.5)/860.);
+  float forward=pow(max(0.,dot(V,light.L)),6.);
+  float depth=max(0.,path-390.)*mix(.00008,.00018,d)*density;
+  float haze=1.-exp(-depth*(1.+forward*(.32+.58*t)));
   float warm=exp(-abs(sun.x-3.)*.091);
   vec3 air=mix(vec3(.114,.141,.215)+vec3(.31,.199,.165)*t,vec3(.808,.861,.901),d);
-  air+=warm*vec3(.23,.055,0.);
+  air+=warm*mix(.28,1.,forward)*vec3(.23,.055,0.);
   color=vec4(mix(base,air,haze),1.);
 }`
 // Resolve the direct and reflected projections at the water plane.

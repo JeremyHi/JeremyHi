@@ -22,7 +22,7 @@ await withSite(async(browser,base)=>{
     page.on('pageerror',console.error)
     page.on('console',m=>{if(['error','warn'].includes(m.type()))console.log(m.text())})
     await page.setRequestInterception(true)
-    page.on('request',r=>r.url().includes('/flight.js')?r.respond({contentType:'text/javascript',body}):r.continue())
+    page.on('request',r=>r.url().includes('/api/pier-traffic')?r.respond({status:204}):r.url().includes('/flight.js')?r.respond({contentType:'text/javascript',body}):r.continue())
     await page.goto(base)
     await page.waitForSelector('#river-rise:not([hidden])',{timeout:15000})
     await page.click('#river-rise')
