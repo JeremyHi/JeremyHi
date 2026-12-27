@@ -89,8 +89,11 @@ function animate(now:number){
         quality=Math.max(.55,quality*.8)
         lateFrames=0
       }
-      redraw()
-      if(!viewer.moving){
+      // render() already submits the settled lens at its final size.
+      // Avoid shading two full supersampled cities on the arrival frame.
+      if(viewer.moving)redraw()
+      else {
+        lastKey=''
         syncTraffic()
         lateFrames=0
         render()

@@ -244,6 +244,22 @@ vec3 elevation(Style s,vec2 grid,vec3 n,vec3 V,float along,float id,float tile,f
   bool physical=k==14.;
   vec2 lo=vec2(.5-.5*s.aperture.x,(1.-s.aperture.y)*.40),hi=lo+s.aperture;
   if(physical){lo=tile==30.?vec2(.239,.24):vec2(.18,.24);hi=vec2(1.-lo.x,.82);s.recess=0.;}
+  // The river resolves broad stripes of openings, but no interior or
+  // second bounce off adjacent glass. Integrate the same aperture over
+  // the reflected pixel. Keep the actual lit rooms at night.
+  float diffusePass=mirror?smoothstep(.55,1.,d):0.;
+  vec3 daylight=vec3(0.);
+  if(diffusePass>0.){
+    vec2 opening=vec2(span(grid.x,lo.x,hi.x-lo.x,fw.x),span(grid.y,lo.y,hi.y-lo.y,fw.y));
+    float area=physical?.84:opening.x*opening.y;
+    float facing=clamp(-dot(V,n),0.,1.);
+    float F=s.coat+(1.-s.coat)*pow(1.-facing,5.);
+    vec3 incident=ambient(n,light.access,y)+light.sun*light.shadow*max(0.,dot(n,light.L));
+    vec3 reflected=environment(reflect(V,n))*F*mix(vec3(1.),s.glass,.45);
+    vec3 glass=reflected+incident*s.glass*.085;
+    daylight=mix(s.wall*incident+reflected*(s.curtain*.9),glass,area);
+    if(diffusePass>=1.)return daylight;
+  }
   vec2 shift=clamp(r.xy/r.z*s.recess/pitch,-s.aperture,s.aperture);
   vec2 inset=vec2(.055)/pitch;
   vec2 a=max(lo,lo-shift),b=min(hi,hi-shift);
@@ -272,8 +288,14 @@ vec3 elevation(Style s,vec2 grid,vec3 n,vec3 V,float along,float id,float tile,f
   vec2 offset=vec2(hash(seed+4.),hash(seed+9.));
   vec2 uv=vec2(along,y)/s.size,dx=dFdx(uv),dy=dFdy(uv);
   uv+=offset;
-  vec3 tone=textureGrad(scan,vec3(uv,s.layer),dx,dy).rgb*2.;
-  vec3 relief=textureGrad(bump,vec3(uv,s.layer),dx,dy).rgb;
+  // Transition to the normalised scan mean below a pixel per tile.
+  // The two gradients are evaluated above the divergent branch.
+  float texels=1.-smoothstep(.35,1.,max(length(dx),length(dy)));
+  vec3 tone=vec3(1.),relief=vec3(.5);
+  if(texels>0.){
+    tone=mix(tone,textureGrad(scan,vec3(uv,s.layer),dx,dy).rgb*2.,texels);
+    relief=mix(relief,textureGrad(bump,vec3(uv,s.layer),dx,dy).rgb,texels);
+  }
   vec2 far=vec2(along/17.+id*.37,y/52.+id*.11);
   float stain=textureGrad(scan,vec3(far,5.),dFdx(far),dFdy(far)).g*2.;
   vec3 N=normalize(n+(T*(relief.x*2.-1.)+up*(relief.y*2.-1.))*.75);
@@ -396,6 +418,6 @@ vec3 elevation(Style s,vec2 grid,vec3 n,vec3 V,float along,float id,float tile,f
     vec3 metalwork=s.frame*mix(sideLight,faceLight,clamp(tip/max(cover,1e-3),0.,1.))+mirror*.05;
     col=mix(col,metalwork,cover);
   }
-  return col;
+  return mix(col,daylight,diffusePass);
 }
 `
