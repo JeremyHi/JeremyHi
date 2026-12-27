@@ -1,4 +1,4 @@
-import {axis,mid} from './bridge'
+import {axis,brooklynPortal,mid} from './bridge'
 import {projection} from './harbor'
 import type {Train} from './trains'
 
@@ -22,6 +22,8 @@ void main(){
   vec2 q=origin+rail*t+vec2(-rail.y,rail.x)*(run.y+p.z);
   vec3 clip=projectPoint(vec3(q.x,height,q.y));
   gl_Position=vec4(clip.xy*2.-clip.z,clip.z-2.*near.x,clip.z);
+  // Cars past the Brooklyn anchorage have left the model.
+  if(center>${brooklynPortal}.)gl_Position=vec4(0.,0.,2.,1.);
 }`
 const fragment=`#version 300 es
 precision highp float;

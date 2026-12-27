@@ -1,10 +1,11 @@
 import {testRiverRise} from './test-river-rise.mjs'
 import {setClock,instants} from './scenes/pier-clock.mjs'
 import assert from 'node:assert/strict'
-import { detectWebgl, isDirectRun, withSite } from './browser.mjs'
+import { countBatches, detectWebgl, isDirectRun, withSite } from './browser.mjs'
 
 // Track geometry independently of scissored water passes.
 export async function watchDraws(page){
+  await countBatches(page)
   await page.evaluateOnNewDocument(()=>{
     const proto=WebGL2RenderingContext.prototype
     const draw=proto.drawArrays

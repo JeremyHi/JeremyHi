@@ -10,7 +10,7 @@
     "preview": "vite preview --outDir _site --host 127.0.0.1 --port 4000",
     "typecheck": "tsc --noEmit",
     "test": "npm run test:geometry && node scripts/run-tests.mjs",
-    "test:geometry": "node --experimental-strip-types scripts/scenes/test-pier.mjs && node --experimental-strip-types scripts/scenes/test-zoom.mjs && node --experimental-strip-types scripts/scenes/test-traffic.mjs && node --experimental-strip-types scripts/scenes/test-cars.mjs",
+    "test:geometry": "node --experimental-strip-types scripts/scenes/test-pier.mjs && node --experimental-strip-types scripts/scenes/test-visibility.mjs && node --experimental-strip-types scripts/scenes/test-zoom.mjs && node --experimental-strip-types scripts/scenes/test-traffic.mjs && node --experimental-strip-types scripts/scenes/test-cars.mjs",
     "test:pages": "npm run test:geometry && node scripts/test-site.mjs",
     "test:motion": "node scripts/test-motion.mjs",
     "test:work-motion": "node scripts/test-work-motion.mjs",

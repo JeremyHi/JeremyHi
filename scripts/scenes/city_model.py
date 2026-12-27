@@ -14,6 +14,9 @@ DATA_DIR holds saved responses. Nothing here runs in the browser or in CI.
       Overpass `out tags geom` for building and building:part. (c) OpenStreetMap
       contributors, ODbL. Used for towers finished after the 2014 survey.
 
+Run streets.py and then manhattan.mjs afterwards. The last one keeps Manhattan
+and drops both far banks, which this bake still includes.
+
 Positions are decimetres on the pier.json grid: east, up, north of Pier 1.
 """
 import colorsys

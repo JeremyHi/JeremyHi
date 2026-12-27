@@ -11,14 +11,21 @@ export async function testRiverRise(browser,base){
     await page.evaluateOnNewDocument(()=>{
       const gl=WebGL2RenderingContext.prototype
       const loc=gl.getUniformLocation,set=gl.uniform4fv,observers=new Set()
+      const tick=gl.uniform1f,clocks=new Set()
+      window.water=0
       gl.getUniformLocation=function(program,name){
         const value=loc.apply(this,arguments)
         if(value&&name==='observer')observers.add(value)
+        if(value&&name==='waveTime')clocks.add(value)
         return value
       }
       gl.uniform4fv=function(location,value){
         if(observers.has(location)){window.altitude=value[1];window.east=value[0]}
         return set.apply(this,arguments)
+      }
+      gl.uniform1f=function(location){
+        if(clocks.has(location))window.water++
+        return tick.apply(this,arguments)
       }
       const fetchOriginal=window.fetch
       window.fetch=(url,options)=>{
@@ -72,6 +79,15 @@ export async function testRiverRise(browser,base){
     assert.equal(await selected(),'pier')
     await page.waitForFunction(()=>window.altitude===5,travel)
     assert.equal(await page.$eval('#flight',c=>c.getContext('webgl2').getError()),0)
+    // A settled view keeps a single animation loop, however many it follows.
+    const [water,frames]=await page.evaluate(async()=>{
+      const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve))
+      for(let i=0;i<5;i++)await frame()
+      const before=window.water
+      for(let i=0;i<20;i++)await frame()
+      return [window.water-before,20]
+    })
+    assert.ok(water>0&&water<=frames+2,water+' water passes in '+frames+' frames')
     await page.keyboard.press('Escape')
     await page.waitForSelector('#river-view:not([open])')
     assert.equal(await page.evaluate(()=>document.activeElement.id),'river-rise')

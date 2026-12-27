@@ -1,6 +1,6 @@
 import {setClock} from './scenes/pier-clock.mjs'
 import assert from 'node:assert/strict'
-import { detectWebgl, isDirectRun, withSite } from './browser.mjs'
+import { countBatches, detectWebgl, isDirectRun, withSite } from './browser.mjs'
 
 async function scrollScene(browser, base, scene) {
   const phone={width:390,height:700,isMobile:true,hasTouch:true,deviceScaleFactor:3}
@@ -8,6 +8,7 @@ async function scrollScene(browser, base, scene) {
   const page=await context.newPage()
   await page.setViewport(phone)
   await setClock(page,scene)
+  await countBatches(page)
   await page.evaluateOnNewDocument(()=>{
     const proto=WebGL2RenderingContext.prototype
     const draw=proto.drawArrays

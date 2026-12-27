@@ -6,12 +6,11 @@ What the Pier 1 model is built from, which published practice it follows, and wh
 
 | What | Source | Used for |
 | --- | --- | --- |
-| Building shapes and heights | [NYC 3-D Building Model](https://data.cityofnewyork.us/d/tnru-abg2), community districts 1 and 3 | 1,078 of 1,241 buildings, with setbacks and roof forms |
-| Remaining buildings | [NYC Building Footprints](https://data.cityofnewyork.us/d/5zhs-2jue) and [OpenStreetMap](https://www.openstreetmap.org/copyright) building parts | 118 and 45 buildings, mostly newer towers and the Brooklyn bank |
+| Building shapes and heights | [NYC 3-D Building Model](https://data.cityofnewyork.us/d/tnru-abg2), community districts 1 and 3 | Most of the 966 buildings, with setbacks and roof forms |
+| Remaining buildings | [NYC Building Footprints](https://data.cityofnewyork.us/d/5zhs-2jue) and [OpenStreetMap](https://www.openstreetmap.org/copyright) building parts | The rest, mostly newer towers |
 | Streets, piers, parks, elevated decks | NYC planimetric database on [NYC Open Data](https://opendata.cityofnewyork.us/) | Ground, quays, the FDR Drive viaduct |
-| Trees | NYC Forestry Tree Points | 1,594 trees, sized by trunk diameter |
+| Trees | NYC Forestry Tree Points | 1,313 trees, sized by trunk diameter |
 | Lanes, turns, signals, speed limits | OpenStreetMap, checked against the [NYC Street Centerline](https://data.cityofnewyork.us/d/inkn-q76z) | Car traffic and road markings |
-| Jersey City | OpenStreetMap outlines and heights | Plain blocks across the Hudson |
 
 One-way directions agree with the city centreline on 829 of 833 compared segments. The city file still lists 25 mph downtown. The model uses OpenStreetMap's limits because the [20 mph zone south of Canal Street](https://tribecacitizen.com/2026/06/17/icymi-the-speed-limit-is-now-20-mph/) has since taken effect. OpenStreetMap's height for 30 Hudson Street is wrong, so the bake uses the [published height](https://en.wikipedia.org/wiki/List_of_tallest_buildings_in_Jersey_City).
 
@@ -20,8 +19,16 @@ One-way directions agree with the city centreline on 829 of 833 compared segment
 - **Surfaces.** Metal and roughness shading with a GGX highlight, following [Filament's reference](https://google.github.io/filament/Filament.html). Uncoated dielectrics reflect 4 per cent head on, from [F0 = ((n−1)/(n+1))²](https://www.graphics.cornell.edu/~westin/misc/fresnel.html) at an index of 1.5. Coated curtain wall is set higher by decade. The reflectance rises toward grazing angles with Schlick's approximation.
 - **Small highlights.** Car bodies widen their highlight by the change of the normal across a pixel, the [Tokuyoshi and Kaplanyan method](https://google.github.io/filament/Filament.html) Filament also uses. Without it, small curved bodies sparkle as they move.
 - **Rooms behind glass.** [Interior mapping](https://www.gamedeveloper.com/programming/interior-mapping-rendering-real-rooms-without-geometry): the shader intersects the view ray with walls, floor and ceiling. No room geometry is stored.
-- **Reflections.** Each pane marches a height map of the real city, then falls back to the sky and the Brooklyn shore.
+- **Reflections.** Each pane marches a height map of the real city, then falls back to the sky and the river.
 - **Start-up.** All programs start compiling before the first status query, as [MDN advises](https://developer.mozilla.org/en-US/docs/Web/API/WebGL_API/WebGL_best_practices). That cut a cold first draw by about 16 per cent.
+
+## Drawing only what is in view
+
+`src/visibility.ts` follows the usual order in games: cheap tests on groups of objects first, then finer ones on what is left.
+
+- **View frustum culling** compares each tile's bounding box with the sides of the view, using only the corner furthest inward along each side. See [Geometry Culling in 3D Engines](https://www.gamedev.net/tutorials/_/technical/graphics-programming-and-theory/geometry-culling-in-3d-engines-r1212/).
+- **Occlusion culling** skips what nearer buildings hide. A city seen from the street suits an occlusion horizon, which keeps the steepest blocked sight line in each direction. The roof plan is shrunk by a cell on every side, so gaps between marched directions cannot hide anything visible.
+- **Sleeping streets** apply the same test to the simulation. Cars stop being computed out of view, as crowds and traffic do in open-world games.
 
 ## Street traffic
 
@@ -30,6 +37,7 @@ Cars are simulated. No public feed reports individual vehicles. `src/cars.ts` us
 - Corners are taken at up to 2.2 m/s² sideways. The rear axle trails the front, so buses swing wide. Bodies dive under braking and lean in bends.
 - Signals run a 90 second cycle, within the [60, 90 or 120 seconds](https://www.nyc.gov/html/dot/downloads/pdf/barnes-dance-study-sept2017.pdf) the city uses, offset along each street. Actual signal timings are not public, so phases will not match the street.
 - Cars yield to larger roads and do not enter a junction they cannot clear. They do not change lanes.
+- Only streets within 45 metres of the view are simulated. Traffic enters where they begin and leaves where they end, at the density of the hour.
 - Volume follows the hour with a typical two-peak day. It is not a live count.
 - Broken lane lines are 10 ft long with 30 ft gaps ([MUTCD part 3](https://mutcd.fhwa.dot.gov/pdfs/11th_Edition/part3.pdf)). Crosswalk positions come from the junctions, not from a survey.
 
@@ -43,5 +51,6 @@ Dragging, pinching and double-tapping all have buttons that do the same job, as 
 
 - Façades follow the building's era, material and known landmarks. Window counts, ground-floor shops and interiors are not copies of the real ones.
 - The ground is flat. Real streets rise about 10 metres inland, so ramps and bridge approaches are simplified.
-- Boats, trees and cars are generic models. Jersey City is massing only.
+- Boats, trees and cars are generic models.
+- Only Manhattan is modelled. Brooklyn, Governors Island and New Jersey are open water, and both bridges end in their Brooklyn anchorages.
 - Only NYC Ferry publishes live boat positions. The Staten Island Ferry and private boats are missing.
