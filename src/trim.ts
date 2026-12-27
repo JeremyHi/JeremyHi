@@ -1,4 +1,4 @@
-import type {CityModel} from './shells.ts'
+import {wallStreetPanes,type CityModel} from './shells.ts'
 
 type Block=(x:number,z:number,y:number,w:number,d:number,h:number,a:number,kind:number,id:number,tile:number,close:boolean)=>void
 
@@ -30,7 +30,7 @@ export function trim(model:CityModel,block:Block){
       }
       // At street level follow the double-width shop bays of elevation().
       // The narrow projecting base, piers and lintel frame the recessed glass.
-      const bays=Math.round(width/pitch)
+      const bays=bin===1000868?wallStreetPanes(width):Math.round(width/pitch)
       if(shop){
         if(low!==0||width<6||top<7)continue
         const stone=bin===1000865
@@ -52,16 +52,16 @@ export function trim(model:CityModel,block:Block){
       const start=Math.max(6.5,base/10+storey/1000)
       // Match the integer pane count in shells.ts. Recess the back of the
       // profile into the glass by 5 cm. No need to assume a winding order.
-      const projection=glass?.42:.48
+      const projection=.48
       const normal=Math.sign((X-x/10)*dz-(Z-z/10)*dx)
       const offset=normal*(projection-.05)/2
       const c=Math.cos(angle),s=Math.sin(angle)
       const at=(u:number,y:number,w:number,d:number,h:number)=>
         block(X+c*u+s*offset,Z+s*u-c*offset,y,w,d,h,angle,15,id,glass?39:50,true)
-      // 111 Wall has a primary aluminium blade every three panes. At
+      // 111 Wall has a primary aluminium blade every four panes. At
       // 4 New York Plaza the solid pier between every bay projects.
-      for(let j=glass?3:1;j<bays;j+=glass?3:1)
-        at(width*(j/bays-.5),start,glass?.21:width/bays*.36,projection+.05,top-.48)
+      for(let j=glass?4:1;j<bays;j+=glass?4:1)
+        at(width*(j/bays-.5),start,glass?.94:width/bays*.36,projection+.05,top-.48)
       at(0,top-.48,width-.04,projection+.17,top+.07)
       at(0,start-.34,width-.04,projection+.27,start)
     }

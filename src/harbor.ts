@@ -414,13 +414,23 @@ void main(){
   vec3 col=vec3(0.),glow=vec3(0.);
   if(wallKind){
     if(k==11.)tile=42.;
-    Style s=style(tile,id);
+    // Surveyed 111 Wall uses continuous aluminium strips between
+    // floors. The plant band and crown have no occupiable rooms.
+    bool eleven=k==3.&&tile>=100.;
+    Style s=style(eleven?39.:tile,id);
     vec2 grid=k==14.?wallUV:bays;
     if(k==11.)grid=vec2(run/2.1,(y-5.)/5.5);
     float drop=219.-y;
     bool water=tile==37.||tile==38.||(k<3.5&&(tile==2.));
     if(water)grid=vec2(clamp(wallUV.x,0.,1.)*(tile==37.?49.:70.),(y-219.+10.92)/3.7338+80.);
-    if(water&&drop<10.92){
+    if(eleven&&(y>96.1||(y>41.8&&y<50.16))){
+      vec2 panel=vec2(grid.x*2.,y/.28);
+      vec2 footprint=max(fwidth(panel),vec2(.001));
+      float seam=span(panel.x,0.,.065,footprint.x);
+      float vent=span(panel.y,0.,.36,footprint.y);
+      vec3 screen=vec3(.35,.32,.27)*(1.-.22*seam-.36*vent);
+      col=opaque(y>96.1?screen*.53:screen,n,V,.52,.3,light,y);
+    }else if(water&&drop<10.92){
       // Mechanical louvres between the header and the coping.
       float slat=mix(.5,fract(y/.23),1.-smoothstep(.3,1.,fwidth(y/.23)));
       vec3 albedo=drop>3.16&&drop<8.9?vec3(.035,.038,.045)*(.6+.8*slat):vec3(.50,.46,.40);
@@ -470,7 +480,7 @@ void main(){
       if(tile==48.||tile==47.)albedo=vec3(.42,.36,.335);
       if(tile==39.){
         // Satin aluminium on the narrow vertical blades at 111 Wall.
-        albedo=vec3(.33,.345,.365);layer=4.;metal=.62;strength=.12;rough=.42;
+        albedo=vec3(.46,.408,.336);layer=4.;metal=.24;strength=.12;rough=.48;
       }
       if(tile==60.||tile==59.)albedo=vec3(.42,.39,.34);
       if(tile==51.&&k!=12.){layer=1.;size=2.6;}else size=6.;

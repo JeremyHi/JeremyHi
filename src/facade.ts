@@ -83,7 +83,7 @@ Style style(float tile,float id){
     s.wall=vec3(.040,.043,.050);s.glass=vec3(.56,.62,.70);s.coat=.12;s.frame=vec3(.055,.056,.06);
     s.fin=.09;s.aperture=vec2(.95,.70);
   }
-  if(tile==39.){s.wall=vec3(.20,.205,.21);s.curtain=0.;s.aperture=vec2(.95,.66);s.recess=.12;
+  if(tile==39.){s.wall=vec3(.40,.36,.295);s.curtain=0.;s.aperture=vec2(.96,.70);s.recess=.12;
     s.glass=vec3(.56,.62,.60);s.coat=.11;s.fin=.06;s.frame=vec3(.10);}
   if(tile==48.){s.glass=vec3(.44,.64,.86);s.coat=.20;s.wall=vec3(.03,.05,.08);s.fin=.05;s.aperture=vec2(.96,.72);}
   if(tile==52.||tile==53.||tile==54.||tile==31.||tile==32.){ // 180 Maiden Lane

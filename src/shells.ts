@@ -9,6 +9,10 @@ export type CityModel={shells:Shell[],styles:number[][],ground:Ground,sky?:strin
 // Façade tiles from this number on index the table of surveyed styles.
 export const surveyed=100
 
+// The east-river elevation of 111 Wall shows nine four-pane bays over
+// 66 metres. Round split returns to whole bays before adding the trim.
+export const wallStreetPanes=(width:number)=>4*Math.max(1,Math.round(width/7.35))
+
 const roofKinds=[4,8,50,20,15]
 export function shells(model:CityModel){
   let count=0
@@ -73,13 +77,13 @@ export function shells(model:CityModel){
         lo=Math.min(lo,u);hi=Math.max(hi,u);low=Math.min(low,Y(k));high=Math.max(high,Y(k))
       }
       const width=hi-lo,above=low>roof/10-.6
-      const kind=above?crown:2
+      const kind=above?crown:bin===1000868&&width>8&&low===0?3:2
       // Whole bays meet at the corners. Returns too narrow for one stay solid.
-      const columns=kind===4||width<style[15]*.62||high-low<1.7||(above&&high-low<5)?0:Math.max(1,Math.round(width/style[15]))
+      const columns=kind===4||width<style[15]*.62||high-low<1.7||(above&&high-low<5)?0:kind===3?wallStreetPanes(width):Math.max(1,Math.round(width/style[15]))
       const angle=Math.atan2(nx,-nz)
       for(const k of face){
         const u=(-X(k)*nz+Z(k)*nx-lo)/Math.max(width,.01),y=Y(k)
-        put(X(k),y,Z(k),angle,kind,id,tile,access(k),columns?u*columns:0,level(y))
+        put(X(k),y,Z(k),angle,kind,id,tile,access(k),columns?u*columns:0,kind===3?y/4.18:level(y))
       }
     }
     surface++

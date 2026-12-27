@@ -81,7 +81,7 @@ let inverted=0
 for(const mesh of [near]){
   const facing=new Map()
   for(let i=0;i<mesh.length;i+=3*stride){
-    if(mesh[i+6]!==2)continue
+    if(mesh[i+6]!==2&&mesh[i+6]!==3)continue
     const s=shells[mesh[i+8]-surveyed]
     const mean=k=>(mesh[i+k]+mesh[i+stride+k]+mesh[i+2*stride+k])/3
     const [a,b]=[1,2].map(j=>[0,1,2].map(k=>mesh[i+j*stride+k]-mesh[i+k]))
@@ -94,6 +94,11 @@ for(const mesh of [near]){
   for(const sum of facing.values())if(sum<0)inverted++
 }
 assert.ok(inverted<=2,inverted+' buildings face inward')
+
+// Nine four-pane bays along the full river elevation of 111 Wall.
+let panes=0
+for(let i=0;i<near.length;i+=stride)if(near[i+6]===3)panes=Math.max(panes,near[i+10])
+assert.equal(panes,36)
 
 // The packed vertex keeps kinds, tiles and seeds exact. The shader compares them.
 const packed=pack([landmarks,near]),bytes=new Uint8Array(packed),words=new Uint16Array(packed)
