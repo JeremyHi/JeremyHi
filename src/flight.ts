@@ -184,7 +184,7 @@ function render(){
   const w=canvas.clientWidth,h=canvas.clientHeight
   if(!w||!h)return
   const pixels=viewer?.open?(dense&&(!viewer.moving||viewer.paused)?(w<=760?2400000:5200000):w<=760?720000:1600000):(w<=760?4200000:12600000)
-  const ratio=Math.min(devicePixelRatio,3,Math.sqrt(pixels/(w*h)))
+  const ratio=Math.min(devicePixelRatio,3,Math.sqrt(pixels*(gpu.software?.2:1)/(w*h)))
   const W=Math.round(w*ratio),H=Math.round(h*ratio)
   const line=Math.round(h*Number(getComputedStyle(canvas).getPropertyValue('--shore-ratio')))
   const focal=line*1.26
