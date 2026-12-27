@@ -2,7 +2,7 @@ import {vesselPass} from './vessel-pass'
 import type {Vehicle} from './traffic'
 import type {Crop} from './zoom'
 import {city,stride} from './city'
-import {screen,project,shadow,building,sky,finish} from './harbor'
+import {screen,project,shadow,building,sky,finish,planVertex,planFragment,planSize} from './harbor'
 
 export function renderer(gl:WebGL2RenderingContext,rows:number[][]){
   const full=[0,0,1,1]
@@ -23,18 +23,19 @@ export function renderer(gl:WebGL2RenderingContext,rows:number[][]){
   function program(v:string,f:string){
     const p=link(v,f)
     const camera=gl.getUniformLocation(p,'camera'),sun=gl.getUniformLocation(p,'sun')
-    const atlas=gl.getUniformLocation(p,'useDetail')
     const clock=gl.getUniformLocation(p,'waveTime'),rooms=gl.getUniformLocation(p,'roomTime')
     const crop=gl.getUniformLocation(p,'region'),size=gl.getUniformLocation(p,'skySize')
     gl.useProgram(p)
     gl.uniform1i(gl.getUniformLocation(p,'occluders'),1)
-    gl.uniform1i(gl.getUniformLocation(p,'stone'),2)
-    gl.uniform1i(gl.getUniformLocation(p,'office'),3)
+    gl.uniform1i(gl.getUniformLocation(p,'scan'),2)
+    gl.uniform1i(gl.getUniformLocation(p,'bump'),3)
     gl.uniform1i(gl.getUniformLocation(p,'clouds'),4)
-    gl.uniform1i(gl.getUniformLocation(p,'detailMap'),5)
+    gl.uniform1i(gl.getUniformLocation(p,'sharp'),5)
+    gl.uniform1i(gl.getUniformLocation(p,'plan'),8)
+    gl.uniform1i(gl.getUniformLocation(p,'planColor'),9)
+    gl.uniform1i(gl.getUniformLocation(p,'marches'),innerWidth>760?30:18)
     return (view:number[],light:number[],seconds=0,region=full)=>{
       gl.useProgram(p)
-      if(atlas)gl.uniform1i(atlas,+(region!==full&&hasDetail))
       if(crop)gl.uniform4fv(crop,region)
       if(size)gl.uniform2f(size,cw,ch)
       gl.uniform4fv(camera,view)
@@ -47,7 +48,9 @@ export function renderer(gl:WebGL2RenderingContext,rows:number[][]){
   const depthOnly=`#version 300 es
     precision highp float;
     void main(){}`
-  const cast=program(shadow,depthOnly),surface=program(project,depthOnly)
+  const castProgram=link(shadow,depthOnly),surface=program(project,depthOnly)
+  const survey=link(planVertex,planFragment)
+  const near=gl.getUniformLocation(castProgram,'near'),castSun=gl.getUniformLocation(castProgram,'sun')
   const mesh=city(rows)
   gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer())
   gl.bufferData(gl.ARRAY_BUFFER,mesh,gl.STATIC_DRAW)
@@ -66,30 +69,37 @@ export function renderer(gl:WebGL2RenderingContext,rows:number[][]){
     for(const axis of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(tex,axis,gl.CLAMP_TO_EDGE)
     return map
   }
-  // One texel is sufficient for inactive samplers. In particular, a visit at
-  // noon doesn't allocate or fetch an entire night texture (and vice versa).
+  // The sky and river store independent scalar masks. The façade scans hold
+  // eight 512px layers: relative colour on the left, relief on the right.
+  const stack=gl.TEXTURE_2D_ARRAY,cell=512
   const materials=new Map<number,WebGLTexture>()
-  let hasDetail=false
-  function upload(unit:number,image?:ImageBitmap){
-    if(unit===5)hasDetail=!!image
-    const old=materials.get(unit)
-    if(old)gl.deleteTexture(old)
-    materials.set(unit,texture(unit))
-    if(image){
-      // Filter wall albedo and night radiance in linear light. The sky and
-      // river store independent scalar masks rather than display colors.
-      const format=unit===4?gl.RGBA8:gl.SRGB8_ALPHA8
-      gl.texStorage2D(tex,Math.floor(Math.log2(image.width))+1,format,image.width,image.height)
+  async function upload(unit:number,image:ImageBitmap){
+    if(unit===4){
+      const old=materials.get(unit)
+      if(old)gl.deleteTexture(old)
+      materials.set(unit,texture(unit))
+      gl.texStorage2D(tex,Math.floor(Math.log2(image.width))+1,gl.RGBA8,image.width,image.height)
       gl.texSubImage2D(tex,0,0,0,gl.RGBA,gl.UNSIGNED_BYTE,image)
       gl.texParameteri(tex,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
       if(ext)gl.texParameterf(tex,ext.TEXTURE_MAX_ANISOTROPY_EXT,anisotropy)
       gl.generateMipmap(tex)
-    }else gl.texStorage2D(tex,1,gl.RGBA8,1,1)
+      gl.activeTexture(gl.TEXTURE0)
+      return
+    }
+    const layers=image.height/cell
+    const halves=await Promise.all([0,1].map(i=>createImageBitmap(image,i*cell,0,cell,image.height)))
+    for(const [i,half] of halves.entries()){
+      gl.activeTexture(gl.TEXTURE2+i)
+      gl.bindTexture(stack,gl.createTexture())
+      gl.texStorage3D(stack,10,gl.RGBA8,cell,cell,layers)
+      gl.texSubImage3D(stack,0,0,0,0,cell,cell,layers,gl.RGBA,gl.UNSIGNED_BYTE,half)
+      gl.texParameteri(stack,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
+      if(ext)gl.texParameterf(stack,ext.TEXTURE_MAX_ANISOTROPY_EXT,anisotropy)
+      gl.generateMipmap(stack)
+      half.close()
+    }
     gl.activeTexture(gl.TEXTURE0)
   }
-  upload(2)
-  upload(3)
-  upload(5)
   function framebuffer(){
     const frame=gl.createFramebuffer()!
     gl.bindFramebuffer(gl.FRAMEBUFFER,frame)
@@ -98,19 +108,46 @@ export function renderer(gl:WebGL2RenderingContext,rows:number[][]){
   function validate(){
     if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('Incomplete skyline framebuffer')
   }
-  const shadows=framebuffer()
-  const shadowSize=innerWidth>760?4096:2048
-  const shadowMap=texture(1)
-  gl.texStorage2D(tex,1,gl.DEPTH_COMPONENT24,shadowSize,shadowSize)
-  gl.texParameteri(tex,gl.TEXTURE_MIN_FILTER,gl.LINEAR)
-  gl.texParameteri(tex,gl.TEXTURE_COMPARE_MODE,gl.COMPARE_REF_TO_TEXTURE)
-  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,tex,shadowMap,0)
-  gl.drawBuffers([gl.NONE])
-  gl.readBuffer(gl.NONE)
-  validate()
+  const desktop=innerWidth>760
+  // Unit 1 covers the city and river, unit 5 the waterfront blocks.
+  const shadows=([[1,desktop?2048:1024],[5,desktop?4096:2048]] as const).map(([unit,size])=>{
+    const frame=framebuffer(),map=texture(unit)
+    gl.texStorage2D(tex,1,gl.DEPTH_COMPONENT24,size,size)
+    gl.texParameteri(tex,gl.TEXTURE_MIN_FILTER,gl.LINEAR)
+    gl.texParameteri(tex,gl.TEXTURE_COMPARE_MODE,gl.COMPARE_REF_TO_TEXTURE)
+    gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,tex,map,0)
+    gl.drawBuffers([gl.NONE])
+    gl.readBuffer(gl.NONE)
+    validate()
+    return {frame,size}
+  })
+  // Roof heights and wall tints seen from above. Drawn once and marched by
+  // every reflective pane, so the glass shows its real neighbours.
+  {
+    const frame=framebuffer(),[w,h]=planSize
+    const heights=texture(8)
+    gl.texStorage2D(tex,1,gl.DEPTH_COMPONENT24,w,h)
+    gl.texParameteri(tex,gl.TEXTURE_MIN_FILTER,gl.NEAREST)
+    gl.texParameteri(tex,gl.TEXTURE_MAG_FILTER,gl.NEAREST)
+    gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,tex,heights,0)
+    const tints=texture(9)
+    gl.texStorage2D(tex,1,gl.RGBA8,w,h)
+    gl.texParameteri(tex,gl.TEXTURE_MIN_FILTER,gl.NEAREST)
+    gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,tex,tints,0)
+    validate()
+    gl.viewport(0,0,w,h)
+    gl.enable(gl.DEPTH_TEST)
+    gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
+    gl.useProgram(survey)
+    gl.drawArrays(gl.TRIANGLES,0,mesh.length/stride)
+    gl.disable(gl.DEPTH_TEST)
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null)
+    gl.deleteFramebuffer(frame)
+    gl.activeTexture(gl.TEXTURE0)
+  }
 
   // Keep the same Z buffer for the moving pass. Towers and bridge cables
-  // can obscure aircraft without redrawing the 775 buildings each frame.
+  // can obscure aircraft without redrawing the city each frame.
   const cityFrame=framebuffer(),depth=texture(6)
   gl.texParameteri(tex,gl.TEXTURE_MIN_FILTER,gl.NEAREST)
   gl.texParameteri(tex,gl.TEXTURE_MAG_FILTER,gl.NEAREST)
@@ -146,19 +183,23 @@ export function renderer(gl:WebGL2RenderingContext,rows:number[][]){
     const {width,height}=gl.canvas
     const bottom=Math.round(height*view[3])
     if(light[0]>0&&previousLight!==light){
-      gl.bindFramebuffer(gl.FRAMEBUFFER,shadows)
-      gl.viewport(0,0,shadowSize,shadowSize)
       gl.enable(gl.DEPTH_TEST)
-      gl.clear(gl.DEPTH_BUFFER_BIT)
-      cast(view,light)
-      gl.drawArrays(gl.TRIANGLES,0,mesh.length/stride)
+      gl.useProgram(castProgram)
+      gl.uniform4fv(castSun,light)
+      for(const [i,{frame,size}] of shadows.entries()){
+        gl.bindFramebuffer(gl.FRAMEBUFFER,frame)
+        gl.viewport(0,0,size,size)
+        gl.clear(gl.DEPTH_BUFFER_BIT)
+        gl.uniform1i(near,i)
+        gl.drawArrays(gl.TRIANGLES,0,mesh.length/stride)
+      }
       gl.disable(gl.DEPTH_TEST)
     }
     previousLight=light
     roomTime=Math.floor(Date.now()/15000)*15%86400
     // Resolve the detailed skyline independently of the water. Keep the
     // resulting mip chain available for rough reflections in the final pass.
-    const pixels=shadowSize===4096?15500000:7200000
+    const pixels=desktop?15500000:7200000
     const scale=Math.min(2,Math.sqrt(pixels/(width*(height-bottom))),maxSize/Math.max(width,height-bottom))
     const W=Math.floor(width*scale),H=Math.floor((height-bottom)*scale)
     gl.bindFramebuffer(gl.FRAMEBUFFER,cityFrame)

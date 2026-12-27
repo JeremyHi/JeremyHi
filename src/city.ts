@@ -1,13 +1,14 @@
 // East, elevation and north in metres relative to Pier 1. Keep the material
 // selection constant per face. Every wall has its own unwrapped coordinates.
+import {waterfront} from './waterfront.ts'
 export const stride=12
 const landmarkMaterials:Record<number,number>={
   1000005:0,1000006:44,1083346:37,1000867:48,1000868:39,
-  1000830:49,1000871:30,1000874:52,1001007:51,1001004:50,
-  1001018:5,1090257:55,1088795:15,1088797:35,1001162:40,
-  1090562:57,1087485:58,1001677:19,1001389:41,1087763:18,
-  1090115:16,1089428:15,1001021:19,1001137:56,1001394:11,
-  1083349:61,1083350:61,1001674:26
+  1001018:63,1000830:49,1000871:30,1000874:52,1001007:51,1001004:50,
+  1090257:55,1088795:15,1088797:35,1001162:40,
+  1090562:57,1087485:58,1001677:49,1001389:41,1087763:18,
+  1090115:16,1089428:15,1001021:19,1001137:56,1001394:49,
+  1087760:60,1087583:60,1087761:60,1075697:60,1091031:60,1087301:60,1083349:61,1083350:61,1001674:26
 }
 // Material, then face index around the footprint, then return elevation.
 const returns:Record<number,Record<number,number>>={0:{2:43},37:{0:38},41:{3:62},44:{0:45},60:{0:59}}
@@ -42,7 +43,7 @@ export function city(rows:number[][]) {
     const pitch=tile===39?4.25/3:tile===0||tile===43?3.05:
       tile===44||tile===45?2.82:tile===47?1.52:tile===48?1.43:
       tile===61?3.18:tile===60||tile===59?2.25:
-      [5,6,8,11,20,25,26,30,36,40,49,51,56,62].includes(tile)?
+      [5,6,8,11,20,25,26,30,36,40,49,51,56,62,63].includes(tile)?
         2.4+id%1*.86:1.33+id%1*.58
     return Math.max(1,Math.round(width/pitch))
   }
@@ -73,12 +74,19 @@ export function city(rows:number[][]) {
       vertices.push(end?X:x,y,end?Z:z,u,v,normal,kind,id,side,access?.[i]??1,end?columns:0,y*levels)
     }
   }
-  function block(x:number,z:number,y:number,w:number,d:number,h:number,a:number,kind:number,id:number){
+  function block(x:number,z:number,y:number,w:number,d:number,h:number,a:number,kind:number,id:number,tile?:number){
+    const outer=material
+    if(tile!==undefined)material=tile
     const c=Math.cos(a),s=Math.sin(a)
     const X=[-1,1,1,-1].map((u,i)=>x+(u*w*c-(i<2?-1:1)*d*s)/2)
     const Z=[-1,1,1,-1].map((u,i)=>z+(u*w*s+(i<2?-1:1)*d*c)/2)
     for(let i=0;i<4;i++)wall(X[i],Z[i],y,X[(i+1)%4],Z[(i+1)%4],h,kind,id,h,i)
-    for(const i of [0,1,2,0,2,3])vertices.push(X[i],h,Z[i],0,0,0,4,id,0,1,0,0)
+    // Trim keeps its own finish on top. Everything else ends in roofing.
+    const top=kind>=8&&kind!==11&&kind!==13?kind:4
+    for(const i of [0,1,2,0,2,3])vertices.push(X[i],h,Z[i],0,0,0,top,id,material,1,0,0)
+    // The camera looks up at every overhang, so close it from below.
+    if(y>5&&Math.min(w,d)>.6)for(const i of [0,2,1,0,3,2])vertices.push(X[i],y,Z[i],0,0,0,17,id,material,.45,0,0)
+    material=outer
   }
   for(const row of rows){
     const [bin,x,z,height,width,depth,angle,year,base]=row
@@ -123,7 +131,7 @@ export function city(rows:number[][]) {
           continue
         }
         const n=face===(pine?1:2)?cols:Math.max(2,Math.round(length/2.9))
-        const pitch=(length-1.1)/n, rise=(t-b)/floors
+        const pitch=(length-1.1)/n, rise=(t-b-(pine?0:.85))/floors
         const inset=pine?.34:.27
         // Texture coordinates on the pane count bays and storeys.
         function strip(l:number,r:number,L:number,R:number,y:number,Y:number,k:number){
@@ -224,7 +232,7 @@ export function city(rows:number[][]) {
           vertices.push(...(low?ring(j,45,57):ring(j,32,417)),(j-i)*.5,low,a+(i+1)*Math.PI/4+Math.PI/2,3,id,34,1,(j-i)*20,low?0:87)
         }
       }
-      tower(416,420,.66,4)
+      tower(416,420,.5,4)
       tower(420,429,.36,4)
       // One WTC. Sweep the communications rings, stepped antenna and
       // beacon around one axis, with a separate normal on every facet.
@@ -314,7 +322,7 @@ export function city(rows:number[][]) {
         wall(x+dx*R,z+dz*R,0,x+ex*R,z+ez*R,h,2,id)
         // Close all eight roof sectors and project the parapet over the glass.
         for(const [X,Z] of [[x,z],[x+dx*R,z+dz*R],[x+ex*R,z+ez*R]])
-          vertices.push(X,h,Z,0,0,0,4,id,0,1,0,0)
+          vertices.push(X,h,Z,0,0,0,4,id,material,1,0,0)
         const radial=(r+s)/2
         const pier=(offset:number,bottom:number,span:number,top:number,dist:number,kind:number)=>
           block(x+Math.cos(radial)*dist-Math.sin(radial)*offset,
@@ -381,7 +389,7 @@ export function city(rows:number[][]) {
     }
     if(bin===1001004){
       // 60 Wall: paired corner bays flank a continuous recessed curtain wall.
-      tower(0,h-20,.94,19)
+      tower(0,h-20,.94,2)
       for(const i of [-9,-7,-5,-3,3,5,7,9]){
         bay(i*width*.046,depth*.47,0,.79,.96,h-20,15)
         bay(-width*.47,i*depth*.046,0,.96,.79,h-20,15)
@@ -404,7 +412,6 @@ export function city(rows:number[][]) {
       }
       tower(h,h+2,.42,13)
       for(const u of [-6,6])plant(u,0,h+2)
-      tower(h+2,h+9,.033,8)
       continue
     }
     if(bin===1000871){
@@ -497,7 +504,7 @@ export function city(rows:number[][]) {
     if(bin===1087485){
       // Contiguous stainless steel folds. Keep the texture continuous even
       // where the local surface normal turns sharply towards the sky.
-      const folds=16,bands=22
+      const folds=44,bands=30
       for(let side=0;side<4;side++){
         const r=a+side*Math.PI/2,c=Math.cos(r),s=Math.sin(r)
         const point=(u:number,v:number)=>{
@@ -559,11 +566,12 @@ export function city(rows:number[][]) {
     // Pre-triangulated roofs leave all interior rings open.
     for(let i=points+start*2;i<row.length;i++){
       const j=row[i]
-      vertices.push(east(j),top,north(j),0,0,0,4,id,0,1,0,0)
+      vertices.push(east(j),top,north(j),0,0,0,4,id,material,1,0,0)
     }
     // Place setbacks and plant inside the largest tested rectangle of
     // solid roof. Retain the original random draw order across buildings.
     const cap=(b:number,t:number,k:number,part:number)=>bay(u,v,b,w*k,d*k,t,part)
+    const cap2=(U:number,V:number,b:number,W:number,D:number,t:number)=>bay(u+U,v+V,b,W,D,t,8)
     if(stepped){
       cap(top,h*.73,.81,0)
       cap(h*.73,h*.92,.58,0)
@@ -572,7 +580,26 @@ export function city(rows:number[][]) {
       if(h>180){
         const copper=bin===1001018
         const rise=copper?2.3:1.6
-        for(let i=0;i<10;i++)cap(h+i*rise,h+(i+1)*rise,.31-i*.028,copper?8:12)
+        const base=copper?.40:.31,point=copper?.045:.03
+        for(let i=0;i<4;i++){
+          const corner=(j:number,k:number)=>{
+            const U=u+(j===1||j===2?1:-1)*w*k/2,V=v+(j<2?-1:1)*d*k/2
+            return [x+U*Math.cos(a)-V*Math.sin(a),z+U*Math.sin(a)+V*Math.cos(a)]
+          }
+          for(const j of [0,1,2,0,2,3]){
+            const [X,Z]=corner(j===1||j===2?(i+1)%4:i,j<2?base:point)
+            vertices.push(X,j<2?h:h+rise*10,Z,0,0,a+i*Math.PI/2,copper?8:15,id,material,1,0,0)
+          }
+        }
+        if(copper){
+          // Dormers on each slope and the glazed lantern under the spire.
+          for(const side of [-1,1])for(const e of [-.09,.09]){
+            cap2(side*w*.155,e*d,h+2.2,1.6,1.5,h+5.4)
+            cap2(e*w,side*d*.155,h+2.2,1.5,1.6,h+5.4)
+          }
+          cap(h+rise*10,h+rise*10+2.6,.055,18)
+          cap(h+rise*10+2.6,h+rise*10+4.2,.04,8)
+        }
         cap(h+rise*10,h+rise*10+11,.019,6)
       }
     }else if(h>80)cap(h,h+2,.68,4)
@@ -601,20 +628,8 @@ export function city(rows:number[][]) {
     material=8
     block(x,z,-12,38,16+random()*19,roof,0,0,i)
   }
-  // Manhattan esplanade, roadway and pier lights.
-  const shore=[[-1320,-98],[-1130,-38],[-994,61],[-780,243],[-610,382],[-466,531],[-330,705],[-187,995],[120,1550]]
-  for(let j=1;j<shore.length;j++){
-    const [x,z]=shore[j-1],[X,Z]=shore[j], n=Math.ceil(Math.hypot(X-x,Z-z)/8)
-    wall(x+8,z-8,-10,X+8,Z-8,16,9,0)
-    for(let i=0;i<n;i++){
-      const u=x+(X-x)*i/n,v=z+(Z-z)*i/n
-      if(i%3===1)block(u+10,v-10,3,1+random()*2,1,4,0,random()<.8?5:7,2)
-      if(i%3===0){
-        block(u+9,v-9,10,.3,.3,16,0,4,2)
-        block(u+9,v-9,16,1.6,1,17,0,5,2)
-      }
-    }
-  }
+  material=0
+  waterfront(vertices,block)
   // Suspension bridge in deck coordinates. Build continuous inclined
   // segments rather than horizontal steps along each cable.
   const point=(t:number,u=0)=>[-383+.77*t+.638*u,754-.638*t+.77*u]
@@ -658,7 +673,7 @@ export function city(rows:number[][]) {
       beam(t,u,83.2,8,5,83.6,5)
     }
     beam(t,0,82,.5,.5,94)
-    beam(t+2,0,90,4,.25,93,7)
+    beam(t+1.6,0,91.6,3,.12,93.6,24)
   }
   const cable=(t:number)=>t<0?36+43*((t+345)/345)**2:42+37*((t-243)/243)**2
   for(let t=-345;t<510;t+=5){
@@ -670,7 +685,7 @@ export function city(rows:number[][]) {
       ribbon(t,u,37,t+5,37,.35)
       ribbon(t,u,35,t+2.5,37,.3)
       ribbon(t+2.5,u,37,t+5,35,.3)
-      if(t%15===0)beam(t,u,cable(t)+.74,1.2,1.2,cable(t)+1.94,5)
+      if(t%15===0)beam(t,u,cable(t)+.74,.55,.55,cable(t)+1.35,5)
     }
     if(t%10===0)beam(t,-13,37,1.6,1,38,5)
   }

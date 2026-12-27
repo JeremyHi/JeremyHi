@@ -13,7 +13,7 @@ try{
   await reader.setRequestInterception(true)
   const held=[]
   reader.on('request',r=>{
-    if(/\/maps\/(pier\.|walls|clouds|windows)/.test(r.url()))held.push(r)
+    if(/\/maps\/(pier\.|clouds|materials)/.test(r.url()))held.push(r)
     else r.continue()
   })
   await reader.goto(url,{waitUntil:'domcontentloaded'})

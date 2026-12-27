@@ -66,7 +66,16 @@ for(let i=0;i<mesh.length;i+=stride*3){
 }
 assert.equal(panes.get(30),16,'two visible walls on each of eight 120 Wall tiers')
 assert.equal(panes.get(51),7,'seven 70 Pine tiers')
-assert(mesh.length/(stride*3)<80000,'review the Pier 1 geometry budget')
+assert(mesh.length/(stride*3)<150000,'review the Pier 1 geometry budget')
+
+// Overhangs are seen from the river, so every projecting volume needs an
+// underside. Foliage stays opaque geometry for the depth and shadow passes.
+const counts=new Map()
+for(let i=6;i<mesh.length;i+=stride*3)counts.set(mesh[i],(counts.get(mesh[i])||0)+1)
+assert.ok(counts.get(17)>4000,'missing soffits')
+assert.ok(counts.get(23)>20000,'missing esplanade foliage')
+for(const kind of [22,24,25,26,27])assert.ok(counts.get(kind)>50,'missing waterfront kind '+kind)
+assert.ok(!counts.has(9),'the photographic quay wall is retired')
 
 // Count the precast trim independently from other roofs. Four mechanical
 // bands include two concrete bands and two shadow strips. The cap and
@@ -79,7 +88,8 @@ for(let i=0;i<mesh.length;i+=stride*3){
     if(Math.abs(Math.max(...y)-Math.min(...y)-.105)<.0001)drips++
   }
 }
-assert.equal(precast,(2*(8+11)+2+1)*8,'55 Water ribs, mechanical bands and cap')
+// Four sides of two triangles, plus the matching cap.
+assert.equal(precast,(2*(8+11)+2+1)*10,'55 Water ribs, mechanical bands and cap')
 assert.ok(drips>=140,'120 Wall drip edges missing')
 
 // The architectural grid is independent of the cropped photograph. Every

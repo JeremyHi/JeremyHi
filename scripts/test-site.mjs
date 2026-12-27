@@ -47,7 +47,7 @@ async function checkLayout(browser, base, name, width, height) {
       assert.ok(await p.evaluate(()=>document.activeElement.closest('#scene-dialog')!==null))
       await activate('.scene-credits summary')
       await p.waitForSelector('.scene-credits[open] a',{visible:true})
-      assert.ok(await p.$eval('.scene-credits',e=>e.querySelectorAll('li').length===6))
+      assert.ok(await p.$eval('.scene-credits',e=>e.querySelectorAll('li').length===4))
       await p.keyboard.press('Escape')
       await p.waitForSelector(trigger+':focus')
       assert.equal(await p.evaluate(()=>scrollY),position)
