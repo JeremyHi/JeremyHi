@@ -1,3 +1,4 @@
+import {camera,riverView} from './river'
 import {traffic} from './traffic'
 import {reflections} from './reflections'
 import {navigation} from './navigation'
@@ -52,7 +53,7 @@ async function requestDetail(engine:NonNullable<typeof gpu>,crop:Crop){
 }
 const refreshZoom=zoomLayer(canvas,()=>{
   const engine=gpu
-  if(!engine||!ready||staticMode||canvas.hidden)return
+  if(!engine||!ready||staticMode||canvas.hidden||viewer?.open)return
   return {view:activeView,paint:(crop,target)=>{
     engine.detail(activeView,light,seconds,crop,target)
     void requestDetail(engine,crop)
@@ -60,27 +61,55 @@ const refreshZoom=zoomLayer(canvas,()=>{
 },releaseDetail)
 const harbor=traffic()
 let home=false
+let viewer:ReturnType<typeof riverView>|undefined
+let pierView:number[]=[],aspect=1,quality=1,lateFrames=0
+function stopped(){
+  return viewer?.open?viewer.paused:paused
+}
+function toggleViewer(){
+  lastFrame=resumeAt=lateFrames=0
+  if(!viewer?.open)quality=1
+  render()
+  schedule()
+}
+function redraw(){
+  if(!gpu)return
+  const rise=viewer?.open&&viewer.progress?camera(pierView,aspect,viewer.progress):undefined
+  activeView=rise?.view??pierView
+  gpu.draw(activeView,light,seconds,home?harbor.frame():[],rise?.eye,viewer?.open&&viewer.moving?quality:0)
+}
 function syncTraffic(){
-  harbor.enable(home&&ready&&!paused&&!story?.open&&!document.hidden&&!staticMode,
+  harbor.enable(home&&ready&&!stopped()&&!story?.open&&!document.hidden&&!staticMode,
     !home||!ready||document.hidden||staticMode)
 }
 let story:HTMLDialogElement|undefined
 let storyTime:HTMLTimeElement|null=null
 function animate(now:number){
   frame=0
-  if(!gpu||!ready||paused||story?.open||document.hidden||staticMode)return
+  if(!gpu||!ready||stopped()||story?.open||document.hidden||staticMode)return
   if(now<resumeAt)lastFrame=0
-  else if(now-lastFrame>=1000/24){
+  else {
     // Never catch up with a jump after scrolling or returning to the page.
-    if(lastFrame)seconds+=Math.min(now-lastFrame,100)/1000
+    const elapsed=lastFrame?now-lastFrame:0
+    const dt=Math.min(elapsed,viewer?.open?50:100)/1000
+    seconds+=dt
     lastFrame=now
-    gpu.waves(activeView,light,seconds,harbor.frame())
+    if(viewer?.open&&viewer.advance(dt)){
+      // Reduce city shading cost only on sustained misses. Avoid allocating
+      // new textures for isolated slow frames or at the settling endpoints.
+      lateFrames=Math.max(0,lateFrames+(elapsed>20?2:-1))
+      if(lateFrames>=10&&quality>.55){
+        quality=Math.max(.55,quality*.8)
+        lateFrames=0
+      }
+      redraw()
+    }else gpu.waves(activeView,light,seconds,home?harbor.frame():[])
   }
   frame=requestAnimationFrame(animate)
 }
 function schedule(){
   syncTraffic()
-  if(!frame&&ready&&!paused&&!story?.open&&!document.hidden&&!staticMode){
+  if(!frame&&ready&&!stopped()&&!story?.open&&!document.hidden&&!staticMode){
     lastFrame=0
     frame=requestAnimationFrame(animate)
   }
@@ -91,17 +120,19 @@ let deferredSun=0
 function refreshSun(){
   clearTimeout(deferredSun)
   const wait=resumeAt-performance.now()
+  if(!staticMode&&viewer?.open&&viewer.paused)return
   if(ready&&!staticMode&&wait>0){
     deferredSun=window.setTimeout(refreshSun,Math.ceil(wait))
   }else if(!document.hidden)update()
 }
-window.addEventListener('scroll',()=>{resumeAt=performance.now()+380},{passive:true})
+window.addEventListener('scroll',()=>{if(!viewer?.open)resumeAt=performance.now()+380},{passive:true})
 
 function bindScene(){
   glass.mount()
   home=!!document.querySelector('.landing')
   if(home){
     if(!waterToggle){
+      viewer=riverView(toggleViewer)
       story=sceneStory(schedule)
       story?.addEventListener('toggle',syncTraffic)
       storyTime=document.querySelector('.scene-time')
@@ -123,6 +154,7 @@ function bindScene(){
   }
   syncTraffic()
   if(waterToggle)waterToggle.hidden=!ready
+  viewer?.enable(ready)
 }
 function smooth(a:number,b:number,x:number){
   const s=Math.max(0,Math.min(1,(x-a)/(b-a)))
@@ -153,31 +185,38 @@ function render(){
   if(!ready)syncTraffic()
   canvas.hidden=!ready
   if(waterToggle)waterToggle.hidden=!ready
+  viewer?.enable(ready)
   if(!ready||!gpu||document.hidden){refreshZoom();return}
   const w=canvas.clientWidth,h=canvas.clientHeight
   if(!w||!h)return
-  const ratio=Math.min(devicePixelRatio,3,Math.sqrt((w<=760?4200000:12600000)/(w*h)))
+  const pixels=viewer?.open?(w<=760?720000:1600000):(w<=760?4200000:12600000)
+  const ratio=Math.min(devicePixelRatio,3,Math.sqrt(pixels/(w*h)))
   const W=Math.round(w*ratio),H=Math.round(h*ratio)
   const line=Math.round(h*Number(getComputedStyle(canvas).getPropertyValue('--shore-ratio')))
   const focal=line*1.26
   const view=[41*Math.PI/180,Math.max(focal/w,.41),focal/h,1-line/h]
-  const key=[W,H,...view,...light].join()
+  const key=[W,H,...view,...light,viewer?.open].join()
   if(key===lastKey){schedule();return}
   if(canvas.width!==W||canvas.height!==H){canvas.width=W;canvas.height=H}
   try{
-    gpu.draw(view,light,seconds)
-    activeView=view
+    // Link both vehicle programs in the opening hold, before the first
+    // report can trigger shader compilation halfway through the climb.
+    if(viewer?.open)gpu.prepareTraffic()
+    pierView=view
+    aspect=w/h
+    redraw()
     refreshZoom()
     schedule()
     lastKey=key
     progress.finish(true)
-    glass.update(light,view)
+    if(!viewer?.open)glass.update(light,view)
   }catch(error){
     ready=false
     syncTraffic()
     canvas.hidden=true
     refreshZoom()
     if(waterToggle)waterToggle.hidden=true
+    viewer?.enable(false)
     progress.finish(false)
     console.warn(String(error))
   }
@@ -256,6 +295,9 @@ async function prepare(next:number[]){
     progress.finish(false)
     console.warn(String(error))
   }
+  // During flight the next animation frame already rebuilds the skyline.
+  // Use the fresh solar uniforms there instead of submitting the city twice.
+  if(viewer?.open&&viewer.moving&&!stopped()&&frame)return
   render()
 }
 canvas.addEventListener('webglcontextlost',e=>{
@@ -274,7 +316,7 @@ canvas.addEventListener('webglcontextlost',e=>{
 let timer=0
 function sync(){
   clearTimeout(timer)
-  if(document.hidden){syncTraffic();return}
+  if(document.hidden){lastFrame=0;syncTraffic();return}
   refreshSun()
   timer=window.setTimeout(sync,15000-Date.now()%15000)
 }
@@ -286,7 +328,7 @@ reduced.addEventListener('change',event=>{
 document.addEventListener('visibilitychange',sync)
 new ResizeObserver(render).observe(canvas)
 window.addEventListener('resize',render)
-navigation(bindScene)
+navigation(bindScene,()=>viewer?.historyChange()??false)
 // Present the static HTML and CSS before creating a GL context or compiling
 // shaders. The inline opening clock has already picked the correct poster.
 if(staticMode)sync()

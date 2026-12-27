@@ -1,3 +1,4 @@
+import {pierEye} from './river'
 import {vesselPass} from './vessel-pass'
 import type {Vehicle} from './traffic'
 import type {Crop} from './zoom'
@@ -6,6 +7,7 @@ import {screen,project,shadow,building,sky,finish} from './harbor'
 
 export function renderer(gl:WebGL2RenderingContext,rows:number[][]){
   const full=[0,0,1,1]
+  let eye=pierEye,cityBase=0
   let cw=0,ch=0,roomTime=0
   function link(v:string,f:string){
     const p=gl.createProgram()!
@@ -23,11 +25,13 @@ export function renderer(gl:WebGL2RenderingContext,rows:number[][]){
   function program(v:string,f:string){
     const p=link(v,f)
     const camera=gl.getUniformLocation(p,'camera'),sun=gl.getUniformLocation(p,'sun')
+    const observer=gl.getUniformLocation(p,'observer'),base=gl.getUniformLocation(p,'cityBase')
     const atlas=gl.getUniformLocation(p,'useDetail')
     const clock=gl.getUniformLocation(p,'waveTime'),rooms=gl.getUniformLocation(p,'roomTime')
     const crop=gl.getUniformLocation(p,'region'),size=gl.getUniformLocation(p,'skySize')
     gl.useProgram(p)
     gl.uniform1i(gl.getUniformLocation(p,'occluders'),1)
+    gl.uniform1i(gl.getUniformLocation(p,'cityDepth'),6)
     gl.uniform1i(gl.getUniformLocation(p,'stone'),2)
     gl.uniform1i(gl.getUniformLocation(p,'office'),3)
     gl.uniform1i(gl.getUniformLocation(p,'clouds'),4)
@@ -37,6 +41,8 @@ export function renderer(gl:WebGL2RenderingContext,rows:number[][]){
       if(atlas)gl.uniform1i(atlas,+(region!==full&&hasDetail))
       if(crop)gl.uniform4fv(crop,region)
       if(size)gl.uniform2f(size,cw,ch)
+      if(observer)gl.uniform4fv(observer,eye)
+      if(base)gl.uniform1f(base,cityBase)
       gl.uniform4fv(camera,view)
       gl.uniform4fv(sun,light)
       if(clock)gl.uniform1f(clock,seconds)
@@ -123,9 +129,12 @@ export function renderer(gl:WebGL2RenderingContext,rows:number[][]){
   let traffic:ReturnType<typeof vesselPass>|undefined
   let previous:[number,number,number,number][]=[]
   let actors:Vehicle[]=[]
+  function prepareTraffic(){
+    traffic??=vesselPass(gl,link)
+  }
   function overlay(view:number[],light:number[],seconds:number){
-    if(actors.length)traffic??=vesselPass(gl,link)
-    previous=traffic?.(actors,view,light,seconds,gl.canvas.width,gl.canvas.height)??[]
+    if(actors.length)prepareTraffic()
+    previous=traffic?.(actors,view,eye,cityBase,light,seconds,gl.canvas.width,gl.canvas.height)??[]
   }
   // Early depth rejection keeps the expensive window shader off hidden
   // elevations. The prepass uses the exact same projection, including zoom.
@@ -142,9 +151,12 @@ export function renderer(gl:WebGL2RenderingContext,rows:number[][]){
     gl.depthFunc(gl.LESS)
     gl.disable(gl.DEPTH_TEST)
   }
-  function draw(view:number[],light:number[],seconds:number){
+  function draw(view:number[],light:number[],seconds:number,next:Vehicle[],position=pierEye,quality=0){
+    actors=next
+    eye=position
+    cityBase=eye===pierEye?view[3]:0
     const {width,height}=gl.canvas
-    const bottom=Math.round(height*view[3])
+    const bottom=Math.round(height*cityBase)
     if(light[0]>0&&previousLight!==light){
       gl.bindFramebuffer(gl.FRAMEBUFFER,shadows)
       gl.viewport(0,0,shadowSize,shadowSize)
@@ -159,7 +171,7 @@ export function renderer(gl:WebGL2RenderingContext,rows:number[][]){
     // Resolve the detailed skyline independently of the water. Keep the
     // resulting mip chain available for rough reflections in the final pass.
     const pixels=shadowSize===4096?15500000:7200000
-    const scale=Math.min(2,Math.sqrt(pixels/(width*(height-bottom))),maxSize/Math.max(width,height-bottom))
+    const scale=Math.min(quality||2,Math.sqrt(pixels/(width*(height-bottom))),maxSize/Math.max(width,height-bottom))
     const W=Math.floor(width*scale),H=Math.floor((height-bottom)*scale)
     gl.bindFramebuffer(gl.FRAMEBUFFER,cityFrame)
     if(cw!==W||ch!==H){
@@ -186,10 +198,10 @@ export function renderer(gl:WebGL2RenderingContext,rows:number[][]){
     actors=next
     const {width,height}=gl.canvas
     gl.enable(gl.SCISSOR_TEST)
-    gl.scissor(0,0,width,Math.round(height*view[3]))
+    const shore=Math.ceil(height*(view[3]-view[2]*Math.tan(eye[3])))
+    gl.scissor(0,0,width,shore)
     resolve(view,light,seconds)
     gl.drawArrays(gl.TRIANGLES,0,3)
-    const shore=Math.round(height*view[3])
     for(const [x,y,w,h] of previous){
       const bottom=Math.max(y,shore)
       if(y+h<=bottom)continue
@@ -261,7 +273,7 @@ export function renderer(gl:WebGL2RenderingContext,rows:number[][]){
     if(gl.isContextLost()||!gl.getContextAttributes()?.depth)throw Error('No depth buffer')
     try{
       zoomCity(view,light,seconds,crop)
-      if(actors.length)traffic?.(actors,view,light,seconds,W,H,
+      if(actors.length)traffic?.(actors,view,eye,cityBase,light,seconds,W,H,
         [region[0],view[3]+region[1]*(1-view[3]),region[2],region[3]*(1-view[3])])
       target.drawImage(canvas,0,canvas.height-H,W,H,0,0,W,H)
     }finally{
@@ -272,5 +284,5 @@ export function renderer(gl:WebGL2RenderingContext,rows:number[][]){
       overlay(view,light,seconds)
     }
   }
-  return {draw,upload,waves,detail}
+  return {draw,upload,waves,detail,prepareTraffic}
 }

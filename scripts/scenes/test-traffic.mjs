@@ -1,21 +1,79 @@
 import assert from 'node:assert/strict'
-import {sample} from '../../src/traffic.ts'
+import {motion,sample} from '../../src/traffic.ts'
 import {vehicles,vehicleStride} from '../../src/vehicles.ts'
 
 const start={at:100,x:-350,z:120,h:0,course:350,speed:6}
 const end={...start,at:110,x:-350,z:180,course:10}
-const middle=sample([start,end],117,false)
+const middle=sample([start,end],125,false)
 assert.equal(middle.z,150)
 assert.ok(Math.abs(Math.sin(middle.yaw))<1e-6,'heading takes the short arc across north')
 assert.equal(sample([start,end],150,false),undefined)
-assert.equal(sample([end],148,false).alpha,.5)
-assert.equal(sample([{...end,course:null}],130,false).z,180)
-assert.ok(sample([end],142,false).z<=192,'stop after two seconds of prediction')
-assert.equal(sample([{...end,x:-2100}],115,false),undefined,'exclude the Hudson')
-assert.equal(sample([{...end,z:NaN}],110,false),undefined)
-assert.equal(sample([{...start,h:100},{...end,h:150}],111,true).h,125)
+assert.equal(sample([{...end,speed:0}],148,false).alpha,.5)
+assert.equal(sample([{...end,course:null}],130,false),undefined,'no fabricated heading')
+assert.ok(sample([end],133,false).z<=192,'stop after two seconds of prediction')
+assert.equal(sample([{...end,x:-2100}],130,false),undefined,'exclude the Hudson')
+assert.equal(sample([{...end,z:NaN}],130,false),undefined)
+assert.equal(sample([{...start,h:100},{...end,h:150}],117,true).h,125)
 assert.equal(sample([{...end,h:150}],130,true),undefined)
 assert.equal(sample([],0,false),undefined)
+
+assert.equal(sample([start],103,false),undefined,'wait for the presentation clock')
+assert.equal(sample([end],137,false),undefined,'fade moving reports after prediction')
+const packet=(now,...tracks)=>({now,ferries:{tracks},helicopters:{tracks:[]}})
+const first={...start,x:-600,speed:8,course:90},second={...first,at:115,x:-480}
+for(const delivery of [117,126]){
+  const m=motion()
+  m.ingest(packet(100,[first]),0)
+  let previous
+  for(let i=1;i<=35*60;i++){
+    const elapsed=i/60
+    if(elapsed===delivery-100)m.ingest(packet(delivery,[first,second]),elapsed)
+    if(elapsed===28)m.ingest(packet(105,[first]),elapsed) // stale cache
+    const [v]=m.frame(elapsed)
+    if(!v)continue
+    if(previous)assert.ok(v.x>=previous.x&&v.x-previous.x<=22/60+.001,'bounded corrections at 60 Hz')
+    previous=v
+  }
+  assert.ok(Math.abs(previous.x-second.x)<3)
+  assert.deepEqual(m.frame(56),[],'expire even if the relay goes offline')
+}
+// Reordering the anonymous relay arrays must not exchange boats. A large
+// server-clock correction may slow playback but must never rewind motion.
+const reordered=motion()
+const other=[first,second].map(p=>({...p,z:p.z+180}))
+reordered.ingest(packet(120,[first,second],other),0)
+for(let i=0;i<300;i++)reordered.frame(i/60)
+const old=reordered.frame(5)
+reordered.ingest(packet(123,other,[first,second]),5)
+const current=reordered.frame(5+1/60)
+assert.deepEqual(current.map(v=>v.z),old.map(v=>v.z).reverse())
+assert.ok(current.every((v,i)=>v.x>=old[1-i].x&&v.alpha===1))
+const noSpeed=sample([{...first,speed:0},{...second,speed:0}],125,false)
+assert.equal(noSpeed.speed,8,'derive missing GTFS speed from displacement')
+
+const turn=motion()
+const north={...first,course:0}
+const corner={...north,at:110,z:200}
+const east={...corner,at:120,x:-520,course:90}
+turn.ingest(packet(120,[north,corner,east]),0)
+for(let i=0;i<15*60;i++)turn.frame(i/60)
+const [turning]=turn.frame(15)
+assert.ok(turning.wake.some(x=>Math.abs(x)>1))
+assert.ok(turning.wake.every(x=>Math.abs(x)<=8))
+const dock=motion()
+const still={...start,speed:0}
+dock.ingest(packet(100,[still]),0)
+for(let i=0;i<=15*60;i++)dock.frame(i/60)
+dock.ingest(packet(115,[still,{...still,at:115,x:still.x+2,course:90}]),15)
+for(let i=15*60+1;i<=36*60;i++)dock.frame(i/60)
+const [moored]=dock.frame(36)
+assert.equal(moored.x,still.x)
+assert.equal(moored.speed,0)
+assert.equal(moored.yaw,still.course*Math.PI/180)
+assert.equal(sample([{...first,course:null},{...second,course:null}],125,false).yaw,Math.PI/2)
+const invalid=motion()
+invalid.ingest(packet(115,[second,first],[first,{...second,x:1000}]),0)
+assert.deepEqual(invalid.frame(1),[])
 
 const {data,split}=vehicles()
 assert.ok(data.every(Number.isFinite))

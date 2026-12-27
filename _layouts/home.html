@@ -67,6 +67,16 @@
   </div>
   {% if page.url == '/' %}
   <div class="scene-note">
+    <button type="button" id="river-rise" aria-haspopup="dialog" hidden>Explore the skyline</button>
+    <dialog id="river-view" aria-label="East River skyline from Pier 1">
+      <div class="river-controls">
+        <button type="button" id="river-pause">Pause scene</button>
+        <button type="button" id="river-direction">Return to Pier 1</button>
+        <button type="button" id="river-close" aria-label="Close skyline view">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+    </dialog>
     <details class="scene-fallback">
       <summary>cool site, huh?</summary>
       <header class="scene-heading">
@@ -101,7 +111,7 @@
             <div>
               <h3>Ripples on the East River</h3>
               <p>The river reflects the skyline your browser draws in WebGL. Three crossing waves break the reflected lights into moving streaks.</p>
-              <p>When they’re in view, ferries and helicopters follow recent positions from <a href="https://www.ferry.nyc/developer-tools/">NYC Ferry</a> and <a href="https://adsb.fi/">adsb.fi</a>. Positions are approximate and delayed. <span class="traffic-status"></span></p>
+              <p>When they’re in view, ferries and helicopters follow recent positions from <a href="https://www.ferry.nyc/developer-tools/">NYC Ferry</a> and <a href="https://adsb.fi/">adsb.fi</a>. Positions are approximate, with about a 20-second delay for ferries and 12 seconds for helicopters. <span class="traffic-status"></span></p>
             </div>
           </section>
           <details class="scene-credits">

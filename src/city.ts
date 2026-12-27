@@ -77,7 +77,10 @@ export function city(rows:number[][]) {
     const c=Math.cos(a),s=Math.sin(a)
     const X=[-1,1,1,-1].map((u,i)=>x+(u*w*c-(i<2?-1:1)*d*s)/2)
     const Z=[-1,1,1,-1].map((u,i)=>z+(u*w*s+(i<2?-1:1)*d*c)/2)
-    for(let i=0;i<4;i++)wall(X[i],Z[i],y,X[(i+1)%4],Z[(i+1)%4],h,kind,id,h,i)
+    // The western backs of the unrotated, distant harbor silhouettes
+    // are hidden throughout the shot. Spend those triangles at Pier 11.
+    const faces=x< -6000?3:4
+    for(let i=0;i<faces;i++)wall(X[i],Z[i],y,X[(i+1)%4],Z[(i+1)%4],h,kind,id,h,i)
     for(const i of [0,1,2,0,2,3])vertices.push(X[i],h,Z[i],0,0,0,4,id,0,1,0,0)
   }
   for(const row of rows){
@@ -601,11 +604,42 @@ export function city(rows:number[][]) {
     material=8
     block(x,z,-12,38,16+random()*19,roof,0,0,i)
   }
+  // Pier 11. The survey footprint gives the deck axis. Estimate the
+  // covered walkway, paired floats and fenders in metres along that axis.
+  const pier=rows.find(row=>row[0]===1087760)!
+  const angle=pier[6]*.001
+  function berth(u:number,v:number,y:number,w:number,d:number,h:number,kind=4){
+    const c=Math.cos(angle),s=Math.sin(angle)
+    block(pier[1]+c*u-s*v,pier[2]+s*u+c*v,y,w,d,h,angle,kind,3)
+  }
+  berth(2,0,-1,87,16,2.1)
+  berth(0,0,10,75,14.4,10.36,12)
+  for(const side of [-1,1]){
+    for(const u of [-24,9]){
+      berth(u,side*12,.35,28,5.3,1.3)
+      berth(u,side*8.8,1.2,5,3,2)
+      berth(u,side*11,4.5,18,3.1,4.8,12)
+      for(let i=-1;i<=1;i++)berth(u+i*8,side*10.5,1.3,.28,.28,4.5)
+      for(const end of [-1,1]){
+        berth(u+end*12,side*14,-1,1.1,1.1,4.2,17)
+        berth(u+end*12,side*14,4.2,1.2,1.2,4.6,5)
+      }
+    }
+    for(let u=-36;u<37;u+=6)berth(u,side*7.3,2.1,.46,.44,10.4,12)
+  }
+  // Close the ground below the street canyons. The fixed view hides this
+  // behind the quay, but during the rise the gaps see down to street level.
+  function paving(points:number[][],kind:number){
+    for(const [x,y,z] of points)vertices.push(x,y,z,0,0,0,kind,0,0,1,0,0)
+  }
   // Manhattan esplanade, roadway and pier lights.
   const shore=[[-1320,-98],[-1130,-38],[-994,61],[-780,243],[-610,382],[-466,531],[-330,705],[-187,995],[120,1550]]
   for(let j=1;j<shore.length;j++){
     const [x,z]=shore[j-1],[X,Z]=shore[j], n=Math.ceil(Math.hypot(X-x,Z-z)/8)
     wall(x+8,z-8,-10,X+8,Z-8,16,9,0)
+    paving([[x+8,2,z-8],[X+8,2,Z-8],[-2090,2,1490]],22)
+    const deck=[[x+8,16,z-8],[X+8,16,Z-8],[X-10,16,Z+10],[x-10,16,z+10]]
+    paving([deck[0],deck[1],deck[2],deck[0],deck[2],deck[3]],23)
     for(let i=0;i<n;i++){
       const u=x+(X-x)*i/n,v=z+(Z-z)*i/n
       if(i%3===1)block(u+10,v-10,3,1+random()*2,1,4,0,random()<.8?5:7,2)

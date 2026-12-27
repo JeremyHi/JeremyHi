@@ -80,7 +80,7 @@ export function vehicles(){
   tube([-1.5,9.2,3],[1.5,9.2,3],.13,paint)
   oval(0,10.48,3,.2,.18,.2,white,6)
   // A water-plane patch for a speed-dependent wake and broken reflection.
-  quad([-19,0,-70],[19,0,-70],[19,0,16],[-19,0,16],foam)
+  quad([-27,0,-70],[27,0,-70],[27,0,16],[-27,0,16],foam)
   const split=out.length/vehicleStride
 
   oval(0,0,.82,1.13,1.16,2.78,body,24)

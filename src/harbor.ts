@@ -5,8 +5,20 @@ void main(){
   uv=vec2((gl_VertexID<<1)&2, gl_VertexID&2);
   gl_Position=vec4(uv*2.-1.,0.,1.);
 }`
-// Surveyed camera offset in the pier.json coordinate system, in metres.
-const eyePosition='vec2(-216.,-94.)'
+// East, up, north in local metres. The fourth component tilts the optical
+// axis. City, depth prepass and vehicle tiles all use this same projection.
+export const projection=`
+uniform vec4 camera,observer;
+vec3 projectPoint(vec3 point){
+  vec3 offset=point-observer.xyz;
+  vec2 axis=vec2(-cos(camera.x),sin(camera.x));
+  float forward=dot(offset.xz,axis);
+  float horizontal=dot(offset.xz,vec2(axis.y,-axis.x));
+  float c=cos(observer.w),s=sin(observer.w);
+  float depth=forward*c+offset.y*s;
+  float vertical=offset.y*c-forward*s;
+  return vec3(vec2(.5,camera.w)*depth+camera.yz*vec2(horizontal,vertical),depth);
+}`
 export const project = `#version 300 es
 layout(location=0) in vec3 pos;
 layout(location=1) in vec2 texcoord;
@@ -16,18 +28,16 @@ layout(location=4) in vec2 architecture;
 invariant gl_Position;
 out vec2 bays;
 uniform vec4 region;
-uniform vec4 camera; // bearing from west, focal lengths, horizon
+${projection}
+uniform float cityBase;
 flat out vec4 facade;
 out vec2 wallUV;
 out vec3 world;
 out float skylight;
 void main(){
-  vec2 axis=vec2(-cos(camera.x),sin(camera.x));
-  vec2 offset=pos.xz-${eyePosition};
-  float depth=dot(offset,axis);
-  float horizontal=dot(offset,axis.yx*vec2(1.,-1.));
-  gl_Position=vec4(horizontal*camera.y*2.,(pos.y-5.)*camera.z*2./(1.-camera.w)-depth,depth-100.,depth);
-  gl_Position.xy=(gl_Position.xy+(1.-region.zw-2.*region.xy)*depth)/region.zw;
+  vec3 p=projectPoint(pos);
+  vec2 uv=vec2(p.x,(p.y-cityBase*p.z)/(1.-cityBase));
+  gl_Position=vec4((uv-region.xy*p.z)*2./region.zw-p.z,p.z-100.,p.z);
   facade=wall;
   bays=architecture;
   wallUV=texcoord;
@@ -36,7 +46,8 @@ void main(){
 }`
 const common=`#version 300 es
 precision highp float;
-uniform vec4 camera;
+uniform vec4 camera,observer;
+uniform float cityBase;
 uniform sampler2D clouds;
 uniform vec4 sun; // elevation, bearing from west, daylight, twilight
 out vec4 color;
@@ -63,9 +74,12 @@ uniform vec2 skySize;
 in vec2 uv;
 void main(){
   vec2 full=region.xy+uv*region.zw;
-  float v=full.y*.63;
-  float x=atan((full.x-.5)/camera.y)+camera.x;
-  float a=atan(full.y*(1.-camera.w)/camera.z*cos(x-camera.x));
+  vec2 ray=(vec2(full.x,mix(cityBase,1.,full.y))-vec2(.5,camera.w))/camera.yz;
+  float c=cos(observer.w),s=sin(observer.w);
+  float f=c-ray.y*s,u=s+ray.y*c;
+  float v=max(0.,u/f)*.7938;
+  float x=atan(ray.x,f)+camera.x;
+  float a=atan(u,length(vec2(ray.x,f)));
   float d=sun.z, t=sun.w;
   float g=pow(max(0.,cos(x-sun.y)),4.);
   vec3 deep=mix(vec3(.018,.049,.113),vec3(.095,.206,.403),t);
@@ -91,7 +105,7 @@ void main(){
   col+=sqrt(beam)*(.012/(.008+radius));
   // The mask stores cloud coverage and lightness. Project on a hemisphere
   // using ray azimuth and elevation so portrait crops see the same cloud deck.
-  vec2 cloudPatch=texture(clouds,vec2(.5+(x-camera.x)/3.141593,min(.662,(1.-a/1.22718)*.666667))).rg;
+  vec2 cloudPatch=texture(clouds,vec2(.5+(x-radians(41.))/3.141593,min(.662,(1.-a/1.22718)*.666667))).rg;
   float cloud=smoothstep(.115,.93,cloudPatch.x);
   float lift=clamp(cloudPatch.y/max(.02,cloudPatch.x),0.,1.);
   float warmth=gold*pow(g,.5);
@@ -183,8 +197,8 @@ void main(){
   float y=world.y, id=facade.z, k=facade.y, d=sun.z, t=sun.w;
   vec2 normal=vec2(sin(facade.x),-cos(facade.x));
   vec2 solarDir=vec2(-cos(sun.y),sin(sun.y));
-  vec2 eye=normalize(${eyePosition}-world.xz);
-  float dist=length(world.xz-${eyePosition});
+  vec2 eye=normalize(observer.xz-world.xz);
+  float dist=length(world.xz-observer.xz);
   float alt=radians(sun.x);
   float exposure=max(0.,dot(normal,solarDir)*cos(alt));
   float direct=0.;
@@ -273,9 +287,9 @@ void main(){
       vec2 pane=floor(detailed?grid:vec2(along/1.62,y/3.84));
       float tilt=hash(pane+id)-.5;
       vec2 mirror=reflect(-eye,normal);
-      float pitch=atan(y-5.,dist)+.014*tilt;
+      float pitch=atan(y-observer.y,dist)+.014*tilt;
       float bearing=atan(mirror.y,-mirror.x)+.012*tilt;
-      vec2 cloudUV=vec2(.5+sin(bearing-camera.x)*.45,clamp(.658-pitch*.78,.05,.659));
+      vec2 cloudUV=vec2(.5+sin(bearing-radians(41.))*.45,clamp(.658-pitch*.78,.05,.659));
       float cloud=textureLod(clouds,cloudUV,2.).g;
       float alignment=cos(pitch)*cos(alt)*dot(mirror,solarDir)+sin(pitch)*sin(alt);
       float glint=pow(clamp(alignment,0.,1.),420.)*direct;
@@ -443,6 +457,12 @@ void main(){
       base=finishBays(base,tile,id,face,up,d,direct,beam,normal,eye,dist);
     }
     if(!quay)base*=.76+.24*smoothstep(3.,58.,y);
+  }else if(k>=22.){
+    float light=visibility(world,1.)*max(0.,sin(alt));
+    float paving=.73+.12*noise(world.xz*.38)+.14*noise(world.xz*.083);
+    vec3 stone=k==22.?vec3(.21,.24,.26):vec3(.32,.33,.34);
+    base=stone*paving*(ambient+beam*light);
+    base+=vec3(.18,.106,.04)*(1.-d)*pow(noise(world.xz*.061),3.);
   }else if(k==21.){
     // 55 Water precast panels. Work in metres so joints stay fixed on zoom.
     float run=dot(world.xz,vec2(cos(facade.x),sin(facade.x)));
@@ -569,6 +589,7 @@ void main(){
 export const finish=common+solarProjection+`
 uniform highp sampler2DShadow occluders;
 uniform sampler2D scene;
+uniform highp sampler2D cityDepth;
 uniform float waveTime;
 in vec2 uv;
 // Three crossing gravity waves. The frequency comes from the deep-water
@@ -587,8 +608,8 @@ float sunPath(float angle,float bearing,vec2 slope){
   if(cos(delta)<.93)return 0.;
   float depression=atan(angle*cos(bearing-camera.x));
   vec2 dir=vec2(-cos(bearing),sin(bearing));
-  float distanceToEye=5./max(.0045,tan(depression));
-  vec2 point=${eyePosition}+dir*distanceToEye;
+  float distanceToEye=observer.y/max(.0045,tan(depression));
+  vec2 point=observer.xz+dir*distanceToEye;
   vec3 q=solar(vec3(point.x,0.,point.y))*.5+.5;
   if(any(lessThan(q,vec3(0.)))||any(greaterThan(q,vec3(1.))))return 0.;
   // Rough specular lobe around the wave normal. The horizontal spread
@@ -604,12 +625,14 @@ float sunPath(float angle,float bearing,vec2 slope){
     +.3*textureLod(occluders,q-vec3(r,0.),0.);
   return visible*lobe;
 }
-vec3 river(float distanceBelowQuay){
-  float depth=distanceBelowQuay/camera.w;
-  float angle=distanceBelowQuay/camera.z;
+vec3 river(float quay,float angle,float bearing,float coastHeight){
+  // Continue the wave field past the tip of the island. Clamping to the
+  // quay here stretches a single scanline across the distant harbor.
+  float distanceBelowQuay=quay-uv.y;
+  float depth=abs(distanceBelowQuay)/quay;
   float d=sun.z,t=sun.w;
   float aspect=camera.z/camera.y;
-  float span=clamp(aspect/(camera.w*4.8),.29,1.);
+  float span=clamp(aspect/(quay*4.8),.29,1.);
   vec2 p=vec2(uv.x*span,depth);
   float fade=smoothstep(.0,.065,depth)*(1.-.83*smoothstep(.15,.65,depth));
   vec2 position=vec2((p.x-.5*span)*82.,-58.)/(.36+depth);
@@ -625,18 +648,17 @@ vec3 river(float distanceBelowQuay){
   vec2 slope=vec2(noise(p*vec2(73.,380.))-.5,.7*swell+.55*crest+2.9*ripples);
   slope+=drift;
   vec2 spread=vec2(.038/span,.135)*(.055+.945*sqrt(range));
-  vec2 ray=vec2(uv.x,distanceBelowQuay/(1.-camera.w))+spread*slope;
+  vec2 ray=vec2(uv.x,(quay-cityBase+distanceBelowQuay)/(1.-cityBase))+spread*slope;
   ray.y=abs(ray.y);
   float roughness=3.15+range*2.7;
   vec3 reflection=textureLod(scene,ray,roughness).rgb;
-  vec3 lights=textureLod(scene,vec2(ray.x,.008+abs(slope.y)*.039),3.4).rgb;
+  vec3 lights=textureLod(scene,vec2(ray.x,(quay-cityBase)/(1.-cityBase)+.008+abs(slope.y)*.039),3.4).rgb;
   vec3 glints=textureLod(scene,ray,2.6).rgb;
   float fresnel=.02+.98*pow(1.-sin(atan(angle)),5.);
   vec3 surface=vec3(.025,.154,.251)+film.r*vec3(.73,.855,.946);
   surface=mix(surface,reflection,.09+.29*fresnel);
   surface+=ripples*vec3(.33,.42,.49)+.025*swell;
 
-  float bearing=atan((uv.x-.5)/camera.y)+camera.x;
   vec3 path=sunlight()*sunPath(angle,bearing,drift);
   surface+=path*vec3(1.,.95,.87)*(.35+max(0.,ripples*7.+crest));
   vec3 dusk=vec3(.014,.039,.088)+t*vec3(.047,.084,.165);
@@ -644,14 +666,37 @@ vec3 river(float distanceBelowQuay){
   dusk+=max(vec3(0.),lights-.11)*(.24+.61*fresnel)*(.72+.54*crest+.8*swell);
   dusk+=glints*(.21+.43*crest)+ripples*.19;
   dusk+=path*.61*(.58+crest+2.*ripples);
-  return mix(dusk,surface,d)*(1.-.23*range+.31*drift.y);
+  vec3 water=mix(dusk,surface,d)*(1.-.23*range+.31*drift.y);
+  if(cityBase==0.){
+    float distanceToEye=coastHeight/max(.0001,angle*cos(bearing-camera.x));
+    vec3 mist=mix(vec3(.095,.121,.175)+t*vec3(.656,.338,.223),vec3(.848,.904,.933),d);
+    water=mix(water,mist,1.-exp(-.00021*max(0.,distanceToEye-850.)));
+  }
+  return water;
 }
 void main(){
-  if(uv.y<camera.w){
-    color=vec4(river(camera.w-uv.y),1.);
+  vec2 pos=vec2(uv.x,(uv.y-cityBase)/(1.-cityBase));
+  vec2 ray=(uv-vec2(.5,camera.w))/camera.yz;
+  float c=cos(observer.w),s=sin(observer.w);
+  float down=-s-ray.y*c,forward=c-ray.y*s;
+  // Pier 1 crops the far bank to the optical horizon. Reveal its lowest
+  // five metres gradually, avoiding a hard seam and a jump in the wave
+  // coordinates on the first moving frame. Vessels remain at true altitude.
+  float coastHeight=observer.y-5.*(1.-smoothstep(5.,16.,observer.y));
+  float waterDepth=1.-50.*down/max(.0001,coastHeight);
+  if(down>0. && (cityBase>0. || textureLod(cityDepth,pos,0.).r>waterDepth)){
+    float bearing=camera.x+atan(ray.x,forward);
+    float quay=camera.w;
+    if(cityBase==0.){
+      // Approximate the far bank by its local tangent north - east = 1010.
+      // Anchor reflected windows there instead of at the optical horizon.
+      float slope=-coastHeight*(sin(bearing)+cos(bearing))/
+        ((1010.+observer.x-observer.z)*cos(bearing-camera.x));
+      quay+=camera.z*(slope*c-s)/(c+slope*s);
+    }
+    color=vec4(river(quay,down/forward,bearing,coastHeight),1.);
     return;
   }
-  vec2 pos=vec2(uv.x,(uv.y-camera.w)/(1.-camera.w));
   vec3 col=texture(scene,pos,-.45).rgb;
   vec3 nearLight=textureLod(scene,pos,2.3).rgb;
   vec3 halo=textureLod(scene,pos,4.).rgb;

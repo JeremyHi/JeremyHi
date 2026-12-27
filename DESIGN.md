@@ -171,7 +171,9 @@ Do not change `--shore-ratio`, still crop, or canvas sizing without rechecking d
 
 ## Page chrome
 
-**Home.** Centered hero, open skyline, then Selected work over the river: Mural Pay, Propheseer, Gemini. Each featured row uses the matching custom line icon from `_includes/project-icon.html`. Footer holds Pause water (when the live scene is ready), Socials, and Crypto addresses. The homepage scene note opens “Behind the skyline”.
+**Home.** Centered hero, open skyline, then Selected work over the river: Mural Pay, Propheseer, Gemini. Each featured row uses the matching custom line icon from `_includes/project-icon.html`. Footer holds Pause water (when the live scene is ready), Socials, and Crypto addresses. The homepage scene note opens “Behind the skyline” and offers “Explore the skyline” when live rendering is available.
+
+**River rise.** Only explicit entry to this modal frees the camera from the portfolio waterline. Keep a level horizon, follow the same New York light and retain the existing skyline materials. The rise ends in a stationary view over the crossing. Leave the river quiet between reports. Keep Pause scene, Return to Pier 1 and Close reachable above mobile browser controls. Target a minimum 60 fps during motion. Restore the exact portfolio lens, water preference, scroll and focus on exit. See the [desktop blue hour](docs/preview/river-1440-blue.jpg) and [phone night](docs/preview/river-390-night.jpg) views.
 
 **Work.** Sticky “Work” title, short intro, then three glass groups: Current role, Independent products, Previous experience. Project icons use the `#polished` gradient and `#chrome` filter defined in `work.html`. Native `<details>` disclosures, copy-link controls, and outbound marks stay as they are.
 

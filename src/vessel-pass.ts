@@ -1,24 +1,21 @@
 import {vehicles,vehicleStride} from './vehicles'
 import type {Vehicle} from './traffic'
-import {screen} from './harbor'
+import {screen,projection} from './harbor'
 
 const vertex=`#version 300 es
 layout(location=0) in vec3 pos;
 layout(location=1) in vec3 normal;
 layout(location=2) in float material;
-uniform vec4 camera, tile, pose;
+${projection}
+uniform vec4 tile, pose;
 out vec3 local, surface, projection;
 flat out int part;
 void main(){
   float s=sin(pose.w),c=cos(pose.w);
   mat2 turn=mat2(c,-s,s,c);
-  vec2 offset=pose.xz+turn*pos.xz-vec2(-216.,-94.);
-  vec2 axis=vec2(-cos(camera.x),sin(camera.x));
-  float depth=dot(offset,axis);
-  float across=dot(offset,vec2(axis.y,-axis.x));
-  vec2 p=vec2(.5,camera.w)*depth+camera.yz*vec2(across,pose.y+pos.y-5.);
-  gl_Position=vec4((p-tile.xy*depth)*2./tile.zw-depth,depth-100.,depth);
-  projection=vec3(p,depth);
+  projection=projectPoint(pose.xyz+vec3((turn*pos.xz).x,pos.y,(turn*pos.xz).y));
+  float depth=projection.z;
+  gl_Position=vec4((projection.xy-tile.xy*depth)*2./tile.zw-depth,depth-100.,depth);
   part=int(material);
   surface=normal;
   surface.xz=turn*normal.xz;
@@ -28,25 +25,28 @@ const fragment=`#version 300 es
 precision highp float;
 uniform highp sampler2D cityDepth;
 uniform vec4 camera,sun;
-uniform float time, speed;
+uniform float time, speed, cityBase;
+uniform vec3 wake;
 in vec3 local, surface, projection;
 flat in int part;
 out vec4 color;
 void main(){
   vec2 uv=projection.xy/projection.z;
-  uv.y=(uv.y-camera.w)/(1.-camera.w);
+  uv.y=(uv.y-cityBase)/(1.-cityBase);
   if(uv.y>0. && texture(cityDepth,uv).r<gl_FragCoord.z)discard;
   float day=sun.z;
   if(part==9){
     // Two diverging ridges with a broken propeller wash between them.
     float aft=-local.z-11., edge=abs(local.x);
+    vec3 bend=clamp(vec3(aft/15.)-vec3(0.,1.,2.),0.,1.);
+    float wash=abs(local.x-dot(bend,wake-vec3(0.,wake.xy)));
     float drive=smoothstep(.3,5.5,speed);
     float pulse=sin(.74*aft-3.*time+cos(local.x*2.))+.6*sin(aft*2.1+time+local.x);
     float front=smoothstep(-24.,-10.,aft);
     float trail=1.-smoothstep(2.,47.*sqrt(drive)+10.,aft);
-    float ridge=abs(edge-(3.6+.22*aft+.36*pulse));
+    float ridge=abs(wash-(3.6+.22*aft+.36*pulse));
     float foam=sqrt(drive)*front*trail*(.62*exp(-ridge*ridge*.38)+
-      .32*(1.-smoothstep(.3,3.6+.06*max(aft,0.),abs(edge-2.9-.5*pulse))));
+      .32*(1.-smoothstep(.3,3.6+.06*max(aft,0.),abs(wash-2.9-.5*pulse))));
     float shade=(1.-smoothstep(3.,7.,edge+.43*pulse))*(1.-smoothstep(11.,15.,abs(local.z)));
     // Break the warm saloon reflection toward the eye over the nearby water.
     float reflection=(1.-smoothstep(3.,15.,edge+.84*pulse))*(1.-smoothstep(8.,15.,abs(local.z)));
@@ -135,26 +135,33 @@ const tw=1024,th=512
 
 // Crop tightly around the projected vehicle, including its wake. Supersample
 // this patch instead of allocating another full-resolution city framebuffer.
-function bounds(v:Vehicle,view:number[],region:number[],w:number,h:number){
+function bounds(v:Vehicle,view:number[],eye:number[],region:number[],w:number,h:number){
   const [angle,fx,fy,water]=view,[left,bottom,width,height]=region
   const s=Math.sin(angle-v.yaw),c=Math.cos(angle-v.yaw)
-  const x=v.x+216,z=v.z+94
-  const depth=z*Math.sin(angle)-x*Math.cos(angle)
+  const x=v.x-eye[0],z=v.z-eye[2],up=v.h-eye[1]
+  const tilt=Math.sin(eye[3]),level=Math.cos(eye[3])
+  const forward=z*Math.sin(angle)-x*Math.cos(angle)
+  const depth=forward*level+up*tilt
   if(depth<65)return
+  const line=water+fy*(up*level-forward*tilt)/depth
   const across=x*Math.sin(angle)+z*Math.cos(angle)
   let l=w,r=0,b=h,t=0
-  const span=v.air?6:19
+  const span=v.air?6:27
   for(const u of [-span,span])for(const f of v.air?[-8,6]:[-70,16]){
-    const d=Math.max(50,depth-u*c+f*s)
-    const X=(.5+fx*(across+u*s+f*c)/d-left)*w/width
-    l=Math.min(l,Math.floor(X)-1)
-    r=Math.max(r,Math.ceil(X)+1)
-    b=Math.min(b,Math.floor((water+fy*(v.h-(v.air?7:17))/d-bottom)*h/height)-1)
-    t=Math.max(t,Math.ceil((water+fy*(v.h+(v.air?-2:6))/d-bottom)*h/height)+1)
+    const along=forward-u*c+f*s
+    for(const y of v.air?[-2,3]:[-12,11]){
+      const d=Math.max(50,along*level+(up+y)*tilt)
+      const X=(.5+fx*(across+u*s+f*c)/d-left)*w/width
+      const Y=(water+fy*((up+y)*level-along*tilt)/d-bottom)*h/height
+      l=Math.min(l,Math.floor(X)-1)
+      r=Math.max(r,Math.ceil(X)+1)
+      b=Math.min(b,Math.floor(Y)-1)
+      t=Math.max(t,Math.ceil(Y)+1)
+    }
   }
   l=Math.max(l,0);r=Math.min(w,r);b=Math.max(b,0);t=Math.min(h,t)
   if(l>=r||b>=t)return
-  return {rect:[l,b,r-l,t-b] as Rect,depth,v}
+  return {rect:[l,b,r-l,t-b] as Rect,depth,line,v}
 }
 
 export function vesselPass(gl:WebGL2RenderingContext,link:(v:string,f:string)=>WebGLProgram){
@@ -184,7 +191,8 @@ export function vesselPass(gl:WebGL2RenderingContext,link:(v:string,f:string)=>W
   const draw=link(vertex,fragment),blend=link(screen,composite)
   const loc=(name:string)=>gl.getUniformLocation(draw,name)
   const tile=loc('tile'),pose=loc('pose'),speed=loc('speed'),clock=loc('time')
-  const camera=loc('camera'),sun=loc('sun')
+  const camera=loc('camera'),sun=loc('sun'),observer=loc('observer'),base=loc('cityBase')
+  const trail=loc('wake')
   const size=gl.getUniformLocation(blend,'size'),opacity=gl.getUniformLocation(blend,'opacity')
   const offset=gl.getUniformLocation(blend,'offset'),river=gl.getUniformLocation(blend,'river')
   gl.useProgram(draw)
@@ -192,10 +200,10 @@ export function vesselPass(gl:WebGL2RenderingContext,link:(v:string,f:string)=>W
   gl.useProgram(blend)
   gl.uniform1i(gl.getUniformLocation(blend,'model'),7)
   gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA)
-  return (actors:Vehicle[],view:number[],light:number[],seconds:number,w:number,h:number,region:number[]=full)=>{
-    const visible=actors.map(v=>bounds(v,view,region,w,h)).filter(v=>v!==undefined)
+  return (actors:Vehicle[],view:number[],eye:number[],cityBase:number,light:number[],seconds:number,w:number,h:number,region:number[]=full)=>{
+    const visible=actors.map(v=>bounds(v,view,eye,region,w,h)).filter(v=>v!==undefined)
       .sort((a,b)=>b.depth-a.depth)
-    for(const {rect,v,depth} of visible){
+    for(const {rect,v,depth,line} of visible){
       const [x,y,W,H]=rect
       const scale=Math.min(4,tw/W,th/H)
       const width=Math.floor(W*scale),height=Math.floor(H*scale)
@@ -209,10 +217,13 @@ export function vesselPass(gl:WebGL2RenderingContext,link:(v:string,f:string)=>W
       gl.enable(gl.BLEND)
       gl.useProgram(draw)
       gl.uniform4fv(camera,view)
+      gl.uniform4fv(observer,eye)
+      gl.uniform1f(base,cityBase)
       gl.uniform4fv(sun,light)
       gl.uniform4f(tile,region[0]+x/w*region[2],region[1]+y/h*region[3],W/w*region[2],H/h*region[3])
       gl.uniform4f(pose,v.x,v.h,v.z,v.yaw)
       gl.uniform1f(speed,v.speed)
+      if(v.wake)gl.uniform3fv(trail,v.wake)
       gl.uniform1f(clock,seconds)
       gl.bindVertexArray(vao)
       const start=v.air?mesh.split:0
@@ -224,7 +235,7 @@ export function vesselPass(gl:WebGL2RenderingContext,link:(v:string,f:string)=>W
       gl.useProgram(blend)
       gl.uniform2f(size,width/tw,height/th)
       gl.uniform1f(opacity,v.alpha)
-      const level=((view[3]-5*view[2]/depth-region[1])*h/region[3]-y)/H
+      const level=((line-region[1])*h/region[3]-y)/H
       gl.uniform4f(river,level,v.air?0:12*view[2]*h/(depth*region[3]*H),1-light[2],seconds)
       gl.uniform2f(offset,scale>=3.99?1/tw:0,scale>=3.99?1/th:0)
       gl.drawArrays(gl.TRIANGLES,0,3)

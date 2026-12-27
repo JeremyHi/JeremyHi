@@ -1,0 +1,85 @@
+import assert from 'node:assert/strict'
+import {setClock} from './scenes/pier-clock.mjs'
+
+// The timing benchmark lives separately. This suite also runs on software
+// WebGL, so assertions follow actual camera submissions rather than sleeps.
+export async function testRiverRise(browser,base){
+  const page=await browser.newPage()
+  try{
+    await page.setViewport({width:390,height:844,isMobile:true,hasTouch:true})
+    await setClock(page,'blue')
+    await page.evaluateOnNewDocument(()=>{
+      const gl=WebGL2RenderingContext.prototype
+      const loc=gl.getUniformLocation,set=gl.uniform4fv,observers=new Set()
+      gl.getUniformLocation=function(program,name){
+        const value=loc.apply(this,arguments)
+        if(value&&name==='observer')observers.add(value)
+        return value
+      }
+      gl.uniform4fv=function(location,value){
+        if(observers.has(location))window.altitude=value[1]
+        return set.apply(this,arguments)
+      }
+      const fetchOriginal=window.fetch
+      window.fetch=(url,options)=>{
+        if(url!=='/api/pier-traffic')return fetchOriginal(url,options)
+        window.relay=options.signal
+        const feed={available:true,tracks:[]}
+        return Promise.resolve(Response.json({now:120,ferries:feed,helicopters:feed}))
+      }
+    })
+    await page.goto(base+'/')
+    await page.waitForSelector('#river-rise:not([hidden])')
+    assert.equal(await page.evaluate(()=>window.altitude),5)
+    await page.$eval('#water-toggle',el=>el.click())
+    await page.tap('#river-rise')
+    await page.waitForSelector('#river-view[open]')
+    const y=await page.evaluate(()=>scrollY)
+    await page.waitForFunction(()=>window.altitude>5.05&&!window.relay.aborted)
+    await page.tap('#river-pause')
+    const paused=await page.evaluate(()=>window.altitude)
+    assert.equal(await page.evaluate(()=>window.relay.aborted),true)
+    await new Promise(resolve=>setTimeout(resolve,200))
+    assert.equal(await page.evaluate(()=>window.altitude),paused)
+    await page.tap('#river-pause')
+    await page.waitForFunction(h=>window.altitude>h&&!window.relay.aborted,{},paused)
+    await page.tap('#river-direction')
+    await page.waitForFunction(()=>window.altitude===5)
+    assert.equal(await page.$eval('#flight',c=>c.getContext('webgl2').getError()),0)
+    await page.keyboard.press('Escape')
+    await page.waitForSelector('#river-view:not([open])')
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'river-rise')
+    assert.ok(Math.abs(await page.evaluate(()=>scrollY)-y)<=1)
+    assert.equal(await page.$eval('#water-toggle',el=>el.textContent),'Resume water')
+    await page.tap('#river-rise')
+    await page.goBack()
+    await page.waitForSelector('#river-view:not([open])')
+    await page.goForward()
+    await page.waitForSelector('#river-view[open]')
+    await page.tap('#river-close')
+    await page.waitForSelector('#river-view:not([open])')
+    await page.tap('#river-rise')
+    await page.tap('#river-pause')
+    await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}])
+    await page.waitForSelector('#river-rise[hidden]')
+    await page.waitForSelector('#river-view:not([open])')
+    assert.equal(await page.$eval('#flight',c=>c.hidden),true)
+    assert.equal(await page.evaluate(()=>window.relay.aborted),true)
+    await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'no-preference'}])
+    await page.waitForSelector('#river-rise:not([hidden])')
+    await page.tap('#river-rise')
+    const canLose=await page.$eval('#flight',canvas=>{
+      window.loss=canvas.getContext('webgl2').getExtension('WEBGL_lose_context')
+      window.loss?.loseContext()
+      return !!window.loss
+    })
+    if(canLose){
+      await page.waitForSelector('#river-rise[hidden]')
+      await page.waitForSelector('#river-view:not([open])')
+      await page.evaluate(()=>window.loss.restoreContext())
+      await page.waitForSelector('#river-rise:not([hidden])')
+      assert.equal(await page.evaluate(()=>window.altitude),5)
+    }
+    console.log('PASS: River rise, reverse, pause, history, focus and reduced motion')
+  }finally{await page.close()}
+}

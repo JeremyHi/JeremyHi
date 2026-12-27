@@ -1,3 +1,4 @@
+import {testRiverRise} from './test-river-rise.mjs'
 import {setClock,instants} from './scenes/pier-clock.mjs'
 import assert from 'node:assert/strict'
 import { detectWebgl, isDirectRun, withSite } from './browser.mjs'
@@ -105,7 +106,7 @@ async function checkTraffic(page){
       if(url!=='/api/pier-traffic')return fetchOriginal(url,opts)
       window.trafficSignal=opts.signal
       const feed=(h,at)=>({available:true,tracks:[[{x:-475,z:120,h,at,course:55,speed:7}]]})
-      return Promise.resolve(Response.json({now:100,ferries:feed(0,88),helicopters:feed(73,94)}))
+      return Promise.resolve(Response.json({now:100,ferries:feed(0,80),helicopters:feed(73,88)}))
     }
     const gl=document.querySelector('#flight').getContext('webgl2')
     const draw=gl.drawArrays
@@ -355,6 +356,7 @@ export async function testTouch(browser,base) {
 export async function testMotion(browser,base) {
   const webgl=await detectWebgl(browser)
   await testHomepageMotion(browser,base,webgl)
+  if(webgl)await testRiverRise(browser,base)
   console.log('PASS: homepage WebGL motion, traffic, pause, dialog and solar texture transitions')
   return webgl
 }

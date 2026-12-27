@@ -1,0 +1,79 @@
+// Against the built preview, optionally with the local traffic relay.
+// Desktop Chrome emulates viewport and touch only. Measure phones separately.
+import assert from 'node:assert/strict'
+import puppeteer from 'puppeteer-core'
+import {launchOptions} from '../browser.mjs'
+import {instants,setClock} from './pier-clock.mjs'
+
+const base=process.env.PREVIEW_URL||'http://127.0.0.1:4000/'
+const phase=process.argv[2]||'day'
+assert.ok(Object.hasOwn(instants,phase),'Select a phase from pier-clock.mjs')
+const browser=await puppeteer.launch(launchOptions())
+const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))
+
+function timing(times,unit=1){
+  const deltas=times.slice(1).map((v,i)=>(v-times[i])/unit).sort((a,b)=>a-b)
+  const fps=deltas.length*1000*unit/(times.at(-1)-times[0])
+  return {fps:+fps.toFixed(2),p95ms:+deltas[Math.floor(.95*deltas.length)].toFixed(2),
+    over20ms:deltas.filter(v=>v>20).length,frames:times.length}
+}
+
+async function displayTrace(page,ms){
+  await page.tracing.start({categories:['disabled-by-default-display.framedisplayed']})
+  await wait(ms)
+  const bytes=await page.tracing.stop()
+  const trace=JSON.parse(new TextDecoder().decode(bytes)).traceEvents
+  const displayed=trace.filter(e=>e.name==='Display::FrameDisplayed').map(e=>e.ts).sort((a,b)=>a-b)
+  assert.ok(displayed.length>1,'Chrome display trace unavailable')
+  return timing(displayed,1000)
+}
+
+async function measure(width,height,deviceScaleFactor){
+  const page=await browser.newPage()
+  const mobile=width<=760
+  await page.setViewport({width,height,deviceScaleFactor,isMobile:mobile,hasTouch:mobile})
+  await setClock(page,phase)
+  await page.evaluateOnNewDocument(()=>{
+    const proto=WebGL2RenderingContext.prototype
+    const uniform=proto.uniform4fv,location=proto.getUniformLocation,observers=new Set()
+    window.samples=[]
+    proto.getUniformLocation=function(program,name){
+      const loc=location.apply(this,arguments)
+      if(name==='observer'&&loc)observers.add(loc)
+      return loc
+    }
+    proto.uniform4fv=function(loc,data){
+      const t=document.timeline.currentTime
+      if(observers.has(loc)&&window.samples.at(-1)?.[0]!==t)window.samples.push([t,data[1]])
+      return uniform.apply(this,arguments)
+    }
+  })
+  await page.goto(base)
+  await page.waitForSelector('#river-rise:not([hidden])')
+  const gpu=await page.$eval('#flight',canvas=>{
+    const gl=canvas.getContext('webgl2'),ext=gl.getExtension('WEBGL_debug_renderer_info')
+    return ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):'unknown'
+  })
+  await wait(1200)
+  const pier=await displayTrace(page,3000)
+  await page.click('#river-rise')
+  await page.waitForFunction(()=>window.samples.at(-1)?.[1]>5)
+  // Keep the trace entirely inside the moving shot, excluding both holds.
+  const displayed=await displayTrace(page,12500)
+  await page.waitForFunction(()=>window.samples.at(-1)?.[1]===104)
+  const samples=await page.evaluate(()=>window.samples.filter(([,h])=>h>5&&h<104))
+  assert.ok(samples.length>1&&samples.every(([,h],i)=>!i||h>=samples[i-1][1]))
+  console.log({width,height,deviceScaleFactor,phase,gpu,pier,submitted:timing(samples.map(s=>s[0])),
+    displayed})
+  if(process.env.RISE_CAPTURE_DIR){
+    await page.mouse.move(0,0)
+    await wait(350)
+    await page.screenshot({path:process.env.RISE_CAPTURE_DIR+'/river-'+width+'-'+phase+'.jpg',quality:88})
+  }
+  await page.close()
+}
+
+try{
+  await measure(1440,900,1)
+  await measure(390,844,3)
+}finally{await browser.close()}
