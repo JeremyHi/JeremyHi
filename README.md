@@ -94,6 +94,7 @@ From Pier 1, **River rise** climbs from 5 to 104 metres in 14 seconds. **Pier 11
 - The [Manhattan Bridge](https://www.nyc.gov/html/dot/html/infrastructure/manhattan-bridge.shtml) model uses a shared centreline for the four tracks, towers, cables, trusses and trains. The steelwork, masonry and representative ten-car trains are procedural. Train windows and steel seams stay aligned during zoom. The [wide view](docs/preview/bridge-1440-blue.jpg), [close-up](docs/preview/bridge-1440-zoom.jpg) and [phone view](docs/preview/bridge-390-night.jpg) use test crossings.
 - The model stops at the East River. Both bridges end inside their Brooklyn anchorages, and looking east from free roam shows open water.
 - During travel, the viewer limits the canvas to 0.72 megapixels on narrow screens and 1.6 megapixels otherwise. A settled view renders at 2.4 and 5.2 megapixels, unless frames run late. A separate reflection buffer stays below 0.51 megapixels. The bridge move starts with a lower city resolution on narrow screens. City and reflection resolution can drop together if frames run late. At rest, the renderer restores city supersampling and caches both views between lighting updates. Only water and vehicle patches need continuous updates.
+- After building, run `node scripts/scenes/review-realism.mjs test-results/realism/current` to compare nine fixed-clock views. This capture script freezes waves and traffic and skips travel in memory. Use the separate timing run for frame rates.
 - Run `node scripts/scenes/benchmark-rise.mjs blue bridge`, `node scripts/scenes/benchmark-rise.mjs blue landing` or `node scripts/scenes/benchmark-rise.mjs night rise` against `npm run preview`. The benchmark supports `day`, `blue` and `night`, measures Chrome display intervals during travel and records camera submissions across the full move. Set `RISE_CAPTURE_DIR` to an existing directory for endpoint screenshots. Set `TRAFFIC_FIXTURE=1` to provide two ferries, one helicopter and a pair of crossing trains for the bridge test. The script also measures the fully zoomed bridge view. The [daylight wake](docs/preview/landing-1440-day.jpg) and [blue-hour reflection](docs/preview/landing-1440-blue.jpg) previews use this test feed. Inspect frame intervals alongside the average. The 390 × 844 profile uses desktop graphics. Verify iPhone Safari and Android Chrome on hardware before claiming a 60 fps minimum.
 
 ### Visibility
@@ -153,7 +154,7 @@ node --experimental-strip-types scripts/scenes/manhattan.mjs
 node --experimental-strip-types scripts/scenes/bake-sky.mjs
 ```
 
-Run `streets.py` second, because it adds the FDR ramps to `city.json`. Then `manhattan.mjs` drops everything across the rivers from both files. Check the framing at Pier 1 before accepting a new model. `npm run test:geometry` checks published tower heights, wall directions, the triangle budget and the camera's collision map.
+Run `streets.py` second, because it adds the FDR ramps to `city.json`. Then `manhattan.mjs` drops everything across the rivers from both files. Run `bake-sky.mjs` last to refresh the corner lighting after changing the survey or landmark geometry. Check the framing at Pier 1 before accepting a new model. `npm run test:geometry` checks published tower heights, wall directions, the triangle budget and the camera's collision map.
 
 ### Rebuilding the photographic materials
 
