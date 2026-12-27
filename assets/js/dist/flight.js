@@ -666,7 +666,11 @@ vec3 reflection(vec3 p,vec3 R){
   bool hit=false;
   for(int i=0;i<marches;i++){
     vec3 q=p+dir*t;
-    float gap=q.y-roofline(q.xz);
+    // A descending ray can leave the waterfront. Do not shade an
+    // empty height texel as a building beneath sea level.
+    float height=roofline(q.xz);
+    if(q.y<=0.&&height<=0.)return environment(R);
+    float gap=q.y-height;
     if(gap<0.){hit=true;break;}
     clear=min(clear,gap/t);
     last=t;
@@ -675,7 +679,7 @@ vec3 reflection(vec3 p,vec3 R){
   }
   if(!hit){
     // A near miss still catches the blurred edge of the roofline.
-    float brush=smoothstep(mix(.045,.010,sun.z),0.,clear);
+    float brush=1.-smoothstep(0.,mix(.045,.010,sun.z),clear);
     return environment(R)*(1.-.55*brush);
   }
   for(int i=0;i<4;i++){
@@ -692,20 +696,24 @@ vec3 reflection(vec3 p,vec3 R){
   vec2 slope=vec2(roofline(q.xz+e.xy)-roofline(q.xz-e.xy),roofline(q.xz+e.yx)-roofline(q.xz-e.yx));
   vec3 n=vec3(-dir.x,0.,-dir.z);
   if(dot(slope,slope)>9.)n=normalize(mix(n,vec3(-normalize(slope).x,0.,-normalize(slope).y),.8));
+  // A ray entering through a flat roof should show the sky-lit cap,
+  // without a second set of windows projected onto it.
+  bool cap=dir.y<0.&&abs(roofline(q.xz)-q.y)<.18;
+  if(cap){n=vec3(0.,1.,0.);albedo=vec3(.13,.128,.122);}
   vec2 solarDir=vec2(-cos(sun.y),sin(sun.y));
-  float facing=max(0.,dot(n.xz,solarDir))*cos(radians(sun.x));
+  float facing=cap?sin(radians(sun.x)):max(0.,dot(n.xz,solarDir))*cos(radians(sun.x));
   float lit=sun.x>0.&&facing>.02?facing*visibility(q+n*1.5,n):0.;
   float along=dot(q.xz,vec2(-n.z,n.x));
   float floors=abs(fract(q.y/3.85)-.5)*2.,bay=abs(fract(along/2.9)-.5)*2.;
   float window=smoothstep(.18,.36,floors)*smoothstep(.14,.30,bay);
   float far=smoothstep(60.,260.,t);
-  window=mix(window,.55,far);
+  window=cap?0.:mix(window,.55,far);
   vec3 col=albedo*(1.32-.62*window)*(mix(vec3(.008,.011,.02)+w*vec3(.05,.06,.10),vec3(.28,.33,.40),d)*(.45+.55*smoothstep(0.,90.,q.y))+sunlight()*2.5*lit);
   vec2 office=floor(vec2(along/2.9,q.y/3.85));
   // A bent pane smears its neighbour's windows into one soft glow. Only
   // the closest facade keeps a trace of separate offices.
   float glowing=mix(window*smoothstep(.45,.95,hash(office)),.17,.68+.32*far);
-  col+=(1.-d)*glowing*mix(vec3(.8,.46,.2),vec3(.70,.62,.50),.35+.3*hash(office+3.))*.30*exp(-t*.0016);
+  if(!cap)col+=(1.-d)*glowing*mix(vec3(.8,.46,.2),vec3(.70,.62,.50),.35+.3*hash(office+3.))*.30*exp(-t*.0016);
   float haze=1.-exp(-t*mix(.0011,.0004,d));
   return mix(col,environment(normalize(vec3(R.x,abs(R.y)+.04,R.z))),haze);
 }
@@ -765,7 +773,15 @@ void main(){
       albedo=k==13.?vec3(.105,.118,.128):vec3(.125,.128,.132)*(.8+.5*hash(vec2(id,2.)));
       if(id==3.)albedo=vec3(.175,.16,.14);
       if(id==2.)albedo=vec3(.07,.075,.08);
-      if(Ng.y>.7){layer=5.;size=11.;albedo=vec3(.13,.128,.122);}
+      if(Ng.y>.7){
+        // Bitumen membrane in metre-wide rolls, lapped along the slope.
+        layer=6.;size=4.;rough=.88;
+        vec2 sheet=uv+id;
+        float lap=span(sheet.x,0.,.052,fuv.x);
+        float joint=span(sheet.y*.125,0.,.006,fuv.y*.125);
+        float wear=noise(sheet*vec2(.31,.09));
+        albedo=vec3(.13,.128,.122)*(.84+.32*wear)*(1.-.22*max(lap,joint));
+      }
       else if(id!=3.&&id!=2.){
         layer=4.;size=2.4;rough=.55;metal=.35;
         float slat=fract(uv.y/.26),post=span(uv.x/1.45,0.,.09,fuv.x/1.45);
