@@ -4,16 +4,15 @@ import {stride} from './mesh.ts'
 export type Shell=[number,number,number,number,number,number,number,number[],number[][],number[][]]
 export type Flat=[number[],number[]]
 export type Ground={land:Flat,roads:Flat,green:Flat,deck:Flat,raised:Flat,quay:number[][],berths:number[][],
-  parapet:number[][],bents:number[][],trees:number[][],shore:number,ramps?:[number,number[]][],jersey?:{towers:number[][],bank:number[]}}
+  parapet:number[][],bents:number[][],trees:number[][],shore:number,ramps?:[number,number[]][]}
 export type CityModel={shells:Shell[],styles:number[][],ground:Ground}
 // Façade tiles from this number on index the table of surveyed styles.
 export const surveyed=100
 
 const roofKinds=[4,8,50,20,15]
-export function shells(model:CityModel,bank:number){
-  const list=model.shells.map((shell,i)=>({shell,i})).filter(({shell})=>shell[6]===bank)
+export function shells(model:CityModel){
   let count=0
-  for(const {shell} of list)for(const group of [shell[8],shell[9]])for(const face of group)count+=face.length
+  for(const shell of model.shells)for(const group of [shell[8],shell[9]])for(const face of group)count+=face.length
   const out=new Float32Array(count*stride)
   // Neighbours as cylinders, for the share of the sky each wall can see.
   const cell=150,grid=new Map<number,number[][]>()
@@ -42,7 +41,7 @@ export function shells(model:CityModel,bank:number){
     out[at+5]=angle;out[at+6]=kind;out[at+7]=id;out[at+8]=tile;out[at+9]=light;out[at+10]=bay;out[at+11]=floor
     at+=stride
   }
-  for(const {shell,i} of list){
+  for(const [i,shell] of model.shells.entries()){
     const [bin,ox,oz,roof,base,storey,,p,walls,roofs]=shell
     const style=model.styles[i],tile=surveyed+i,id=(bin*7.31)%100
     const X=(k:number)=>(ox+p[3*k])/10,Y=(k:number)=>p[3*k+1]/10,Z=(k:number)=>(oz+p[3*k+2])/10

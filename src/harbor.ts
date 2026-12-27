@@ -42,7 +42,9 @@ out vec2 wallUV;
 out vec3 world;
 out float skylight;
 void main(){
-  vec3 p=projectPoint(mirror?vec3(pos.x,-max(0.,pos.y),pos.z):pos);
+  // The city hangs below the waterline in its reflection. Pier 1 crops the
+  // bank to the horizon, so there the mirrored quay has to reach up to it.
+  vec3 p=projectPoint(mirror?vec3(pos.x,pos.y>0.?-pos.y:near.y,pos.z):pos);
   vec2 uv=vec2(p.x,(p.y-cityBase*p.z)/(1.-cityBase));
   gl_Position=vec4((uv-region.xy*p.z)*2./region.zw-p.z,p.z-2.*near.x,p.z);
   facade=wallData();
@@ -167,6 +169,7 @@ void main(){
 // Orthographic projections from the sun. The wide map covers the city and
 // the river. The near map spends four times the density on the waterfront,
 // or on the Manhattan Bridge once the camera reaches it.
+export const wideExtent=[1680,1450],nearExtent=[640,470]
 export const solarProjection=`
 uniform vec3 wideFocus,nearFocus;
 vec3 solarBox(vec3 pos,vec3 center,vec2 extent){
@@ -178,8 +181,8 @@ vec3 solarBox(vec3 pos,vec3 center,vec2 extent){
     (p.y*cos(a)-horizontal*sin(a))/extent.y,
     -(horizontal*cos(a)+p.y*sin(a))/2400.);
 }
-vec3 solar(vec3 pos){return solarBox(pos,wideFocus,vec2(1680.,1450.));}
-vec3 solarNear(vec3 pos){return solarBox(pos,nearFocus,vec2(640.,470.));}
+vec3 solar(vec3 pos){return solarBox(pos,wideFocus,vec2(${wideExtent}));}
+vec3 solarNear(vec3 pos){return solarBox(pos,nearFocus,vec2(${nearExtent}));}
 `
 export const shadowed=`float visibility(vec3 p,vec3 n){
   vec3 q=solarNear(p+n*.22)*.5+.5;
@@ -244,19 +247,13 @@ vec3 display(vec3 radiance){
   positive-=shoulder*shoulder/(.40+shoulder);
   return mix(positive*12.92,1.055*pow(positive,vec3(1./2.4))-.055,step(.0031308,positive));
 }
-`+shadowed+`// Sky, the Brooklyn shore behind the camera and the river below.
+`+shadowed+`// The sky, and the river below it.
 vec3 environment(vec3 R){
   float x=atan(R.z,-R.x),level=R.y/max(.001,length(R.xz)),d=sun.z,t=sun.w,cloud;
   float up=abs(level),a=atan(up);
   vec3 sky=linear(atmosphere(x,a,.794*up,separation(x,a),cloud));
   if(level<0.)sky=mix(sky*.42,vec3(.012,.035,.045)*(.1+d),.45);
-  float behind=smoothstep(.2,-.3,cos(x-radians(41.)));
-  float towers=noise(vec2(x*41.,3.)),blocks=noise(vec2(x*173.,7.));
-  float shore=(.022+.016*blocks+.085*smoothstep(.62,.95,towers)*step(.35,blocks))*behind+.004;
-  float roof=smoothstep(shore,shore-.004,level)*step(0.,level);
-  vec3 town=mix(vec3(.008,.010,.017)+t*vec3(.022,.025,.05),vec3(.17,.165,.155)*(.75+.5*blocks),d);
-  town+=(1.-d)*vec3(.35,.22,.10)*(.06+.5*smoothstep(.5,.95,noise(vec2(x*310.,level*310.))));
-  return mix(sky,mix(town,sky,.28*d),roof);
+  return sky;
 }
 float roofline(vec2 p){
   vec2 q=(p-planBox.xy)/planBox.zw;
@@ -354,8 +351,7 @@ void main(){
       float slat=mix(.5,fract(y/.23),1.-smoothstep(.3,1.,fwidth(y/.23)));
       vec3 albedo=drop>3.16&&drop<8.9?vec3(.035,.038,.045)*(.6+.8*slat):vec3(.50,.46,.40);
       col=opaque(albedo,n,V,.7,0.,light,y);
-    }else if(dist>5000.)col=s.wall*ambient(n,1.,y);
-    else col=elevation(s,grid,n,V,run,id,tile,k,light);
+    }else col=elevation(s,grid,n,V,run,id,tile,k,light);
     // Floodlit crowns of 70 Pine and the Woolworth Building.
     if(s.flood>.5)glow=s.wall*vec3(1.,.66,.33)*(1.-d)*(.02+.20*smoothstep(-.6,.8,dot(n.xz,vec2(.7,-.7))))*smoothstep(188.,236.,y);
     if(tile==34.&&d<1.)glow=vec3(.10,.16,.28)*(1.-d)*smoothstep(290.,418.,y);
@@ -497,10 +493,6 @@ void main(){
   float warm=exp(-abs(sun.x-3.)*.091);
   vec3 air=mix(vec3(.114,.141,.215)+vec3(.31,.199,.165)*t,vec3(.808,.861,.901),d);
   air+=warm*vec3(.23,.055,0.);
-  if(dist>5000.){
-    air=mix(vec3(.095,.121,.175)+t*vec3(.656,.338,.223),vec3(.848,.904,.933),d);
-    haze=.84;
-  }
   color=vec4(mix(base,air,haze),1.);
 }`
 // Resolve the direct and reflected projections at the water plane.

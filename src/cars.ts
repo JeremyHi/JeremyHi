@@ -2,12 +2,19 @@
 // individual cars, so this fills the surveyed lanes with drivers who follow
 // the Intelligent Driver Model (Treiber, Hennecke and Helbing, 2000), brake
 // for corners, signals and each other, and choose a turn at each junction.
+//
+// Only streets in view are simulated. A street out of sight sleeps: its cars
+// keep their places at no cost and drive on when it comes back into view.
+// Cars that drive into a sleeping street leave, and others take their place
+// where awake streets begin, so the traffic in view keeps its density.
+import type {Sees} from './visibility'
 export type Streets={edges:[number,number,number,number,number,number,number[]][],signals:number[]}
 // x, y, z, bearing, pitch, roll, model, colour, brake, opacity.
 export type Car=number[]
 export const carStride=10
 type Edge={from:number,to:number,level:number,lanes:number,two:boolean,speed:number,length:number,path:number[],at:number[],trimA:number,trimB:number,phase:number,major:number}
-type Lane={path:Float32Array,at:Float32Array,length:number,limit:number,cars:Driver[],edge:number,lane:number,to:number}
+// A lane belongs to one street, or joins two of them across a junction.
+type Lane={path:Float32Array,at:Float32Array,length:number,limit:number,cars:Driver[],edge:number,lane:number,to:number,joins:[number,number]}
 type Driver={road:Lane,s:number,v:number,a:number,size:number,model:number,paint:number,next?:Lane,after?:Lane,
   pitch:number,roll:number,turn:number,fade:number,leaving:boolean,stuck:number,eager:number,tail:number[]}
 
@@ -54,10 +61,10 @@ export function cars(model:Streets,capacity=620,seed=20261){
     const dx=path[k]-path[k-3],dz=path[k+2]-path[k-1],n=Math.hypot(dx,dz)||1
     return [path[k-3]+dx*f,path[k-2]+(path[k+1]-path[k-2])*f,path[k-1]+dz*f,dx/n,dz/n]
   }
-  function build(points:number[],limit:number,edge:number,lane:number,to:number):Lane{
+  function build(points:number[],limit:number,edge:number,lane:number,to:number,joins:[number,number]=[edge,edge]):Lane{
     const at=new Float32Array(points.length/3)
     for(let i=1;i<at.length;i++)at[i]=at[i-1]+Math.hypot(points[3*i]-points[3*i-3],points[3*i+2]-points[3*i-1])
-    return {path:new Float32Array(points),at,length:at.at(-1)!,limit,cars:[],edge,lane,to}
+    return {path:new Float32Array(points),at,length:at.at(-1)!,limit,cars:[],edge,lane,to,joins}
   }
   const lanes=edges.map((e,i)=>Array.from({length:e.lanes},(_,lane)=>{
     // Lane 0 is the right-hand one. Traffic keeps right of the centreline.
@@ -88,7 +95,7 @@ export function cars(model:Streets,capacity=620,seed=20261){
     }
     // Comfortable cornering is about 2.2 m/s² of lateral acceleration.
     const angle=Math.acos(turn),radius=angle>.06?Math.max(3.5,span/(2*Math.sin(angle/2))):1e4
-    const made=build(points,Math.min(edges[edge].speed,edges[from.edge].speed,Math.sqrt(2.2*radius)),-1,lane,edges[from.edge].to)
+    const made=build(points,Math.min(edges[edge].speed,edges[from.edge].speed,Math.sqrt(2.2*radius)),-1,lane,edges[from.edge].to,[from.edge,edge])
     links.set(key,made)
     return made
   }
@@ -114,7 +121,25 @@ export function cars(model:Streets,capacity=620,seed=20261){
   const open=lanes.flat().filter(l=>edges[l.edge].level!==2&&l.length>12)
   // Parkways and bridges carry several times the flow of a side street.
   const share=(l:Lane)=>edges[l.edge].level%2?1:.34
-  const sources=open.filter(l=>!into.get(edges[l.edge].from)?.some(i=>!reverse(edges[i],edges[l.edge])))
+  // Streets reach a little past their lanes. Cars turn up at a corner before
+  // the corner itself is in view, and brake for a queue just out of it.
+  const margin=45
+  const boxes=edges.map(({path}):Parameters<Sees>=>{
+    const box=[Infinity,Infinity,Infinity,-Infinity,-Infinity,-Infinity]
+    path.forEach((v,i)=>{box[i%3]=Math.min(box[i%3],v);box[i%3+3]=Math.max(box[i%3+3],v)})
+    return [box[0]-margin,box[1]-1,box[2]-margin,box[3]+margin,box[4]+4,box[5]+margin]
+  })
+  const seen=new Uint8Array(edges.length).fill(1)
+  const awake=(l:Lane)=>!!(seen[l.joins[0]]||seen[l.joins[1]])
+  const flow=(l:Lane)=>l.length*share(l)
+  const total=open.reduce((n,l)=>n+flow(l),0)
+  let streets=open,sources:Lane[]=[],portion=1,started=false
+  // Awake lanes that traffic enters from beyond the simulated streets.
+  function gates(){
+    sources=streets.filter(l=>!into.get(edges[l.edge].from)?.some(i=>seen[i]&&!reverse(edges[i],edges[l.edge])))
+  }
+  gates()
+  // Every driver on an awake street.
   const everyone:Driver[]=[]
   function enter(road:Lane,s:number){
     let pick=random(),model=0
@@ -137,6 +162,37 @@ export function cars(model:Streets,capacity=620,seed=20261){
     for(const [node,h] of held)if(h===d)held.delete(node)
   }
   const held=new Map<number,Driver>()
+  // Wake the streets the camera can see and put the rest to sleep.
+  function focus(sees:Sees,hour:number){
+    let changed=!started
+    const woken=new Set<number>()
+    for(let i=0;i<edges.length;i++){
+      const on=+sees(...boxes[i])
+      if(on===seen[i])continue
+      seen[i]=on
+      changed=true
+      if(on)woken.add(i)
+    }
+    if(!changed)return
+    streets=open.filter(awake)
+    portion=streets.reduce((n,l)=>n+flow(l),0)/total
+    gates()
+    everyone.length=0
+    for(const l of lanes.flat())if(l.cars.length&&awake(l))everyone.push(...l.cars)
+    for(const l of links.values())if(l.cars.length&&awake(l))everyone.push(...l.cars)
+    // A claim on a junction lapses with the driver who made it.
+    for(const [node,d] of held)if(!awake(d.road))held.delete(node)
+    if(!started){warm(hour);return}
+    // Streets seen for the first time already have traffic on them. The
+    // margin keeps this out of the picture.
+    const before=everyone.length
+    const fresh=streets.filter(l=>woken.has(l.edge)&&!l.cars.length)
+    for(let tries=0;fresh.length&&everyone.length<target(hour)&&tries<fresh.length*6;tries++){
+      const road=fresh[Math.floor(random()*fresh.length)]
+      if(random()<Math.min(1,road.length/120)*share(road))enter(road,random()*road.length)
+    }
+    for(let i=before;i<everyone.length;i++)everyone[i].fade=1
+  }
   let clock=0
   // A 90 s cycle, offset along the street like a green wave.
   function green(e:Edge,left:number,v:number){
@@ -148,7 +204,7 @@ export function cars(model:Streets,capacity=620,seed=20261){
   }
   function mayGo(d:Driver,e:Edge,left:number){
     const arrivals=into.get(e.to)??[],node=e.to
-    const target=d.after!,back=target.cars.at(-1)
+    const target=d.after!,back=awake(target)?target.cars.at(-1):undefined
     // Never block the box: the far side needs room for this car.
     if(legs(node)>2&&back&&back.s-back.size<d.size+2.5&&back.v<2.5)return false
     if(lit.has(node))return green(e,left,d.v)
@@ -158,11 +214,11 @@ export function cars(model:Streets,capacity=620,seed=20261){
     if(e.major>top*1.2)return true
     if(e.major<top){
       // Yield to the larger road until there is a gap.
-      for(const i of rivals)if(edges[i].major>e.major)for(const lane of lanes[i]){
+      for(const i of rivals)if(seen[i]&&edges[i].major>e.major)for(const lane of lanes[i]){
         const first=lane.cars[0]
         if(first&&lane.length-first.s<first.v*3.2+4&&first.v>1)return false
       }
-      if(target.cars.some(c=>c.s-c.size<9&&c.v>4))return false
+      if(awake(target)&&target.cars.some(c=>c.s-c.size<9&&c.v>4))return false
     }
     const holder=held.get(node)
     // Lanes of one approach cross together. A claim lapses if unused.
@@ -187,7 +243,7 @@ export function cars(model:Streets,capacity=620,seed=20261){
       else{
         let reach=left
         for(const next of road.edge<0?[d.after]:[d.next,d.after]){
-          if(!next||reach>70)break
+          if(!next||reach>70||!awake(next))break
           const last=next.cars.at(-1)
           if(last){gap=reach+last.s-last.size;closing=d.v-last.v;break}
           reach+=next.length
@@ -210,7 +266,7 @@ export function cars(model:Streets,capacity=620,seed=20261){
       d.stuck=d.v<.15?d.stuck+dt:0
       if(d.s>=d.road.length){
         const goal=d.road.edge>=0?d.next:d.after
-        if(!goal){leave(d);continue}
+        if(!goal||!awake(goal)){leave(d);continue}
         const over=d.s-d.road.length
         d.road.cars.splice(d.road.cars.indexOf(d),1)
         if(d.road.edge<0){
@@ -243,14 +299,18 @@ export function cars(model:Streets,capacity=620,seed=20261){
       d.roll+=(Math.max(-4,Math.min(4,lateral))*.011-d.roll)*ease
     }
   }
-  function populate(hour:number,dt=1){
+  // The awake streets' share of the city's traffic at this hour.
+  function target(hour:number){
     const h=((hour%24)+24)%24,i=Math.floor(h),f=h-i
-    const target=Math.round(capacity*(demand[i]*(1-f)+demand[(i+1)%24]*f))
+    return Math.round(capacity*portion*(demand[i]*(1-f)+demand[(i+1)%24]*f))
+  }
+  function populate(hour:number,dt=1){
+    const wanted=target(hour)
     // Replace cars that drove off the map at its edges; top up elsewhere.
-    for(let tries=0;everyone.length<target&&tries<(dt>1?4000:3);tries++){
-      const pool=dt<=1&&random()<.8&&sources.length?sources:open
+    for(let tries=0;streets.length&&everyone.length<wanted&&tries<(dt>1?4000:3);tries++){
+      const pool=dt<=1&&random()<.8&&sources.length?sources:streets
       const road=pool[Math.floor(random()*pool.length)]
-      if(random()>(pool===open?Math.min(1,road.length/120):1)*share(road))continue
+      if(random()>(pool===streets?Math.min(1,road.length/120):1)*share(road))continue
       enter(road,pool===sources?1:random()*road.length)
     }
   }
@@ -277,11 +337,18 @@ export function cars(model:Streets,capacity=620,seed=20261){
     }
     return mesh
   }
+  // Drive half a minute before the first frame so queues have formed.
+  function warm(hour:number){
+    started=true
+    populate(hour,9)
+    for(let i=0;i<300;i++)step(.1)
+    for(const d of everyone)d.fade=1
+  }
   const frame=new Float32Array(capacity*2*carStride)
   return {
+    focus,
+    warm,
     step(dt:number,hour:number){populate(hour);step(dt)},
-    // Drive half a minute before the first frame so queues have formed.
-    warm(hour:number){populate(hour,9);for(let i=0;i<300;i++)step(.1);for(const d of everyone)d.fade=1},
     get drivers(){return everyone},
     markings,
     frame(){

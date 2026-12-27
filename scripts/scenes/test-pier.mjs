@@ -1,15 +1,25 @@
 // Node 22.12: node --experimental-strip-types scripts/scenes/test-pier.mjs
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
-import {banks,brooklyn,city,downtown,stride} from '../../src/city.ts'
+import {brooklyn,city,downtown,stride} from '../../src/city.ts'
 import {axis,bridge,mid,railHeight} from '../../src/bridge.ts'
 import {pack,packedStride} from '../../src/mesh.ts'
 import {styleTable,surveyed} from '../../src/shells.ts'
+import {manhattan} from './manhattan.mjs'
 
 const model=JSON.parse(await readFile(new URL('../../assets/scenes/city.json',import.meta.url)))
 const {shells,styles,ground}=model
 const triangles=mesh=>mesh.length/(stride*3)
-assert.ok(shells.length>1200)
+assert.ok(shells.length>950)
+// Manhattan only. Building numbers start with 1 there, and nothing on the
+// ground may lie across the river either.
+assert.ok(shells.every(s=>String(s[0])[0]==='1'&&manhattan(s[1]/10,s[2]/10)),'a building outside Manhattan')
+for(const kind of ['land','roads','green','deck','raised']){
+  const [points,index]=ground[kind]
+  assert.ok(index.length&&index.every(i=>manhattan(points[2*i]/10,points[2*i+1]/10)),kind+' outside Manhattan')
+}
+for(const kind of ['trees','bents'])assert.ok(ground[kind].every(([x,z])=>manhattan(x/10,z/10)),kind+' outside Manhattan')
+assert.equal(ground.jersey,undefined)
 assert.equal(styles.length,shells.length)
 assert.equal(new Set(shells.map(s=>s[0])).size,shells.length)
 for(const [bin,x,z,roof,,storey,bank,points,walls,roofs] of shells){
@@ -36,22 +46,22 @@ for(const [bin,expected,name] of [[1000871,132,'120 Wall Street'],[1001007,254,'
   assert.ok(Math.abs(height(bin)-expected)<.03*expected+3,name+' is '+height(bin))
 }
 
-const landmarks=city(model),near=downtown(model),far=banks(model),span=bridge()
-for(const mesh of [landmarks,near,far,span]){
+const landmarks=city(model),near=downtown(model),span=bridge()
+for(const mesh of [landmarks,near,span]){
   assert.equal(mesh.length%(3*stride),0)
   assert.ok(mesh.every(Number.isFinite))
 }
 assert.deepEqual(city(model),landmarks)
 assert.deepEqual(downtown(model),near)
-console.log(shells.length,'surveyed buildings,',triangles(near)+triangles(landmarks),'triangles from Pier 1,',
-  triangles(far)+triangles(span),'more for the far banks and Manhattan Bridge')
-assert.ok(triangles(near)+triangles(landmarks)<340000,'review the Pier 1 geometry budget')
-assert.ok(triangles(far)+triangles(span)<130000,'review the bridge view geometry budget')
+console.log(shells.length,'surveyed buildings,',triangles(near)+triangles(landmarks),'triangles in Manhattan,',
+  triangles(span),'more for the Manhattan Bridge')
+assert.ok(triangles(near)+triangles(landmarks)<320000,'review the city geometry budget')
+assert.ok(triangles(span)<40000,'review the bridge geometry budget')
 
 // Wall normals face away from their building. An inverted wall lights the
 // wrong side and turns every pane into a perfect mirror.
 let inverted=0
-for(const mesh of [near,far]){
+for(const mesh of [near]){
   const facing=new Map()
   for(let i=0;i<mesh.length;i+=3*stride){
     if(mesh[i+6]!==2)continue

@@ -214,7 +214,7 @@ Keep these behaviors intact:
 
 Do not override these unless the task is explicitly to change that system, with matching tests and screenshots:
 
-1. **WebGL Pier 1 skyline and shoreline alignment.** Camera, `--shore-ratio`, `--waterline`, `--still-width`, `--scene-space`, still crop, `100lvh` canvas/still sizing, and the `55px` tower-to-Selected-work gap. Building shapes come from the city survey, so correct the data or the bake rather than nudging a tower by eye.
+1. **WebGL Pier 1 skyline and shoreline alignment.** Camera, `--shore-ratio`, `--waterline`, `--still-width`, `--scene-space`, still crop, `100lvh` canvas/still sizing, and the `55px` tower-to-Selected-work gap. Building shapes come from the city survey, so correct the data or the bake rather than nudging a tower by eye. The model is Manhattan only: do not add Brooklyn, Governors Island or New Jersey. Draw new geometry through the tiles in `src/visibility.ts` so it is skipped when out of view.
 2. **Chrome / glass project panels.** `.work-group` fills, rim masks, bevels, backdrop blur, toggle discs, sticky Work title glass, and featured-list reflections.
 3. **Custom per-project line icons.** Paths in `_includes/project-icon.html` and the Work chrome filter. Do not swap in a generic icon set.
 4. **Day / night font switch.** Helvetica Neue display by day; Georgia display at night and blue hour. Wordmark stays Georgia. Body stays Helvetica Neue.

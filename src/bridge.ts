@@ -5,6 +5,8 @@ export const axis=[.3912,-Math.sqrt(1-.3912**2)],mid=[589.8,605]
 const [c,s]=axis
 const angle=Math.atan2(s,c)
 export const railHeight=(t:number)=>44-.000019*t*t
+// The Brooklyn anchorage closes the model. Trains and cars end inside it.
+export const brooklynPortal=458
 type Point=[number,number,number]
 const at=(t:number,u:number,y:number):Point=>[mid[0]+t*c-u*s,y,mid[1]+t*s+u*c]
 
@@ -51,7 +53,7 @@ export function bridge(){
       at(b,v,railHeight(b)+h),at(a,v,railHeight(a)+h),k)
   }
   const cable=(t:number)=>Math.abs(t)<=224?54+46*(t/224)**2:47+53*((448-Math.abs(t))/224)**2
-  for(let i=-55;i<55;i++){
+  for(let i=-55;i*16<brooklynPortal;i++){
     const a=i*16,b=a+16,y=railHeight(a),Y=railHeight(b)
     deck(a,b,-18.2,18.2,-.34,38)
     deck(a,b,-18.2,18.2,-2.1,39)
@@ -88,8 +90,8 @@ export function bridge(){
   }
   for(const end of [-1,1]){
     const t=end*224
-    block(end*458,0,-5,45,42,47,41)
-    block(end*458,0,46,47,44,48,37)
+    block(end*brooklynPortal,0,-5,45,42,47,41)
+    block(end*brooklynPortal,0,46,47,44,48,37)
     block(t,0,-5,26,48,9,41)
     block(t,0,8,23,45,12,41)
     block(t,0,11.5,24,46,13,37)

@@ -2,16 +2,18 @@ import {pierEye,crop} from './river'
 import {vesselPass} from './vessel-pass'
 import type {Vehicle} from './traffic'
 import type {Crop} from './zoom'
-import {city,downtown,banks} from './city'
+import {city,downtown} from './city'
 import {pack,packedStride,stride} from './mesh'
+import {frustum,plan,shaft,tiles,visibility} from './visibility'
+import type {Selection,Sees} from './visibility'
 import {styleTable} from './shells'
 import type {CityModel} from './shells'
-import {bridge} from './bridge'
+import {axis,bridge,mid} from './bridge'
 import {railPass} from './rail-pass'
 import {carPass} from './car-pass'
 import {solid} from './solid'
 import type {Train} from './trains'
-import {screen,project,shadow,building,sky,finish,planVertex,planFragment} from './harbor'
+import {screen,project,shadow,building,sky,finish,planVertex,planFragment,wideExtent,nearExtent} from './harbor'
 
 export function renderer(gl:WebGL2RenderingContext,model:CityModel,paint:number[]=[]){
   const full=[0,0,1,1],reflection=[0,0,1,1]
@@ -83,16 +85,23 @@ export function renderer(gl:WebGL2RenderingContext,model:CityModel,paint:number[
   const cast=program(shadow,depthOnly),surface=program(project,depthOnly)
   const survey=link(planVertex,planFragment)
   const closeMap=gl.getUniformLocation(cast.program,'close')
-  // Downtown draws in every view. The far banks and the Manhattan Bridge
-  // follow it in the same buffer for the cameras that can see them.
-  const landmarks=city(model),blocks=downtown(model),far=banks(model),span=bridge()
-  const mesh=pack([landmarks,blocks,paint]),crossing=pack([span,far]),obstacles=solid([blocks,far],[landmarks,span])
-  const cityCount=mesh.byteLength/packedStride,total=cityCount+crossing.byteLength/packedStride,bridgeCount=span.length/stride
-  let count=cityCount
+  // One buffer holds the city and then the Manhattan Bridge, both sorted into
+  // tiles. Each pass draws only the tiles that reach its own view.
+  const landmarks=city(model),blocks=downtown(model),span=bridge()
+  const obstacles=solid([blocks],[landmarks,span]),visible=visibility(plan(blocks,stride,[model.ground.land,model.ground.deck]))
+  const town=tiles(pack([landmarks,blocks,paint])),crossing=tiles(pack([span]))
+  const cityCount=town.data.byteLength/packedStride
+  const mesh={boxes:new Float32Array([...town.boxes,...crossing.boxes]),
+    first:new Int32Array([...town.first,...crossing.first.map(v=>v+cityCount)]),count:new Int32Array([...town.count,...crossing.count])}
   gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer())
-  gl.bufferData(gl.ARRAY_BUFFER,mesh.byteLength+crossing.byteLength,gl.STATIC_DRAW)
-  gl.bufferSubData(gl.ARRAY_BUFFER,0,mesh)
-  gl.bufferSubData(gl.ARRAY_BUFFER,mesh.byteLength,crossing)
+  gl.bufferData(gl.ARRAY_BUFFER,town.data.byteLength+crossing.data.byteLength,gl.STATIC_DRAW)
+  gl.bufferSubData(gl.ARRAY_BUFFER,0,town.data)
+  gl.bufferSubData(gl.ARRAY_BUFFER,town.data.byteLength,crossing.data)
+  const batch=gl.getExtension('WEBGL_multi_draw')
+  function submit({starts,counts}:Selection){
+    if(batch)batch.multiDrawArraysWEBGL(gl.TRIANGLES,starts,0,counts,0,starts.length)
+    else starts.forEach((start,i)=>gl.drawArrays(gl.TRIANGLES,start,counts[i]))
+  }
   for(const [location,size,type,normalized,offset] of [[0,3,gl.FLOAT,0,0],[1,2,gl.FLOAT,0,12],
     [2,1,gl.SHORT,1,20],[3,2,gl.UNSIGNED_BYTE,0,22],[4,4,gl.UNSIGNED_SHORT,0,24]]){
     gl.enableVertexAttribArray(location)
@@ -190,7 +199,6 @@ export function renderer(gl:WebGL2RenderingContext,model:CityModel,paint:number[
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
     gl.useProgram(survey)
     gl.drawArrays(gl.TRIANGLES,0,cityCount)
-    gl.drawArrays(gl.TRIANGLES,cityCount+bridgeCount,total-cityCount-bridgeCount)
     gl.disable(gl.DEPTH_TEST)
     gl.bindFramebuffer(gl.FRAMEBUFFER,null)
     gl.deleteFramebuffer(frame)
@@ -222,7 +230,7 @@ export function renderer(gl:WebGL2RenderingContext,model:CityModel,paint:number[
     gl.viewport(0,0,mw,mh)
     air(view,light,seconds,reflection)
     gl.drawArrays(gl.TRIANGLES,0,3)
-    skyline(view,light,seconds,reflection)
+    skyline(view,light,seconds,reflection,visible.select(mesh,frustum(view,eye,near[0],0,reflection),false,near[1]))
     gl.invalidateFramebuffer(gl.FRAMEBUFFER,[gl.DEPTH_ATTACHMENT])
     gl.bindFramebuffer(gl.FRAMEBUFFER,null)
     gl.generateMipmap(tex)
@@ -239,22 +247,30 @@ export function renderer(gl:WebGL2RenderingContext,model:CityModel,paint:number[
   gl.texParameteri(tex,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
   gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,tex,image,0)
   gl.bindFramebuffer(gl.FRAMEBUFFER,null)
-  let previousLight:number[]|undefined
+  let sunlit:number[]|undefined,wideMap='',nearMap=''
   let traffic:ReturnType<typeof vesselPass>|undefined
   let railway:ReturnType<typeof railPass>|undefined
   let trains:Train[]=[]
   let previous:[number,number,number,number][]=[]
   let actors:Vehicle[]=[]
   let street:ReturnType<typeof carPass>|undefined
-  let cars:Float32Array=new Float32Array(0)
+  let cars:Float32Array=new Float32Array(0),drawn=0
   function prepareTraffic(rail=false){
     traffic??=vesselPass(gl,link)
     if(rail)railway??=railPass(gl,link)
     street??=carPass(gl,program)
   }
+  // Ten cars of 18.55 m either side of the reported position.
+  function trainBox({along,track}:Train):Parameters<Sees>{
+    const ends=[-95,95].map(t=>[mid[0]+(along+t)*axis[0]-track*axis[1],mid[1]+(along+t)*axis[1]+track*axis[0]])
+    const [x,X]=ends.map(p=>p[0]).sort((a,b)=>a-b),[z,Z]=ends.map(p=>p[1]).sort((a,b)=>a-b)
+    return [x-3,20,z-3,X+3,50,Z+3]
+  }
   function overlay(view:number[],light:number[],seconds:number){
     const {width,height}=gl.canvas,bottom=Math.round(height*cityBase)
-    if(count===total&&trains.length)railway?.(trains,eye,view,light,near)
+    const crossings=trains.filter(train=>visible.sees(...trainBox(train)))
+    drawn=cars.length+actors.length+crossings.length
+    if(crossings.length)railway?.(crossings,eye,view,light,near)
     else if(cars.length)gl.clear(gl.DEPTH_BUFFER_BIT)
     // Cars on the elevated highway stand above the horizon seen from Pier 1.
     const raised=cars.length?street?.(cars,view,eye,light,[0,bottom,width,height-bottom],full,view[3]-view[2]*Math.tan(eye[3])):undefined
@@ -268,59 +284,60 @@ export function renderer(gl:WebGL2RenderingContext,model:CityModel,paint:number[
   }
   // Early depth rejection keeps the expensive window shader off hidden
   // elevations. The prepass uses the exact same projection, including zoom.
-  function skyline(view:number[],light:number[],seconds:number,region=full){
+  function skyline(view:number[],light:number[],seconds:number,region=full,seen=visible.select(mesh)){
     gl.enable(gl.DEPTH_TEST)
     gl.clear(gl.DEPTH_BUFFER_BIT)
     gl.colorMask(false,false,false,false)
     surface(view,light,seconds,region)
-    gl.drawArrays(gl.TRIANGLES,0,count)
+    submit(seen)
     gl.colorMask(true,true,true,true)
     gl.depthFunc(gl.EQUAL)
     towers(view,light,seconds,region)
-    gl.drawArrays(gl.TRIANGLES,0,count)
+    submit(seen)
     gl.depthFunc(gl.LESS)
     gl.disable(gl.DEPTH_TEST)
   }
-  function draw(view:number[],light:number[],seconds:number,next:Vehicle[],position=pierEye,quality=0,rail:Train[]=[],fleet=cars,planes=[50,crop(position[1])],roaming=false){
+  // The fleet is asked for once the view is known, so only streets in sight
+  // are ever simulated.
+  function draw(view:number[],light:number[],seconds:number,next:Vehicle[],position=pierEye,quality=0,rail:Train[]=[],fleet:(sees:Sees)=>Float32Array,planes=[50,crop(position[1])],roaming=false){
     actors=next
     trains=rail
-    cars=fleet
     eye=position
     near=planes
-    // The other three shots look west from the original Pier 1 longitude
-    // or beyond it. Skip the eastern bank and suspension span there.
-    const visible=roaming||eye[0]>pierEye[0]?total:cityCount
-    if(visible!==count){
-      count=visible
-      previousLight=undefined
-    }
+    cityBase=eye===pierEye?view[3]:0
+    visible.aim(view,eye,near[0],cityBase)
+    cars=fleet(visible.sees)
     // Keep the fine shadow map around the blocks ahead of a free camera. It
     // moves in steps, so most frames reuse it.
-    let aim=count===total?bridgeFocus:downtownFocus
+    let aim=roaming||eye[0]>pierEye[0]?bridgeFocus:downtownFocus
     if(roaming){
       const reach=260,step=160
-      const x=Math.round((eye[0]-Math.cos(view[0])*reach)/step)*step,z=Math.round((eye[2]+Math.sin(view[0])*reach)/step)*step
-      aim=focus[1][0]===x&&focus[1][2]===z?focus:[bridgeFocus[0],[x,60,z]]
+      aim=[bridgeFocus[0],[Math.round((eye[0]-Math.cos(view[0])*reach)/step)*step,60,Math.round((eye[2]+Math.sin(view[0])*reach)/step)*step]]
     }
-    if(aim!==focus){focus=aim;previousLight=undefined}
+    focus=aim
     // Shorter reflection rays keep the camera moves at the frame rate.
     marches=software?5:desktop?quality&&quality<1.5?16:30:quality&&quality<1.5?12:18
-    cityBase=eye===pierEye?view[3]:0
     const {width,height}=gl.canvas
     const bottom=Math.round(height*cityBase)
-    if(light[0]>0&&previousLight!==light){
+    if(light[0]>0){
+      // Each map is redrawn only when the sun or its own centre moves, from
+      // the buildings that can cast into it.
+      if(sunlit!==light)wideMap=nearMap=''
+      sunlit=light
+      const keys=[focus[0].join(),focus[1].join()]
       gl.enable(gl.DEPTH_TEST)
-      cast(view,light)
       for(const [i,{frame,size}] of shadows.entries()){
+        if(keys[i]===(i?nearMap:wideMap))continue
+        cast(view,light)
         gl.bindFramebuffer(gl.FRAMEBUFFER,frame)
         gl.viewport(0,0,size,size)
         gl.clear(gl.DEPTH_BUFFER_BIT)
         gl.uniform1i(closeMap,i)
-        gl.drawArrays(gl.TRIANGLES,0,count)
+        submit(visible.select(mesh,shaft(light,focus[i],i?nearExtent:wideExtent),false))
       }
+      ;[wideMap,nearMap]=keys
       gl.disable(gl.DEPTH_TEST)
     }
-    previousLight=light
     roomTime=Math.floor(Date.now()/15000)*15%86400
     // The direct view uses its own mip chain for window glow at night.
     const pixels=software?900000:desktop?15500000:7200000
@@ -341,7 +358,8 @@ export function renderer(gl:WebGL2RenderingContext,model:CityModel,paint:number[
     skyline(view,light,seconds)
     gl.bindFramebuffer(gl.FRAMEBUFFER,null)
     gl.generateMipmap(tex)
-    reflect(view,light,seconds,quality)
+    // Nothing samples the mirrored city unless there is water in the picture.
+    if(visible.river)reflect(view,light,seconds,quality)
     gl.viewport(0,0,width,height)
     resolve(view,light,seconds)
     gl.drawArrays(gl.TRIANGLES,0,3)
@@ -349,6 +367,9 @@ export function renderer(gl:WebGL2RenderingContext,model:CityModel,paint:number[
   }
   // Restore only the previous vehicle rectangles above the animated river.
   function waves(view:number[],light:number[],seconds:number,next:Vehicle[],rail:Train[]=[],fleet=cars){
+    // With no water in view and no traffic now or a moment ago, the last
+    // frame still stands.
+    if(!visible.river&&!drawn&&!next.length&&!rail.length&&!fleet.length)return
     actors=next
     cars=fleet
     // In the high view the entire rail deck falls below the optical
@@ -375,10 +396,11 @@ export function renderer(gl:WebGL2RenderingContext,model:CityModel,paint:number[
   // the whole viewport allocation. Temporary color + depth stay <= 24 MiB
   // (12 MiB on phones) and are released after the synchronous crop.
   function zoomCity(view:number[],light:number[],seconds:number,{W,H,region}:Crop){
-    const paint=()=>{
+    const paint=(x=0,y=0,w=W,h=H)=>{
+      const part=[region[0]+region[2]*x/W,region[1]+region[3]*y/H,region[2]*w/W,region[3]*h/H]
       air(view,light,seconds,region)
       gl.drawArrays(gl.TRIANGLES,0,3)
-      skyline(view,light,seconds,region)
+      skyline(view,light,seconds,region,visible.select(mesh,frustum(view,eye,near[0],cityBase,part)))
     }
     if(gl.getParameter(gl.MAX_SAMPLES)>=4){
       const resolved=framebuffer(),image=gl.createRenderbuffer()
@@ -401,7 +423,7 @@ export function renderer(gl:WebGL2RenderingContext,model:CityModel,paint:number[
           for(let y=0;y<H;y+=h)for(let x=0;x<W;x+=w){
             gl.bindFramebuffer(gl.FRAMEBUFFER,frame)
             gl.viewport(-x,-y,W,H)
-            paint()
+            paint(x,y,w,h)
             // WebGL requires identical bounds and formats for MSAA resolves.
             // Only a single-sampled tile can move to the destination offset.
             const u=Math.min(W-x,w),v=Math.min(H-y,h)

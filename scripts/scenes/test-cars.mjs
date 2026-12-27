@@ -13,8 +13,8 @@ assert.ok(idm(9,9,14,9)<-3)
 assert.ok(idm(0,9,2,0)<=0)
 
 const streets=JSON.parse(await readFile(new URL('../../assets/scenes/streets.json',import.meta.url)))
-assert.ok(streets.edges.length>1800&&streets.signals.length>250)
-const sim=cars(streets)
+assert.ok(streets.edges.length>1600&&streets.signals.length>200)
+const sim=cars(streets,500)
 sim.warm(17)
 const rush=sim.drivers.length
 let travelled=0,overlaps=0,pairs=0
@@ -47,12 +47,42 @@ const mean=travelled/120/sim.drivers.length
 assert.ok(mean>3.5&&mean<11,'mean speed '+mean)
 assert.ok(sim.drivers.filter(d=>d.stuck>100).length<12,'gridlock')
 assert.ok(overlaps<pairs*.004,overlaps+' overlapping cars')
-const night=cars(streets)
+const night=cars(streets,500)
 night.warm(3)
 assert.ok(night.drivers.length<rush*.4,'traffic ignores the hour')
 const paint=sim.markings()
 assert.equal(paint.length%36,0)
 assert.ok(paint.every(Number.isFinite))
+
+// Only streets in view are simulated. Look at the blocks around Wall Street,
+// turn away to the north, then look back.
+{
+  const box=(a,b,c,d)=>(x,y,z,X,Y,Z)=>X>a&&x<b&&Z>c&&z<d
+  const wall=box(-1100,-700,200,600),north=box(-900,-500,1500,1900)
+  const view=cars(streets,500)
+  view.focus(wall,17)
+  const count=view.drivers.length,near=d=>{const f=d.road.path;return f[0]>-1500&&f[0]<-300&&f[2]>-200&&f[2]<1000}
+  assert.ok(count>15&&count<rush*.45,count+' cars simulated for a few blocks')
+  assert.ok(view.drivers.every(near),'a car is simulated out of view')
+  let low=count
+  for(let i=0;i<1800;i++){view.focus(wall,17);view.step(1/30,17);low=Math.min(low,view.drivers.length)}
+  assert.ok(low>count*.6,'traffic in view drained away to '+low)
+  assert.ok(view.drivers.filter(d=>d.stuck>45).length<count*.15,'cars queue for a sleeping street')
+  const asleep=view.drivers.slice(),held=asleep.map(d=>[d.road,d.s,d.v])
+  view.focus(north,17)
+  assert.ok(view.drivers.length>5&&!view.drivers.some(d=>asleep.includes(d)),'the old streets are still awake')
+  for(let i=0;i<300;i++)view.step(1/30,17)
+  assert.ok(asleep.every((d,i)=>d.road===held[i][0]&&d.s===held[i][1]&&d.v===held[i][2]),'a sleeping car moved')
+  view.focus(wall,17)
+  assert.ok(asleep.every(d=>view.drivers.includes(d)),'a sleeping car was lost')
+  view.focus(()=>false,17)
+  view.step(1/30,17)
+  assert.equal(view.drivers.length,0)
+  assert.equal(view.frame().length,0)
+  const time=(s,n=600)=>{const t=performance.now();for(let i=0;i<n;i++)s.step(1/60,17);return (performance.now()-t)/n}
+  view.focus(wall,17)
+  console.log('PASS streets in view:',view.drivers.length,'of',sim.drivers.length,'cars,',time(view).toFixed(3),'ms a step instead of',time(sim).toFixed(3))
+}
 
 // The free camera cannot enter a building but can pass under a bridge.
 const model=JSON.parse(await readFile(new URL('../../assets/scenes/city.json',import.meta.url)))

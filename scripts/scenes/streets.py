@@ -9,6 +9,7 @@ added to city.json. cscl.json is the NYC Street Centerline
 jersey.json and coast.json are
 Overpass responses for buildings with heights and natural=coastline around
 Exchange Place and Newport, for the far bank of the Hudson.
+Run manhattan.mjs last. It drops Brooklyn and Jersey City again.
 Coordinates are tenths of a metre in the same grid as city.json.
 """
 import heapq

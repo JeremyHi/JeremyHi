@@ -63,10 +63,11 @@ Site code is MIT licensed. The legacy fonts, logo and scale script preserve URLs
 
 Open the local preview at `/`. The portfolio camera stays fixed until a visitor selects a destination in the skyline viewer. A small inline build of `src/opening.ts` uses the renderer’s solar clock before CSS selects a still. Without JavaScript the daylight still remains available. Every 15 seconds while the page is visible, SunCalc evaluates the solar position at Pier 1 from the current UTC instant. The clock uses `America/New_York`, including daylight saving time. Saved appearance preferences and URL parameters have no effect. The test clock in `scripts/scenes/pier-clock.mjs` supplies UTC instants to Puppeteer and stays out of the site bundle.
 
-- **City model.** `assets/scenes/city.json` holds 1,241 surveyed buildings, the ground, piers, the elevated FDR Drive and inventoried trees. `scripts/scenes/city_model.py` bakes it offline from public data. `src/shells.ts` turns the shells into walls and roofs, `src/waterfront.ts` builds the ground, and `src/city.ts` adds hand-modelled landmarks including 55 Water Street, One World Trade Center, 8 Spruce Street, Pier 11 and the Brooklyn Bridge. `src/mesh.ts` packs the result into 32 bytes per vertex. See [sources and modelling notes](docs/skyline-sources.md).
+- **City model.** `assets/scenes/city.json` holds Manhattan only: 966 surveyed buildings, the ground, piers, the elevated FDR Drive and inventoried trees. `scripts/scenes/city_model.py` bakes it offline from public data. `src/shells.ts` turns the shells into walls and roofs, `src/waterfront.ts` builds the ground, and `src/city.ts` adds hand-modelled landmarks including 55 Water Street, One World Trade Center, 8 Spruce Street, Pier 11 and the Brooklyn Bridge. `src/mesh.ts` packs the result into 32 bytes per vertex. See [sources and modelling notes](docs/skyline-sources.md).
 - **Rendering.** `src/pier.ts` runs the passes. `src/harbor.ts` holds the sky, building and river shaders. `src/facade.ts` draws windows, rooms, frames and wall finishes from measured bays and storeys, so they stay sharp at any zoom. Glass reflects the actual neighbouring buildings. Two shadow maps follow the sun: one covers the city, a finer one covers the blocks nearest the camera.
+- **Only what is in view.** `src/visibility.ts` sorts the city into map tiles and decides, for each camera, which ones to draw. See [visibility](#visibility).
 - **Water.** Camera rays meet the river in the same metre grid as the piers. Crossing waves and a drifting photographic texture break up a mirrored view of the city. Between lighting updates, only the water and moving vehicles are redrawn. The river pauses during scrolling and when offscreen, and visitors can pause it from the footer.
-- **Loading.** The first view reports download, upload and initial rendering progress over the river. The scene downloads about 9 MB: 6.5 MB of sky and river, 0.7 MB of wall materials, 1.4 MB of compressed city model and the opening still. The same files serve day and night. The HTML is usable before WebGL setup starts. Reduced motion, data saving and unavailable WebGL 2 use a time-matched still. JavaScript-disabled browsers get the daylight still. When Chrome has no usable GPU and draws on the CPU, the scene stays live at a lower resolution with shorter reflections.
+- **Loading.** The first view reports download, upload and initial rendering progress over the river. The scene downloads about 9 MB: 6.5 MB of sky and river, 0.7 MB of wall materials, 1 MB of compressed city model and the opening still. The same files serve day and night. The HTML is usable before WebGL setup starts. Reduced motion, data saving and unavailable WebGL 2 use a time-matched still. JavaScript-disabled browsers get the daylight still. When Chrome has no usable GPU and draws on the CPU, the scene stays live at a lower resolution with shorter reflections.
 
 ### Skyline viewer
 
@@ -91,13 +92,32 @@ From Pier 1, **River rise** climbs from 5 to 104 metres in 14 seconds. **Pier 11
 - Three.js is a build dependency. `scripts/scenes/river-path.mjs` samples a Catmull–Rom curve by distance. Vite embeds the samples. `src/river.ts` blends that curve with the Pier 11 and bridge approaches, easing position, heading, pitch and lens shift together. All views share one WebGL 2 canvas.
 - The terminal follows the building footprint. The pitched canopy, glass waiting area and sign draw on [SM+H’s Wall Street Ferry Terminal reference](https://smharch.com/projects/wall-street-ferry). The slips, ramps, fenders, seawall, plantings and esplanade are approximations. `src/waterfront.ts` shades the details without extra asset requests.
 - The [Manhattan Bridge](https://www.nyc.gov/html/dot/html/infrastructure/manhattan-bridge.shtml) model uses a shared centreline for the four tracks, towers, cables, trusses and trains. The steelwork, masonry and representative ten-car trains are procedural. Train windows and steel seams stay aligned during zoom. The [wide view](docs/preview/bridge-1440-blue.jpg), [close-up](docs/preview/bridge-1440-zoom.jpg) and [phone view](docs/preview/bridge-390-night.jpg) use test crossings.
-- The reverse view adds 474 surveyed buildings on both banks. They share the downtown model and materials.
+- The model stops at the East River. Both bridges end inside their Brooklyn anchorages, and looking east from free roam shows open water.
 - During travel, the viewer limits the canvas to 0.72 megapixels on narrow screens and 1.6 megapixels otherwise. A settled view renders at 2.4 and 5.2 megapixels, unless frames run late. A separate reflection buffer stays below 0.51 megapixels. The bridge move starts with a lower city resolution on narrow screens. City and reflection resolution can drop together if frames run late. At rest, the renderer restores city supersampling and caches both views between lighting updates. Only water and vehicle patches need continuous updates.
 - Run `node scripts/scenes/benchmark-rise.mjs blue bridge`, `node scripts/scenes/benchmark-rise.mjs blue landing` or `node scripts/scenes/benchmark-rise.mjs night rise` against `npm run preview`. The benchmark supports `day`, `blue` and `night`, measures Chrome display intervals during travel and records camera submissions across the full move. Set `RISE_CAPTURE_DIR` to an existing directory for endpoint screenshots. Set `TRAFFIC_FIXTURE=1` to provide two ferries, one helicopter and a pair of crossing trains for the bridge test. The script also measures the fully zoomed bridge view. The [daylight wake](docs/preview/landing-1440-day.jpg) and [blue-hour reflection](docs/preview/landing-1440-blue.jpg) previews use this test feed. Inspect frame intervals alongside the average. The 390 × 844 profile uses desktop graphics. Verify iPhone Safari and Android Chrome on hardware before claiming a 60 fps minimum.
 
+### Visibility
+
+Nothing outside the picture is drawn or simulated. Each time the camera moves, `src/visibility.ts` runs three tests on the CPU, in about a millisecond:
+
+1. **Tiles.** The city's 330,000 triangles share one vertex buffer, sorted into about 1,000 tiles of 128 metres. Streets, mid-rise walls and towers have separate boxes.
+2. **View frustum.** Tiles wholly outside the sides of the view are skipped.
+3. **Occlusion horizon.** A march outward over the roofs finds the skyline in each direction. Tiles below the skyline of nearer buildings are skipped.
+
+| Pass | What it draws |
+| --- | --- |
+| City | Tiles in the frustum and above the horizon |
+| River reflection | Tiles in the mirrored frustum. Skipped when no water is in view |
+| Shadow maps | Tiles that can cast into each map, redrawn only when the sun or that map moves |
+| Pinch zoom | Tiles inside the magnified crop |
+| Trains | Trains in view |
+| Cars | Streets in view. The rest sleep and take no time |
+
+The tests may keep something hidden but never drop something visible, and they need no answer from the GPU, so nothing pops in a frame late. `scripts/scenes/test-visibility.mjs` checks that against thousands of independent sight lines.
+
 ### Street traffic
 
-Cars are simulated, unlike the ferries, aircraft and trains. `src/cars.ts` drives up to 620 of them (420 on phones) along real lanes from `assets/scenes/streets.json`, with car following, signals, yielding and cornering limits. Numbers follow the New York hour. `src/car-pass.ts` draws them with headlights, brake lights and shadows. `scripts/scenes/test-cars.mjs` checks speeds, acceleration, gridlock and overlaps over two simulated minutes. The [modelling notes](docs/skyline-sources.md#street-traffic) list the sources and assumptions.
+Cars are simulated, unlike the ferries, aircraft and trains. `src/cars.ts` drives up to 500 of them (340 on phones) along real lanes from `assets/scenes/streets.json`, on the streets in view only. A street out of sight sleeps with its cars in place and carries on when it returns. The model covers car following, signals, yielding and cornering limits. Numbers follow the New York hour. `src/car-pass.ts` draws them with headlights, brake lights and shadows. `scripts/scenes/test-cars.mjs` checks speeds, acceleration, gridlock and overlaps over two simulated minutes. The [modelling notes](docs/skyline-sources.md#street-traffic) list the sources and assumptions.
 
 ### Live traffic on the homepage
 
@@ -129,9 +149,10 @@ The bakes run offline and their output is committed. Use Python 3 with `shapely=
 ```sh
 python scripts/scenes/city_model.py path/to/downloads
 python scripts/scenes/streets.py osm-roads.json cscl.json jersey.json coast.json
+node --experimental-strip-types scripts/scenes/manhattan.mjs
 ```
 
-Run `streets.py` second, because it adds the FDR ramps and Jersey City to `city.json`. Check the framing at Pier 1 before accepting a new model. `npm run test:geometry` checks published tower heights, wall directions, the triangle budget and the camera's collision map.
+Run `streets.py` second, because it adds the FDR ramps to `city.json`. Then `manhattan.mjs` drops everything across the rivers from both files. Check the framing at Pier 1 before accepting a new model. `npm run test:geometry` checks published tower heights, wall directions, the triangle budget and the camera's collision map.
 
 ### Rebuilding the photographic materials
 

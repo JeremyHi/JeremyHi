@@ -20,6 +20,9 @@ const returns:Record<number,Record<number,number>>={37:{0:38},60:{0:59}}
 // Tower centres and bearing fitted to the city's surveyed bridge outline.
 // Stationing runs from the Manhattan tower to the Brooklyn tower, 486 m.
 export const brooklyn={origin:[-74.8,639.8],axis:[.6896,-.7242],span:486}
+// The model is Manhattan only. The deck ends in its Brooklyn anchorage.
+const back=283
+export const brooklynEnd=brooklyn.span+back+22
 export function city(model:CityModel){
   const vertices:number[]=[]
   let seed=45
@@ -259,30 +262,7 @@ export function city(model:CityModel){
     }
   }
 
-  // Hazy low-rise silhouettes across the harbor.
   neighbors=[]
-  for(let i=0;i<700;i++){
-    const x=-7800+random()*900,z=i*11-5990
-    roof=15+random()**3*38+12*Math.sin(i*.4)
-    material=8
-    // At seven kilometres only the silhouette survives.
-    const half=16+random()*10
-    wall(x+19,z-half,-12,x+19,z+half,roof,0,i%100)
-  }
-  // The far bank of the Hudson: real outlines and heights as plain blocks.
-  const {towers=[],bank=[]}=model.ground.jersey??{}
-  for(let i=1;i<bank.length;i++){
-    const z=-1360+i*60
-    for(const [x,q] of [[bank[i-1],z],[bank[i],z+60],[-9000,z+60],[bank[i-1],z],[-9000,z+60],[-9000,z]])vertices.push(x,2.6,q,x,q,0,22,2,0,.8,0,0)
-  }
-  towers.forEach(([x,z,w,d,h,turn],i)=>{
-    const c=Math.cos(turn/1000),s=Math.sin(turn/1000)
-    const ring=[[1,-1],[1,1],[-1,1],[-1,-1]].map(([a,b])=>[x+(a*w*c-b*d*s)/2,z+(a*w*s+b*d*c)/2])
-    roof=h
-    material=0
-    ring.forEach(([X,Z],k)=>{const [U,V]=ring[(k+1)%4];wall(X,Z,2,U,V,h,0,i%97)})
-    for(const k of [0,1,2,0,2,3])vertices.push(ring[k][0],h,ring[k][1],ring[k][0],ring[k][1],0,4,1,0,1,0,0)
-  })
   material=0
   waterfront(vertices,block,model.ground)
   // For shore surfaces, UVs are local metres along and across each strip.
@@ -403,7 +383,7 @@ export function city(model:CityModel){
   // The roadway climbs from 36 m at the towers to 43 m over the channel and
   // falls to street level through the masonry approaches. The four cables
   // are anchored 283 m behind each tower.
-  const back=283,ends=[-800,1180]
+  const ends=[-800,1180]
   const road=(t:number)=>t<0?36+Math.max(-1,t/back)*5+Math.min(0,(t+back)/(ends[0]+back)*-1)*18.5:
     t>span?36-Math.min(1,(t-span)/back)*5-Math.max(0,(t-span-back)/(ends[1]-span-back))*18.5:
     36+7*(1-((t-span/2)/(span/2))**2)
@@ -414,8 +394,8 @@ export function city(model:CityModel){
     const q=[[a[0],y,a[1]],[b[0],Y,b[1]],[c[0],Y,c[1]],[d[0],y,d[1]]]
     for(const i of [0,1,2,0,2,3])vertices.push(...q[i],i===1||i===2?T:t,i<2?u:U,bearing,k,3,0,1,0,0)
   }
-  for(let t=ends[0];t<ends[1];t+=9){
-    const T=Math.min(ends[1],t+9),y=road(t),Y=road(T),hung=t>=-back&&T<=span+back+4
+  for(let t=ends[0];t<brooklynEnd;t+=9){
+    const T=Math.min(brooklynEnd,t+9),y=road(t),Y=road(T),hung=t>=-back&&T<=span+back+4
     // Two carriageways either side of the raised promenade.
     for(const s of [-1,1]){
       deck(t,T,s*2.9,s*13,y,Y,23)
@@ -456,6 +436,6 @@ export function city(model:CityModel){
   return new Float32Array(vertices)
 }
 
-// The surveyed blocks the opening camera sees, then the banks behind it.
-export const downtown=(model:CityModel)=>shells(model,0)
-export const banks=(model:CityModel)=>shells(model,1)
+// Every surveyed building in the model. What a camera draws of it is
+// decided per tile in visibility.ts.
+export const downtown=(model:CityModel)=>shells(model)

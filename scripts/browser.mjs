@@ -72,6 +72,26 @@ export function isDirectRun(metaUrl) {
   return Boolean(process.argv[1]) && metaUrl === pathToFileURL(resolve(process.argv[1])).href
 }
 
+// The city draws its visible tiles in one batched call, which drawArrays
+// never sees. Count those as geometry too.
+export async function countBatches(page) {
+  await page.evaluateOnNewDocument(() => {
+    const proto = WebGL2RenderingContext.prototype, get = proto.getExtension
+    proto.getExtension = function (name) {
+      const batch = get.call(this, name)
+      if (name === 'WEBGL_multi_draw' && batch && !batch.counted) {
+        const draw = batch.multiDrawArraysWEBGL
+        batch.counted = true
+        batch.multiDrawArraysWEBGL = (...args) => {
+          window.draws++
+          return draw.apply(batch, args)
+        }
+      }
+      return batch
+    }
+  })
+}
+
 export async function detectWebgl(browser) {
   const page = await browser.newPage()
   try {

@@ -1,5 +1,6 @@
 import {riverView} from './river'
 import {cars} from './cars'
+import type {Sees} from './visibility'
 import {traffic} from './traffic'
 import {subway} from './trains'
 import {reflections} from './reflections'
@@ -34,6 +35,11 @@ let streets:ReturnType<typeof cars>|undefined
 const hourFormat=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'numeric',hourCycle:'h23'})
 let hour=12
 const nobody=new Float32Array(0)
+const fleet=(sees:Sees)=>{
+  if(!home||!streets)return nobody
+  streets.focus(sees,hour)
+  return streets.frame()
+}
 let home=false
 let viewer:ReturnType<typeof riverView>|undefined
 let pierView:number[]=[],aspect=1,quality=1,lateFrames=0
@@ -55,7 +61,7 @@ function redraw(){
   // Leave headroom for the additional bridge geometry on mobile while
   // sweeping over the river. Restore supersampling once the lens settles.
   const scale=viewer?.open&&viewer.moving?Math.min(quality,viewer.bridge&&innerWidth<=760?.86:1):0
-  gpu.draw(activeView,light,seconds,home?harbor.frame():[],rise?.eye,scale,railway.frame(),home?streets?.frame()??nobody:nobody,rise?.near,rise?.free)
+  gpu.draw(activeView,light,seconds,home?harbor.frame():[],rise?.eye,scale,railway.frame(),fleet,rise?.near,rise?.free)
 }
 function syncTraffic(){
   railway.enable(!!(home&&ready&&viewer?.open&&viewer.bridge&&!stopped()&&!document.hidden&&!staticMode))
@@ -97,7 +103,9 @@ function animate(now:number){
       gpu.waves(activeView,light,seconds,home?harbor.frame():[],railway.frame(),home?streets?.frame()??nobody:nobody)
     }
   }
-  frame=requestAnimationFrame(animate)
+  // Settling renders at once and may already have asked for the next frame.
+  // A second request would leave two loops running from then on.
+  if(!frame)frame=requestAnimationFrame(animate)
 }
 function schedule(){
   syncTraffic()
@@ -255,8 +263,8 @@ async function prepare(next:number[]){
     }))).then(([model,network])=>{
       if(gl.isContextLost())throw Error('Lost skyline context')
       if(!streets){
-        streets=cars(network,innerWidth>760?620:420)
-        streets.warm(hour)
+        // The same density as before Brooklyn's streets were left out.
+        streets=cars(network,innerWidth>760?500:340)
       }
       const instance=renderer(gl,model,streets.markings())
       if(stage===current)gpu=instance
