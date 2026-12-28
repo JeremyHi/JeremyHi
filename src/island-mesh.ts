@@ -95,9 +95,48 @@ export function buildCell({b,p,s,t,m=[],far=[]}:Cell){
       const side=width*.5+1.1
       for(let d=7;d<L-4;d+=36){
         const u=x+dx*d+dz*side,w=z+dz*d-dx*side
-        post(u,w,2.5,5,.09,10);post(u,w,7.45,.42,.26,11)
+        if(z<=1350){
+          // The fixture, sign and basket share a curb station. Keep them
+          // inside the existing tile so the Pier view never submits them.
+          post(u,w,2.5,5.23,.054,10)
+          post(u,w,2.5,.62,.124,10)
+          const a=u-dz*1.46,b=w+dx*1.46
+          // Tapered mast arm and curved cobra head, with the light below
+          // the housing rather than a luminous box in broad daylight.
+          function profile(t:number,y:number,h:number,T:number,Y:number,H:number,k:number){
+            for(const i of [0,1,3,0,3,2]){
+              const q=i&1?T:t,high=i&1?Y:y
+              put(u-dz*q,high-(i>1?0:i&1?H:h),w+dx*q,q,high,k,0,1)
+            }
+          }
+          profile(0,7.62,.086,.55,7.79,.058,10)
+          profile(.55,7.79,.058,1.24,7.84,.055,10)
+          profile(1.14,7.85,.07,1.37,7.91,.19,10)
+          profile(1.37,7.91,.19,1.77,7.82,.10,10)
+          strip(a+dz*.23,b-dx*.23,a-dz*.29,b+dx*.29,.26,7.72,11)
+          if(d===7){
+            panel(u-dx*.19,w-dz*.19,u+dx*.19,w+dz*.19,4.65,5.21,21,0)
+            if(width>=7&&L>30){
+              // Pedestrian signal, with a recessed lens and a yellow return.
+              panel(u-dz*.33,w+dx*.33,u+dz*.33,w-dx*.33,5.29,5.93,22,0)
+              panel(u-dx*.15,w-dz*.15,u+dx*.15,w+dz*.15,5.29,5.93,23,0)
+              const ex=u+dx*3.45,ez=w+dz*3.45
+              for(let j=0;j<6;j++){
+                const t=j*Math.PI/3,T=t+Math.PI/3
+                panel(ex+.32*Math.cos(t),ez+.32*Math.sin(t),ex+.32*Math.cos(T),ez+.32*Math.sin(T),2.58,3.6,24,0)
+              }
+            }
+          }
+        }else{
+          post(u,w,2.5,5,.09,10);post(u,w,7.45,.42,.26,11)
+        }
         if(d===7){
           post(u+dx*2,w+dz*2,2.5,.87,.18,12)
+          if(z<=1350){
+            post(u+dx*2,w+dz*2,2.59,.18,.24,10)
+            post(u+dx*2,w+dz*2,3.37,.095,.205,10)
+            post(u+dx*2,w+dz*2,3.465,.09,.074,10)
+          }
           post(u+dx*2,w+dz*2,3.05,.14,.27,12)
         }
       }
