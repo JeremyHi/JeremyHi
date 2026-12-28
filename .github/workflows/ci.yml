@@ -14,20 +14,29 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: .node-version
           cache: npm
       - name: Cache Rust build dependencies
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: _generator
           cache-workspace-crates: true
           shared-key: site
           add-job-id-key: false
+      - name: Record rustc version
+        id: rustc
+        run: echo "id=$(rustc -vV | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - name: Restore generator binary
+        id: generator
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: _generator/target/release/site
+          key: generator-${{ runner.os }}-${{ steps.rustc.outputs.id }}-${{ hashFiles('_generator/Cargo.lock', '_generator/Cargo.toml', '_generator/src/**') }}
       - name: Record checkout and PR head
         env:
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
@@ -43,9 +52,15 @@ jobs:
         run: |
           git diff --exit-code -- assets/js/dist
           test -z "$(git ls-files --others --exclude-standard -- assets/js/dist)"
+      - name: Cache generator binary
+        if: steps.generator.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: _generator/target/release/site
+          key: generator-${{ runner.os }}-${{ steps.rustc.outputs.id }}-${{ hashFiles('_generator/Cargo.lock', '_generator/Cargo.toml', '_generator/src/**') }}
       - name: Upload review metadata
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: site-review-build-${{ github.run_id }}
           path: test-results/
@@ -53,7 +68,7 @@ jobs:
       - name: Package validated site
         if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
         run: tar -czf "$RUNNER_TEMP/site.tar.gz" -C _site .
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
         with:
           name: production-site
@@ -61,31 +76,26 @@ jobs:
           path: ${{ runner.temp }}/site.tar.gz
           if-no-files-found: error
           retention-days: 7
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+        with:
+          name: generator-bin
+          overwrite: true
+          path: _generator/target/release/site
+          if-no-files-found: error
+          retention-days: 7
 
   test-pages:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .node-version
-          cache: npm
-      - name: Restore Rust build cache
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: _generator
-          cache-workspace-crates: true
-          shared-key: site
-          add-job-id-key: false
-          save-if: false
-      - run: npm ci --ignore-scripts
-      - run: npm run build
+      - uses: ./.github/actions/setup-browser-job
       - run: npm run test:pages
       - name: Upload review screenshots
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: site-review-pages-${{ github.run_id }}
           path: test-results/
@@ -94,56 +104,50 @@ jobs:
   test-motion:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .node-version
-          cache: npm
-      - name: Restore Rust build cache
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: _generator
-          cache-workspace-crates: true
-          shared-key: site
-          add-job-id-key: false
-          save-if: false
-      - run: npm ci --ignore-scripts
-      - run: npm run build
-      - run: npm run test:motion
+      - uses: ./.github/actions/setup-browser-job
+      - run: npm run test:motion-home
       - name: Upload review evidence
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: site-review-motion-${{ github.run_id }}
+          path: test-results/
+          if-no-files-found: warn
+
+  test-river:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [flight, bridge, resilience, free]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-browser-job
+      - run: npm run test:river -- ${{ matrix.shard }}
+      - name: Upload review evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: site-review-river-${{ matrix.shard }}-${{ github.run_id }}
           path: test-results/
           if-no-files-found: warn
 
   test-work-motion:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .node-version
-          cache: npm
-      - name: Restore Rust build cache
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: _generator
-          cache-workspace-crates: true
-          shared-key: site
-          add-job-id-key: false
-          save-if: false
-      - run: npm ci --ignore-scripts
-      - run: npm run build
+      - uses: ./.github/actions/setup-browser-job
       - run: npm run test:work-motion
       - name: Upload review evidence
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: site-review-work-motion-${{ github.run_id }}
           path: test-results/
@@ -152,27 +156,14 @@ jobs:
   test-mobile:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .node-version
-          cache: npm
-      - name: Restore Rust build cache
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: _generator
-          cache-workspace-crates: true
-          shared-key: site
-          add-job-id-key: false
-          save-if: false
-      - run: npm ci --ignore-scripts
-      - run: npm run build
+      - uses: ./.github/actions/setup-browser-job
       - run: npm run test:mobile
       - name: Upload review evidence
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: site-review-mobile-${{ github.run_id }}
           path: test-results/
@@ -181,27 +172,14 @@ jobs:
   test-touch:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .node-version
-          cache: npm
-      - name: Restore Rust build cache
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: _generator
-          cache-workspace-crates: true
-          shared-key: site
-          add-job-id-key: false
-          save-if: false
-      - run: npm ci --ignore-scripts
-      - run: npm run build
+      - uses: ./.github/actions/setup-browser-job
       - run: npm run test:touch-night
       - name: Upload review evidence
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: site-review-touch-${{ github.run_id }}
           path: test-results/
@@ -210,34 +188,21 @@ jobs:
   test-touch-day:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .node-version
-          cache: npm
-      - name: Restore Rust build cache
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: _generator
-          cache-workspace-crates: true
-          shared-key: site
-          add-job-id-key: false
-          save-if: false
-      - run: npm ci --ignore-scripts
-      - run: npm run build
+      - uses: ./.github/actions/setup-browser-job
       - run: npm run test:touch-day
       - name: Upload review evidence
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: site-review-touch-day-${{ github.run_id }}
           path: test-results/
           if-no-files-found: warn
 
   build-and-preview:
-    needs: [build, test-pages, test-motion, test-work-motion, test-mobile, test-touch, test-touch-day]
+    needs: [build, test-pages, test-motion, test-river, test-work-motion, test-mobile, test-touch, test-touch-day]
     if: always()
     runs-on: ubuntu-24.04
     steps:
@@ -247,6 +212,7 @@ jobs:
           test "${{ needs.build.result }}" = success
           test "${{ needs.test-pages.result }}" = success
           test "${{ needs.test-motion.result }}" = success
+          test "${{ needs.test-river.result }}" = success
           test "${{ needs.test-work-motion.result }}" = success
           test "${{ needs.test-mobile.result }}" = success
           test "${{ needs.test-touch.result }}" = success
@@ -261,7 +227,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: production-site
       - name: Publish tested release
@@ -288,21 +254,34 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: .node-version
           cache: npm
       - run: npm ci --ignore-scripts
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: production-site
-      - run: mkdir -p _site && tar -xzf site.tar.gz -C _site
-      - run: node scripts/verify-skyline.mjs
-      - run: node scripts/check-share-links.mjs
-      - uses: actions/upload-artifact@v6
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: generator-bin
+          path: _generator/target/release
+      - run: mkdir -p _site && tar -xzf site.tar.gz -C _site && chmod +x _generator/target/release/site
+      - name: Verify live skyline and share links
+        run: |
+          set -euo pipefail
+          node scripts/verify-skyline.mjs &
+          sky=$!
+          node scripts/check-share-links.mjs &
+          share=$!
+          fail=0
+          wait "$sky" || fail=1
+          wait "$share" || fail=1
+          exit "$fail"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:
           name: production-skyline-${{ github.run_id }}

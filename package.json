@@ -13,6 +13,8 @@
     "test:geometry": "node --experimental-strip-types scripts/scenes/test-budget.mjs && node scripts/scenes/test-district.mjs && node --experimental-strip-types scripts/scenes/test-island.mjs && node --experimental-strip-types scripts/scenes/test-pier.mjs && node --experimental-strip-types scripts/scenes/test-visibility.mjs && node --experimental-strip-types scripts/scenes/test-zoom.mjs && node --experimental-strip-types scripts/scenes/test-traffic.mjs && node --experimental-strip-types scripts/scenes/test-cars.mjs",
     "test:pages": "npm run test:geometry && node scripts/test-site.mjs",
     "test:motion": "node scripts/test-motion.mjs",
+    "test:motion-home": "node scripts/test-motion.mjs home",
+    "test:river": "node scripts/test-river-rise.mjs",
     "test:work-motion": "node scripts/test-work-motion.mjs",
     "test:mobile": "node scripts/test-mobile-scroll.mjs",
     "test:touch": "node scripts/test-touch.mjs",

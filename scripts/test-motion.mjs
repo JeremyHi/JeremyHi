@@ -355,16 +355,26 @@ export async function testTouch(browser,base) {
   await testTouchDay(browser,base)
 }
 
-export async function testMotion(browser,base) {
+export async function testHomepage(browser,base) {
   const webgl=await detectWebgl(browser)
   await testHomepageMotion(browser,base,webgl)
-  if(webgl)await testRiverRise(browser,base)
   console.log('PASS: homepage WebGL motion, traffic, pause, dialog and solar texture transitions')
+  return webgl
+}
+
+export async function testMotion(browser,base) {
+  const webgl=await testHomepage(browser,base)
+  if(webgl)await testRiverRise(browser,base)
   return webgl
 }
 
 if (isDirectRun(import.meta.url)) {
   const started = Date.now()
-  await withSite(testMotion)
-  console.error('TIME motion', ((Date.now()-started)/1000).toFixed(2)+'s')
+  const part = process.argv[2] || 'all'
+  await withSite(async (browser, base) => {
+    if (part === 'home') await testHomepage(browser, base)
+    else if (part === 'all') await testMotion(browser, base)
+    else throw new Error('unknown motion part '+part)
+  })
+  console.error('TIME motion-'+part, ((Date.now()-started)/1000).toFixed(2)+'s')
 }
