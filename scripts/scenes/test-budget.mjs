@@ -50,9 +50,16 @@ assert.ok(!load().retry)
 console.log('PASS mobile budgets, bounded tile work and crash recovery')
 for(const [w,h] of [[390,844],[700,390],[844,390],[390,700],[320,568]]){
   for(const software of [true,false])for(const pixels of [1200000,720000,850000,500000]){
-    const [W,H]=phoneSize(w,h,3,pixels,software)
+    const [W,H]=phoneSize(w,h,3,pixels,software,pixels>720000)
     assert.ok(Math.abs(W/H-w/h)<.002)
     assert.ok(W*H<=pixels)
   }
 }
-assert.deepEqual(phoneSize(390,844,1,1200000,true),[390,844])
+assert.deepEqual(phoneSize(390,844,1,1200000,true,true),[390,844])
+
+for(const dpr of [1,2,3]){
+  const [w,h]=phoneSize(390,844,dpr,720000,true,false)
+  assert.ok(w*h<=144000,'software flight exceeded its 20% budget')
+  const [W,H]=phoneSize(390,844,dpr,720000,false,false)
+  assert.ok(W*H>320000&&W*H<=720000)
+}
