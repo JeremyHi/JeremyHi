@@ -47,3 +47,15 @@ export function recovery(storage:Pick<Storage,'getItem'|'setItem'|'removeItem'>,
     clear(){failures=0;try{storage.removeItem(key)}catch{}}
   }
 }
+
+// Quantize the short edge once, then derive the long edge from the CSS
+// aspect ratio. Independent rounding can distort a landscape viewport.
+export function phoneSize(w:number,h:number,dpr:number,pixels:number,software:boolean){
+  // Keep one CSS pixel per sample for native pinch refinement on low-DPI
+  // software displays, without expanding the hardware target.
+  const budget=software?Math.min(pixels,Math.max(pixels*.2,Math.min(w*h,360000))):pixels
+  const ratio=Math.min(dpr,3,Math.sqrt(budget/(w*h)))
+  const short=Math.max(1,Math.floor(Math.min(w,h)*ratio))
+  const long=Math.min(Math.floor(budget/short),Math.round(short*Math.max(w,h)/Math.min(w,h)))
+  return w>h?[long,short]:[short,long]
+}
