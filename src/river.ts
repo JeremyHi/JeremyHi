@@ -11,6 +11,19 @@ type Shot={rise:number,landing:number,bridge:number}
 const places:Record<string,[number[],number[]]>={
   wall:[[-806,5.8,374],[-1018,34,545]],
   seaport:[[-292,9,528],[-52,40,640]],
+  chinatown:[[-106,185,1370],[122,13,1611]],
+  soho:[[-435,217,2310],[-332,15,2630]],
+  village:[[-338,185,3110],[15,6,3270]],
+  east:[[842,211,2550],[1134,15,2833]],
+  chelsea:[[-970,310,4570],[-554,22,5055]],
+  flatiron:[[891,276,4690],[662,80,4400]],
+  midtown:[[1620,465,4520],[988,182,5210]],
+  central:[[2180,385,8180],[2620,18,9060]],
+  west:[[1220,314,8900],[1556,40,9277]],
+  upperEast:[[3200,330,7330],[2738,25,7610]],
+  heights:[[3990,260,14850],[4342,24,15387]],
+  harlem:[[3720,285,11990],[4270,15,12570]],
+  inwood:[[5980,310,17970],[6350,20,18560]],
   overlook:[[-330,318,120],[-900,60,800]]
 }
 const ground={rise:0,landing:0,bridge:0}
@@ -68,8 +81,8 @@ type Flight={from:Pose,to:Pose,lift:number,time:number,duration:number,arrive:()
 const keys:Record<string,[number,number]>={KeyW:[2,1],ArrowUp:[2,1],KeyS:[2,-1],ArrowDown:[2,-1],KeyD:[0,1],ArrowRight:[0,1],
   KeyA:[0,-1],ArrowLeft:[0,-1],KeyE:[1,1],KeyQ:[1,-1]}
 const pad:Record<string,[number,number]>={forward:[2,1],back:[2,-1],right:[0,1],left:[0,-1],up:[1,1],down:[1,-1]}
-// The surveyed blocks end here. Beyond it there is nothing to look at.
-const bounds=[[-1500,1180],[3.9,620],[-560,1720]]
+// Camera limits for the main island plus the original river viewpoints.
+const bounds=[[-1900,7420],[3.9,650],[-560,19650]]
 
 export function riverView(refresh:()=>void,solid:()=>Solid|undefined){
   const trigger=document.querySelector<HTMLButtonElement>('#river-rise')!
@@ -161,7 +174,7 @@ export function riverView(refresh:()=>void,solid:()=>Solid|undefined){
     to[4]=start[4]+Math.atan2(Math.sin(to[4]-start[4]),Math.cos(to[4]-start[4]))
     // Climb only as far as the roofs in between require.
     let lift=0
-    for(const height of [0,25,60,110,180,270,370,480]){
+    for(const height of range>1600?[660]:[0,25,60,110,180,270,370,480]){
       lift=height
       let clear=true
       for(let i=2;i<79&&clear;i++){
@@ -177,7 +190,7 @@ export function riverView(refresh:()=>void,solid:()=>Solid|undefined){
     current=from=goal=ground
   }
   function between(a:Pose,b:Pose,lift:number,u:number):Pose{
-    const across=lift?smooth(.1,.9,u):u,over=lift*smooth(0,.34,u)*(1-smooth(.66,1,u))
+    const across=lift>=660?smooth(.34,.66,u):lift?smooth(.1,.9,u):u,over=lift*smooth(0,.34,u)*(1-smooth(.66,1,u))
     const p=a.map((v,i)=>v+(b[i]-v)*(i===0||i===2?across:u))
     p[1]+=over
     // Glance down while high above the streets.

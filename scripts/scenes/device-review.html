@@ -1,0 +1,70 @@
+<!doctype html>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Manhattan • Device review</title>
+<style>
+body{margin:0;background:#071321;color:#f0f5fa;font:16px/1.5 system-ui}
+iframe{border:0;width:100%;height:100%;position:fixed;inset:0}
+main{position:relative;max-width:620px;background:#071321ed;margin:6vh auto;padding:18px;border-radius:14px}
+button{padding:14px 22px;border:0;border-radius:22px;background:#e5f3ff;color:#092845;font:inherit}
+pre{white-space:pre-wrap;overflow-wrap:anywhere}
+</style>
+<iframe title="Production build" src="/"></iframe>
+<main>
+<h2>Manhattan flight test</h2>
+<p>Keep this tab visible throughout. The test measures animation callback intervals in the built viewer during four flights. It takes about a minute on fast devices.</p>
+<button disabled>Waiting for WebGL…</button>
+<pre></pre>
+</main>
+<script type="module">
+const frame=document.querySelector('iframe'),panel=document.querySelector('main')
+const button=document.querySelector('button'),output=document.querySelector('pre')
+const sleep=ms=>new Promise(done=>setTimeout(done,ms))
+const timeout=performance.now()+120000
+while(!frame.contentDocument.querySelector('#river-rise:not([hidden])')){
+  if(performance.now()>timeout){
+    button.textContent='Live viewer unavailable'
+    output.textContent='Check WebGL, Reduce Motion and data saving settings.'
+    throw Error('No live viewer')
+  }
+  await sleep(250)
+}
+const doc=frame.contentDocument,win=frame.contentWindow
+const tick=()=>new Promise(done=>win.requestAnimationFrame(done))
+button.disabled=false
+button.textContent='Run four flights'
+button.onclick=async()=>{
+  button.disabled=true
+  panel.hidden=true
+  let interrupted=false
+  document.addEventListener('visibilitychange',()=>{interrupted=true})
+  window.addEventListener('resize',()=>{interrupted=true})
+  try{
+    const canvas=doc.querySelector('#flight'),gl=canvas.getContext('webgl2')
+    const result={ua:navigator.userAgent,viewport:[innerWidth,innerHeight,devicePixelRatio],
+      phase:doc.documentElement.dataset.phase,flights:[]}
+    doc.querySelector('#river-rise').click()
+    await sleep(1000)
+    for(const stop of ['wall','seaport','midtown','central']){
+      const samples=[]
+      let last=await tick(),elapsed=0
+      doc.querySelector('[data-view="'+stop+'"]').click()
+      // The viewer caps individual time steps at 50 ms and flights at 14 s.
+      // Measure the initial six seconds, then allow time to settle.
+      while(elapsed<15000){
+        const now=await tick(),dt=now-last
+        if(interrupted||gl.isContextLost()||!doc.querySelector('#river-view[open]'))throw Error('Interrupted. Reload for a clean test.')
+        if(elapsed<6000)samples.push(dt)
+        elapsed+=Math.min(50,dt)
+        last=now
+      }
+      const sorted=[...samples].sort((a,b)=>a-b)
+      const fps=1000*samples.length/samples.reduce((a,b)=>a+b,0)
+      result.flights.push({stop,fps:+fps.toFixed(2),p95ms:+sorted[Math.ceil(.95*samples.length)-1].toFixed(2),
+        over20ms:samples.filter(t=>t>20).length,frames:samples.length})
+    }
+    output.textContent=JSON.stringify(result,null,2)
+    button.textContent='Test complete'
+  }catch(e){output.textContent=e.message;button.textContent='Test incomplete'}
+  finally{panel.hidden=false}
+}
+</script>

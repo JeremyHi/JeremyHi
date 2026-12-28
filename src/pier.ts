@@ -1,3 +1,5 @@
+import {island} from './island'
+import {district} from './district'
 import {pierEye,crop} from './river'
 import {vesselPass} from './vessel-pass'
 import type {Vehicle} from './traffic'
@@ -15,7 +17,7 @@ import {solid} from './solid'
 import type {Train} from './trains'
 import {screen,project,shadow,building,sky,finish,planVertex,planFragment,probeFragment,probeSize,wideExtent,nearExtent} from './harbor'
 
-export function renderer(gl:WebGL2RenderingContext,model:CityModel,paint:number[]=[]){
+export function renderer(gl:WebGL2RenderingContext,model:CityModel,paint:number[]=[],invalidate=()=>{}){
   const full=[0,0,1,1],reflection=[0,0,1,1]
   let eye=pierEye,cityBase=0
   // Solar map centres: the whole city, then the blocks nearest the lens.
@@ -85,12 +87,24 @@ export function renderer(gl:WebGL2RenderingContext,model:CityModel,paint:number[
   const cast=program(shadow,depthOnly),surface=program(project,depthOnly)
   const survey=link(planVertex,planFragment),probe=link(screen,probeFragment)
   const softSun=gl.getUniformLocation(towers.program,'softSun')
+  // Compile only when the viewer opens. Keep the full shader for stills,
+  // the portfolio and final refinement.
+  let movingTowers:typeof towers|undefined
+  const inFlight=()=>movingTowers??=program(project,building.replace('#define MIRROR','#define MIRROR\n#define FLIGHT'))
+  let inMotion=false
   let strips=0,strip=0
   const closeMap=gl.getUniformLocation(cast.program,'close')
   // One buffer holds the city and then the Manhattan Bridge, both sorted into
   // tiles. Each pass draws only the tiles that reach its own view.
   const landmarks=city(model),blocks=downtown(model),span=bridge()
-  const obstacles=solid([blocks],[landmarks,span]),visible=visibility(plan(blocks,stride,[model.ground.land,model.ground.deck]))
+  const baseMap=solid([blocks],[landmarks,span]),visible=visibility(plan(blocks,stride,[model.ground.land,model.ground.deck]))
+  const shops=district(gl,link,visible,invalidate)
+  const north=island(gl,link,visible,invalidate)
+  const hit=(x:number,y:number,z:number,r=2.6)=>baseMap.hit(x,y,z,r)||north.hit(x,y,z,r)
+  const obstacles={hit,clearance(x:number,y:number,z:number){
+    for(const r of [4,8,16,32,64])if(hit(x,y,z,r)||hit(x,y-r,z,2)||hit(x,y+r,z,2))return r/2
+    return 64
+  }}
   const town=tiles(pack([landmarks,blocks,paint])),crossing=tiles(pack([span]))
   const cityCount=town.data.byteLength/packedStride
   const mesh={boxes:new Float32Array([...town.boxes,...crossing.boxes]),
@@ -101,6 +115,7 @@ export function renderer(gl:WebGL2RenderingContext,model:CityModel,paint:number[
   gl.bufferSubData(gl.ARRAY_BUFFER,town.data.byteLength,crossing.data)
   const batch=gl.getExtension('WEBGL_multi_draw')
   function submit({starts,counts}:Selection){
+    if(!starts.length)return
     if(batch)batch.multiDrawArraysWEBGL(gl.TRIANGLES,starts,0,counts,0,starts.length)
     else starts.forEach((start,i)=>gl.drawArrays(gl.TRIANGLES,start,counts[i]))
   }
@@ -112,6 +127,13 @@ export function renderer(gl:WebGL2RenderingContext,model:CityModel,paint:number[
   const maxSize=Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE),gl.getParameter(gl.MAX_RENDERBUFFER_SIZE))
   const ext=gl.getExtension('EXT_texture_filter_anisotropic')
   const anisotropy=ext?gl.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT):1
+  // Very oblique masonry can otherwise cost 16 texture taps per layer.
+  // A separate sampler preserves the full still/zoom filtering on arrival.
+  const motionSampler=ext&&anisotropy>4?gl.createSampler():null
+  if(ext&&motionSampler){
+    gl.samplerParameteri(motionSampler,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
+    gl.samplerParameterf(motionSampler,ext.TEXTURE_MAX_ANISOTROPY_EXT,4)
+  }
   const tex=gl.TEXTURE_2D
   function texture(unit:number){
     gl.activeTexture(gl.TEXTURE0+unit)
@@ -271,7 +293,7 @@ export function renderer(gl:WebGL2RenderingContext,model:CityModel,paint:number[
   let cars:Float32Array=new Float32Array(0),drawn=0
   function prepareTraffic(rail=false){
     traffic??=vesselPass(gl,link)
-    if(rail)railway??=railPass(gl,link)
+    if(rail){railway??=railPass(gl,link);inFlight()}
     street??=carPass(gl,program)
   }
   // Ten cars of 18.55 m either side of the reported position.
@@ -280,10 +302,12 @@ export function renderer(gl:WebGL2RenderingContext,model:CityModel,paint:number[
     const [x,X]=ends.map(p=>p[0]).sort((a,b)=>a-b),[z,Z]=ends.map(p=>p[1]).sort((a,b)=>a-b)
     return [x-3,20,z-3,X+3,50,Z+3]
   }
+  let busy=false
   function overlay(view:number[],light:number[],seconds:number){
     const {width,height}=gl.canvas,bottom=Math.round(height*cityBase)
+    busy=eye!==pierEye&&north.life(eye,view,near,seconds,light[2])
     const crossings=trains.filter(train=>visible.sees(...trainBox(train)))
-    drawn=cars.length+actors.length+crossings.length
+    drawn=Number(busy)+cars.length+actors.length+crossings.length
     if(crossings.length)railway?.(crossings,eye,view,light,near)
     else if(cars.length)gl.clear(gl.DEPTH_BUFFER_BIT)
     // Cars on the elevated highway stand above the horizon seen from Pier 1.
@@ -291,6 +315,7 @@ export function renderer(gl:WebGL2RenderingContext,model:CityModel,paint:number[
     gl.viewport(0,0,width,height)
     if(actors.length)prepareTraffic()
     previous=traffic?.(actors,view,eye,cityBase,light,seconds,width,height,full,near)??[]
+    if(busy)previous.push([0,0,width,height])
     if(raised){
       const [l,b,r,t]=raised.map((v,i)=>Math.max(0,Math.min(1,v))*(i%2?height:width))
       previous.push([Math.floor(l)-1,Math.floor(b)-1,Math.ceil(r-l)+3,Math.ceil(t-b)+3])
@@ -305,10 +330,27 @@ export function renderer(gl:WebGL2RenderingContext,model:CityModel,paint:number[
     surface(view,light,seconds,region)
     submit(seen)
     gl.colorMask(true,true,true,true)
+    // Write the cheaper opaque layers against the downtown prepass first.
+    // Their depth rejects expensive room shading behind signs and trees.
+    if(region===full&&eye!==pierEye){
+      shops.draw(view,eye,near,light[2])
+      north.draw(view,eye,near,light)
+    }
     gl.depthFunc(gl.EQUAL)
-    towers(view,light,seconds,region)
-    gl.uniform1i(softSun,+(desktop&&region!==reflection&&(eye===pierEye||region!==full)))
+    if(inMotion&&region===full)inFlight()(view,light,seconds,region)
+    else{
+      towers(view,light,seconds,region)
+      gl.uniform1i(softSun,+(desktop&&region!==reflection&&(eye===pierEye||region!==full)))
+    }
     submit(seen)
+    if(region===full){
+      // Only the clear depth still needs atmosphere. Restore the default
+      // range before the next shadow, reflection or vehicle pass.
+      gl.depthRange(1,1)
+      air(view,light)
+      gl.drawArrays(gl.TRIANGLES,0,3)
+      gl.depthRange(0,1)
+    }
     gl.depthFunc(gl.LESS)
     gl.disable(gl.DEPTH_TEST)
   }
@@ -318,6 +360,9 @@ export function renderer(gl:WebGL2RenderingContext,model:CityModel,paint:number[
     actors=next
     trains=rail
     eye=position
+    inMotion=quality>0&&eye!==pierEye
+    void shops.prefetch(position)
+    void north.prefetch(position)
     near=planes
     cityBase=eye===pierEye?view[3]:0
     visible.aim(view,eye,near[0],cityBase)
@@ -371,9 +416,15 @@ export function renderer(gl:WebGL2RenderingContext,model:CityModel,paint:number[
     strips=desktop&&!quality&&eye!==pierEye&&light[0]>0?Math.ceil(cw*ch/650000):0
     strip=0
     gl.viewport(0,0,cw,ch)
-    air(view,light)
-    gl.drawArrays(gl.TRIANGLES,0,3)
+    if(quality&&motionSampler){
+      gl.bindSampler(2,motionSampler)
+      gl.bindSampler(3,motionSampler)
+    }
     skyline(view,light,seconds)
+    if(quality&&motionSampler){
+      gl.bindSampler(2,null)
+      gl.bindSampler(3,null)
+    }
     gl.bindFramebuffer(gl.FRAMEBUFFER,null)
     gl.generateMipmap(tex)
     // Nothing samples the mirrored city unless there is water in the picture.
@@ -518,5 +569,5 @@ export function renderer(gl:WebGL2RenderingContext,model:CityModel,paint:number[
       overlay(view,light,seconds)
     }
   }
-  return {draw,upload,waves,detail,prepareTraffic,obstacles,software}
+  return {prefetch:(p:number[])=>Promise.all([shops.prefetch(p),north.prefetch(p)]),draw,upload,waves,detail,prepareTraffic,obstacles,software}
 }

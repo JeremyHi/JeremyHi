@@ -315,11 +315,18 @@ vec3 display(vec3 radiance){
 }
 `+shadowed+`// The sky, and the river below it.
 vec3 environment(vec3 R){
+#ifdef FLIGHT
+  // Match the horizon and zenith without tracing clouds per reflected ray.
+  vec3 horizon=mix(vec3(.012,.016,.032),vec3(.62,.74,.86),sun.z);
+  vec3 zenith=mix(vec3(.003,.006,.014),vec3(.14,.34,.62),sun.z);
+  return mix(horizon,zenith,sqrt(abs(R.y)))*(R.y<0.?.25:1.);
+#else
   float x=atan(R.z,-R.x),level=R.y/max(.001,length(R.xz)),d=sun.z,t=sun.w,cloud;
   float up=abs(level),a=atan(up);
   vec3 sky=linear(atmosphere(x,a,.794*up,separation(x,a),cloud));
   if(level<0.)sky=mix(sky*.42,vec3(.012,.035,.045)*(.1+d),.45);
   return sky;
+#endif
 }
 float roofline(vec2 p){
   vec2 q=(p-planBox.xy)/planBox.zw;
@@ -330,6 +337,10 @@ vec3 reflection(vec3 p,vec3 R){
   float flatness=length(R.xz);
   if(flatness<.02)return environment(R);
   vec3 dir=R/flatness;
+#ifdef FLIGHT
+  // Reuse the baked skyline visibility for the moving camera.
+  return distantReflection(p,dir,environment(R));
+#else
   float t=p.y>60.?4.5:2.5,last=0.;
   float clear=1.;
   bool hit=false;
@@ -385,6 +396,7 @@ vec3 reflection(vec3 p,vec3 R){
   if(!cap)col+=(1.-d)*glowing*mix(vec3(.8,.46,.2),vec3(.70,.62,.50),.35+.3*hash(office+3.))*.30*exp(-t*.0016);
   float haze=1.-exp(-t*mix(.0011,.0004,d));
   return mix(col,environment(normalize(vec3(R.x,abs(R.y)+.04,R.z))),haze);
+#endif
 }
 `+facadeStyle+facadeLight+structure+`
 // Paint for hulls, cars and street furniture, selected by the tile channel.
@@ -723,6 +735,7 @@ void main(){
     return;
   }
   vec3 col=textureGrad(scene,pos,across,upward).rgb;
+  if(sun.z==1.){color=vec4(col,1.);return;}
   vec3 nearLight=textureLod(scene,pos,2.3).rgb;
   vec3 halo=textureLod(scene,pos,4.).rgb;
   float dusk=1.-sun.z;
