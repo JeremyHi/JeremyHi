@@ -24,7 +24,8 @@ const words=packedStride/4
 // around it is hidden. Large ground triangles go to coarser tiles, or they
 // would stretch the box of everything beside them.
 export type Tiles={data:Uint32Array,boxes:Float32Array,first:Int32Array,count:Int32Array}
-export function tiles(packed:ArrayBuffer,cell=128):Tiles{
+export function tiles(packed:ArrayBuffer,cell=128,groups?:number[]):Tiles & {groups?:number[]}{
+  const labels:number[]=[]
   const source=new Uint32Array(packed),at=new Float32Array(packed),n=source.length/(3*words)
   const sizes=[cell,cell*4,cell*64],owner=new Uint32Array(n),numbers=new Map<number,number>(),keys:number[]=[],sum:number[]=[]
   for(let t=0;t<n;t++){
@@ -34,9 +35,9 @@ export function tiles(packed:ArrayBuffer,cell=128):Tiles{
     const top=Math.max(at[a+1],at[b+1],at[c+1]),span=Math.max(X-x,Z-z)
     const level=span<cell*.6?0:span<cell*2.4?1:2,size=sizes[level]
     const layer=top<22?0:top<80?1:2
-    const key=((level*4+layer)*1024+Math.floor((z+Z)/2/size)+512)*1024+Math.floor((x+X)/2/size)+512
+    const key=(groups?.[t]??0)*2**26+((level*4+layer)*1024+Math.floor((z+Z)/2/size)+512)*1024+Math.floor((x+X)/2/size)+512
     let tile=numbers.get(key)
-    if(tile===undefined){numbers.set(key,tile=keys.length);keys.push(key);sum.push(0)}
+    if(tile===undefined){numbers.set(key,tile=keys.length);keys.push(key);sum.push(0);if(groups)labels.push(groups[t]??0)}
     owner[t]=tile
     sum[tile]++
   }
@@ -57,7 +58,7 @@ export function tiles(packed:ArrayBuffer,cell=128):Tiles{
       if(p>boxes[k+3+i])boxes[k+3+i]=p
     }
   }
-  return {data,boxes,first,count}
+  return {data,boxes,first,count,groups:groups?order.map(i=>labels[i]):undefined}
 }
 
 // The five sides of the view that harbor.ts projects, as inward planes. There
@@ -245,9 +246,10 @@ export function visibility(map:ReturnType<typeof plan>){
       river=roofs.look(view,eye,near)||base>0
     },
     // Ranges to draw, with neighbours in the buffer joined together.
-    select({boxes,first,count}:Omit<Tiles,'data'>,p=sides,occlusion=true,mirror?:number){
+    select({boxes,first,count}:Omit<Tiles,'data'>,p=sides,occlusion=true,mirror?:number,omit?:(i:number)=>boolean){
       const starts:number[]=[],counts:number[]=[]
       for(let i=0,k=0;i<first.length;i++,k+=6){
+        if(omit?.(i))continue
         const x=boxes[k],z=boxes[k+2],X=boxes[k+3],Z=boxes[k+5]
         let y=boxes[k+1],Y=boxes[k+4]
         // Reflections hang below the waterline and reach up to the cropped

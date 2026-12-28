@@ -163,7 +163,7 @@ body:has(#river-view[data-arriving])::after{opacity:1;transition:opacity .5s eas
 .hint-touch{display:none}
 @media(hover:none){.hint-mouse{display:none}.hint-touch{display:inline}}
 #river-pause svg{stroke-width:2.4;width:20px}
-@media(max-width:1240px){
+@media all{
   .river-controls{flex-wrap:wrap;row-gap:2px}
   /* One row that scrolls sideways when it must, faded where more follow. */
   .river-scenes{

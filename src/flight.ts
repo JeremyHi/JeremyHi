@@ -1,3 +1,4 @@
+import {frameBudget} from './frame-budget'
 import {riverView} from './river'
 import {cars} from './cars'
 import type {Sees} from './visibility'
@@ -42,7 +43,8 @@ const fleet=(sees:Sees)=>{
 }
 let home=false
 let viewer:ReturnType<typeof riverView>|undefined
-let pierView:number[]=[],aspect=1,quality=1,lateFrames=0
+let pierView:number[]=[],aspect=1,lateFrames=0
+const budget=frameBudget()
 // A settled viewer draws at the display's own density when it can keep up.
 let dense=true
 function stopped(){
@@ -50,7 +52,7 @@ function stopped(){
 }
 function toggleViewer(){
   resumeAt=lateFrames=0
-  if(!viewer?.open){quality=1;dense=true}
+  if(!viewer?.open){budget.reset();dense=true}
   render()
   schedule()
 }
@@ -60,7 +62,7 @@ function redraw(){
   activeView=rise?.view??pierView
   // Leave headroom for the additional bridge geometry on mobile while
   // sweeping over the river. Restore supersampling once the lens settles.
-  const scale=viewer?.open&&viewer.moving?Math.min(quality,viewer.bridge&&innerWidth<=760?.86:1):0
+  const scale=viewer?.open&&viewer.moving?Math.min(budget.scale,viewer.bridge&&innerWidth<=760?.86:1):0
   gpu.draw(activeView,light,seconds,home?harbor.frame():[],rise?.eye,scale,railway.frame(),fleet,rise?.near,rise?.free)
 }
 function syncTraffic(){
@@ -84,15 +86,12 @@ function animate(now:number){
     if(viewer?.open&&viewer.advance(dt)){
       // Reduce city shading cost only on sustained misses. Avoid allocating
       // new textures for isolated slow frames or at the settling endpoints.
-      lateFrames=Math.max(0,lateFrames+(elapsed>20?2:-1))
-      if(lateFrames>=10&&quality>.55){
-        quality=Math.max(.55,quality*.8)
-        lateFrames=0
-      }
+      budget.sample(elapsed)
       // render() already submits the settled lens at its final size.
       // Avoid shading two full supersampled cities on the arrival frame.
       if(viewer.moving)redraw()
       else {
+        budget.rest()
         lastKey=''
         syncTraffic()
         lateFrames=0
@@ -269,7 +268,15 @@ async function prepare(next:number[]){
         // The same density as before Brooklyn's streets were left out.
         streets=cars(network,innerWidth>760?500:340)
       }
-      const instance=renderer(gl,model,streets.markings())
+      let queued=false
+      const instance=renderer(gl,model,streets.markings(),()=>{
+        if(queued)return
+        queued=true
+        requestAnimationFrame(()=>{
+          queued=false
+          if(instance===gpu&&ready&&viewer?.open&&!viewer.moving&&!staticMode)redraw()
+        })
+      })
       if(stage===current)gpu=instance
       return instance
     }).catch(error=>{

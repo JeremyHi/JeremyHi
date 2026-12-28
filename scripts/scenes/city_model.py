@@ -34,7 +34,7 @@ from shapely import (LineString, MultiPolygon, Point, Polygon, box, constrained_
                      get_parts, make_valid, orient_polygons, union_all)
 from shapely.strtree import STRtree
 
-data = Path(sys.argv[1])
+data = Path(sys.argv[1]) if __name__ == "__main__" else None
 FOOT = .3048006
 load = lambda name: json.loads((data/(name+'.json')).read_text())
 
@@ -496,4 +496,5 @@ def main():
     print(len(text)/1e6, 'MB,', len(gzip.compress(text.encode(), 6))/1e6, 'MB compressed', file=sys.stderr)
 
 
-main()
+if __name__ == "__main__":
+    main()

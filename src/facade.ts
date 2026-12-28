@@ -343,6 +343,43 @@ vec3 elevation(Style s,vec2 grid,vec3 n,vec3 V,float along,float id,float tile,f
   rough=mix(rough,max(.55,rough),smoothstep(.4,2.,metres));
   vec3 wall=opaque(albedo,N,V,rough,metal,light,y);
 
+  // An opaque pier without fins or curtain glazing has no reflected
+  // or transmitted contribution. All texture gradients are evaluated above.
+  if(open==0.&&s.curtain<.5&&s.fin==0.)return mix(wall,daylight,diffusePass);
+
+#ifdef FLIGHT
+  // Keep the same openings, materials, suite IDs and lights through arrival.
+  // Integrate each room to a mean radiance while the lens is travelling.
+  vec3 R=reflect(V,n);
+  float F=s.coat+(1.-s.coat)*pow(1.-clamp(-dot(V,n),0.,1.),5.);
+  vec3 reflected=reflection(world+n*.4,R)*mix(vec3(1.),s.glass,.45);
+  vec3 incident=ambient(n,light.access,y)+light.sun*light.shadow*max(0.,dot(n,light.L));
+  float busy=activity(suite+seed);
+  float wanted=s.home>.5?.56:.30+.45*smoothstep(.25,.8,floorTone);
+  float on=smoothstep(1.-wanted-.05,1.-wanted+.05,tenant)*smoothstep(.10,.32,busy+.25*unique);
+  on*=1.-smoothstep(-6.+8.*tenant,1.+8.*tenant,sun.x);
+  float power=on*(.62+1.15*hash(suite+seed+29.))*mix(1.,1.3,1.-d)*mix(1.,.55+.9*unique,s.home);
+  if(shop)power=max(power,step(.22,tenant)*(.35+.65*(1.-d))*(.55+.5*heat));
+  vec3 insideLight=incident*.07*s.glass+lampColor(s.home,heat)*power*.25;
+  // At street level the top of a counter and mullions on a second
+  // plane give wide lobby panes parallax without tracing a room.
+  if(shop){
+    vec2 behind=cell*pitch+r.xy*(1.6/r.z);
+    vec2 blur=clamp(fw*pitch*2.,vec2(.03),vec2(.65));
+    float counter=1.-smoothstep(1.-blur.y,1.+blur.y,behind.y);
+    float divider=span(behind.x/1.7,0.,.055,blur.x/1.7);
+    float cornice=span(behind.y/4.,.70,.045,blur.y/4.);
+    insideLight*=mix(vec3(.86,.89,.91),vec3(.38,.32,.28),counter);
+    insideLight*=1.-.52*max(divider,cornice);
+    float pendant=exp(-4.*abs(behind.y-2.42)-2.5*abs(behind.x-.5*pitch.x));
+    insideLight+=vec3(1.,.73,.43)*pendant*(.13+power);
+    reflected*=.58+.32*smoothstep(2.5,6.,y);
+  }
+  vec3 paneColor=reflected*F+insideLight*(1.-F);
+  if(s.curtain>.5)wall=albedo*incident+reflected*F*.92;
+  vec3 frame=s.frame*incident+reflected*.04;
+  return wall*(1.-open)+albedo*incident*.53*max(0.,open-pane)+frame*max(0.,pane-glass)+glass*paneColor;
+#else
   // Reflection. Roller waves bend each pane; installation tilts it slightly.
   vec2 bow=(cell-.5)*vec2(.010,.008)*(hash(index+seed+7.)-.35);
   // After dark small tilts only break up points of light, so relax them.
@@ -440,5 +477,6 @@ vec3 elevation(Style s,vec2 grid,vec3 n,vec3 V,float along,float id,float tile,f
     col=mix(col,metalwork,cover);
   }
   return mix(col,daylight,diffusePass);
+#endif
 }
 `

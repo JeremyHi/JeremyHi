@@ -13,6 +13,19 @@ for(const name of ['city.json','streets.json','clouds.webp','materials.webp','pi
   css=css.replaceAll('/assets/scenes/'+name,'/assets/scenes/'+url)
   await copyFile(source,root+'/scenes/'+url)
 }
+// Keep all detail tiles paired with the surveyed walls even across a CDN refresh.
+const district=root+'/scenes/district'
+const names=(await readdir(district)).sort()
+const revision=hash(Buffer.concat(await Promise.all(names.map(name=>readFile(district+'/'+name)))))
+const source='/assets/scenes/district/'
+if(!js.includes(source))throw Error('Missing district path')
+await rename(district,root+'/scenes/district-'+revision)
+js=js.replaceAll(source,'/assets/scenes/district-'+revision+'/')
+const island=root+'/scenes/island'
+const cells=(await readdir(island)).sort()
+const digest=hash(Buffer.concat(await Promise.all(cells.map(name=>readFile(island+'/'+name)))))
+await rename(island,root+'/scenes/island-'+digest)
+js=js.replaceAll('/assets/scenes/island/','/assets/scenes/island-'+digest+'/')
 await writeFile(bundle,js)
 await writeFile(style,css)
 
