@@ -406,6 +406,7 @@ export function riverView(refresh:()=>void,solid:()=>Solid|undefined){
     return true
   }
   trigger.addEventListener('click',()=>{
+    if(trigger.hidden)return
     history.pushState({...history.state,riverRise:true},'')
     enter()
   })

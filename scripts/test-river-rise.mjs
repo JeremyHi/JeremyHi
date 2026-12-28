@@ -4,9 +4,11 @@ import {detectWebgl, isDirectRun, withSite} from './browser.mjs'
 
 const travel={timeout:180000}
 
-async function openRiver(browser, base, deviceScaleFactor=1){
+// Exercise the actual desktop viewer. Keep the software raster workload
+// near the former phone test while retaining desktop CSS dimensions.
+async function openRiver(browser, base, deviceScaleFactor=.625){
   const page=await browser.newPage()
-  await page.setViewport({width:390,height:844,deviceScaleFactor,isMobile:true,hasTouch:true})
+  await page.setViewport({width:800,height:450,deviceScaleFactor})
   await setClock(page,'blue')
   await page.evaluateOnNewDocument(()=>{
     const gl=WebGL2RenderingContext.prototype
@@ -164,7 +166,7 @@ export async function testRiverResilience(browser,base){
   const {page}=await openRiver(browser, base)
   try{
     const initial=await page.evaluate(()=>({targets:window.targets,sky:window.skySize}))
-    assert.deepEqual(initial.sky,[2048,1200])
+    assert.deepEqual(initial.sky,[4096,2400])
     assert.ok(initial.targets.length&&Math.max(...initial.targets)<=2400000)
     await openViewer(page)
     assert.deepEqual(await page.evaluate(()=>window.targets),initial.targets,'opening Pier 1 reallocated textures')
@@ -189,12 +191,22 @@ export async function testRiverResilience(browser,base){
       await page.waitForSelector('#river-rise:not([hidden])')
       assert.equal(await page.evaluate(()=>window.altitude),5)
     }
-    console.log('PASS: river reduced motion and context loss')
+    await openViewer(page)
+    await page.setViewport({width:760,height:600})
+    await page.waitForSelector('#river-rise[hidden]')
+    await page.waitForSelector('#river-view:not([open])')
+    await page.waitForFunction(()=>!history.state?.riverRise)
+    await page.goForward()
+    assert.ok(await page.$('#river-view:not([open])'))
+    await page.setViewport({width:761,height:600})
+    await page.waitForSelector('#river-rise:not([hidden])')
+    assert.ok(await page.$('#river-view:not([open])'))
+    console.log('PASS: river reduced motion, context loss, resize and history')
   }finally{await page.close()}
 }
 
 export async function testRiverFree(browser,base){
-  const {page, selected}=await openRiver(browser, base, 3)
+  const {page, selected}=await openRiver(browser, base, 1)
   try{
     await page.waitForSelector('#river-rise:not([hidden])')
     await openViewer(page)
@@ -215,11 +227,12 @@ export async function testRiverFree(browser,base){
     await page.touchscreen.touchStart(180,230)
     await page.touchscreen.touchMove(205,245)
     await page.touchscreen.touchEnd()
-    assert.deepEqual(await targets(),initial,'touch reallocated the city depth buffer')
+    // Desktop motion adapts resolution on slow frames.
+    assert.ok((await targets()).slice(initial.length).every(pixels=>pixels<=722000))
     assert.equal(await page.evaluate(()=>window.contextLosses),0)
-    // Every control stays on screen from phones to laptops.
-    for(const [width,height] of [[1100,800],[768,1024],[844,390],[390,844]]){
-      await page.setViewport({width,height,isMobile:true,hasTouch:true})
+    // Keep controls accessible down to the narrowest desktop window.
+    for(const [width,height] of [[1100,800],[768,1024],[844,390],[761,450]]){
+      await page.setViewport({width,height,deviceScaleFactor:.625})
       assert.ok(await page.evaluate(()=>{
         const view=document.querySelector('#river-view')
         return view.scrollWidth<=innerWidth&&view.scrollLeft===0&&[...view.querySelectorAll('.river-pad button,#river-pause,#river-close,[data-zoom],[aria-pressed=true]')].every(b=>{

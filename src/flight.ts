@@ -1,3 +1,4 @@
+import {touchPhone} from './phone'
 import {trace} from './trace.ts'
 import {phoneSize,phoneProfile,mobileLimits,recovery} from './mobile'
 import {frameBudget} from './frame-budget'
@@ -69,6 +70,14 @@ const fleet=(sees:Sees)=>{
 }
 let home=false
 let viewer:ReturnType<typeof riverView>|undefined
+// Include keyboard-only desktops without a pointing device.
+const desktop=matchMedia('(min-width: 761px) and (hover: hover) and (pointer: fine), (min-width: 761px) and (pointer: none)')
+function syncViewer(){
+  const enabled=home&&ready&&desktop.matches&&!touchPhone()
+  if(enabled&&!viewer)viewer=riverView(toggleViewer,()=>gpu?.obstacles)
+  viewer?.enable(enabled)
+}
+desktop.addEventListener('change',syncViewer)
 let pierView:number[]=[],aspect=1,lateFrames=0
 const budget=frameBudget()
 // A settled viewer draws at the display's own density when it can keep up.
@@ -163,7 +172,6 @@ function bindScene(){
   home=!!document.querySelector('.landing')
   if(home){
     if(!waterToggle){
-      viewer=riverView(toggleViewer,()=>gpu?.obstacles)
       story=sceneStory(schedule)
       story?.addEventListener('toggle',syncTraffic)
       storyTime=document.querySelector('.scene-time')
@@ -185,7 +193,7 @@ function bindScene(){
   }
   syncTraffic()
   if(waterToggle)waterToggle.hidden=!ready
-  viewer?.enable(ready&&home)
+  syncViewer()
 }
 function smooth(a:number,b:number,x:number){
   const s=Math.max(0,Math.min(1,(x-a)/(b-a)))
@@ -218,7 +226,7 @@ function render(){
   if(!ready)syncTraffic()
   canvas.hidden=!ready
   if(waterToggle)waterToggle.hidden=!ready
-  viewer?.enable(ready&&home)
+  syncViewer()
   if(!ready||!gpu||document.hidden){refreshZoom();return}
   const w=canvas.clientWidth,h=canvas.clientHeight
   if(!w||!h)return
