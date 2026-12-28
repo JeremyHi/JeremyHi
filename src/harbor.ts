@@ -105,7 +105,7 @@ vec3 atmosphere(float x,float a,float v,float radius,out float cloud){
   if(abs(turn)>1.570796)turn=sign(turn)*(3.141593-abs(turn));
   vec2 at=vec2(.5+turn/3.141593,min(.662,(1.-a/1.22718)*.666667));
 #ifdef MIRROR
-  vec2 cloudPatch=textureLod(clouds,at,2.2).rg;
+  vec2 cloudPatch=textureLod(clouds,at,textureSize(clouds,0).x<4096?1.2:2.2).rg;
 #else
   vec2 cloudPatch=texture(clouds,at).rg;
 #endif
@@ -691,9 +691,10 @@ vec3 river(vec2 direction,float down,float forward,float coastHeight){
   vec2 texturePos=flow/vec2(185.,54.)+drift*.018;
   vec2 folded=abs(fract(texturePos*.5)*2.-1.);
   vec2 photoUV=vec2(.016,.712)+folded*vec2(.968,.258);
-  float lod=clamp(log2(max(.05,footprint)*7.),.0,5.6);
+  float bias=textureSize(clouds,0).x<4096?1.:0.;
+  float lod=clamp(log2(max(.05,footprint)*7.),.0,5.6)-bias;
   vec2 film=textureLod(clouds,photoUV,lod).rg;
-  float fine=film.r-textureLod(clouds,photoUV,min(lod+2.4,6.)).r;
+  float fine=film.r-textureLod(clouds,photoUV,min(lod+2.4,6.-bias)).r;
   float chop=noise(.62*flow+vec2(0.,.93)*time)-.5;
   float swell=noise(flow*vec2(.112,.196))-.5;
   float detail=1.-smoothstep(.28,2.8,footprint);

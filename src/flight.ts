@@ -1,4 +1,4 @@
-import {touchPhone} from './phone'
+import {phoneSize,phoneProfile,mobileLimits,recovery} from './mobile'
 import {frameBudget} from './frame-budget'
 import {riverView} from './river'
 import {cars} from './cars'
@@ -19,7 +19,30 @@ const clock=document.querySelector<HTMLTimeElement>('#ny-time')!
 const format=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit'})
 const reduced=matchMedia('(prefers-reduced-motion: reduce)')
 const saveData=(navigator as Navigator & {connection?:{saveData?:boolean}}).connection?.saveData
-let staticMode=reduced.matches||!!saveData
+const initialPhone=phoneProfile()
+const guard=(()=>{
+  try{return initialPhone?recovery(sessionStorage,()=>Date.now()):undefined}catch{return}
+})()
+const phone=guard?.retry?mobileLimits(true):initialPhone
+let healthy=0,entered=false
+function protect(){
+  if(!guard||guard.blocked)return
+  clearTimeout(healthy)
+  guard.arm()
+}
+function failed(){
+  if(!guard||guard.blocked)return
+  clearTimeout(healthy)
+  guard.fail()
+  if(guard.blocked)staticMode=true
+}
+function settled(){
+  if(!guard||guard.blocked)return
+  clearTimeout(healthy)
+  healthy=window.setTimeout(()=>guard.clear(),12000)
+}
+window.addEventListener('pagehide',()=>{if(!guard?.blocked)guard?.clear()})
+let staticMode=reduced.matches||!!saveData||!!guard?.blocked
 const progress=openingProgress(document.querySelector('.sky-load'))
 let waterToggle:HTMLButtonElement|null=null
 let light:number[]=[],gpu:ReturnType<typeof renderer>|undefined
@@ -52,6 +75,8 @@ function stopped(){
   return viewer?.open?viewer.paused:paused
 }
 function toggleViewer(){
+  if(viewer?.open&&!entered){protect();settled()}
+  entered=!!viewer?.open
   resumeAt=lateFrames=0
   if(!viewer?.open){budget.reset();dense=true}
   render()
@@ -194,16 +219,21 @@ function render(){
   if(!ready||!gpu||document.hidden){refreshZoom();return}
   const w=canvas.clientWidth,h=canvas.clientHeight
   if(!w||!h)return
-  // Keep the same backing store across touch-down, momentum and rest.
-  const pixels=viewer?.open&&touchPhone()?720000:viewer?.open?(dense&&(!viewer.moving||viewer.paused)?(w<=760?2400000:5200000):w<=760?720000:1600000):(w<=760?4200000:12600000)
+  const stationary=!viewer?.open||dense&&(!viewer.moving||viewer.paused)
+  const pixels=phone?(viewer?.open&&!viewer.atPier?phone.moving:phone.canvas)
+    :!viewer?.open?(w<=760?4200000:12600000)
+    :stationary?(w<=760?2400000:5200000):(w<=760?720000:1600000)
   const ratio=Math.min(devicePixelRatio,3,Math.sqrt(pixels*(gpu.software?.2:1)/(w*h)))
-  const W=Math.round(w*ratio),H=Math.round(h*ratio)
+  const [W,H]=phone?phoneSize(w,h,devicePixelRatio,pixels,gpu.software):[Math.round(w*ratio),Math.round(h*ratio)]
   const line=Math.round(h*Number(getComputedStyle(canvas).getPropertyValue('--shore-ratio')))
   const focal=line*1.26
   const view=[41*Math.PI/180,Math.max(focal/w,.41),focal/h,1-line/h]
   const key=[W,H,...view,...light,viewer?.open,viewer?.open&&viewer.moving].join()
   if(key===lastKey){schedule();return}
-  if(canvas.width!==W||canvas.height!==H){canvas.width=W;canvas.height=H}
+  // Shrink first when rotating, avoiding an intermediate square allocation.
+  if(canvas.height>H)canvas.height=H
+  if(canvas.width!==W)canvas.width=W
+  if(canvas.height!==H)canvas.height=H
   try{
     // Compile all traffic programs before any camera starts travelling.
     if(viewer?.open)gpu.prepareTraffic(true)
@@ -216,6 +246,7 @@ function render(){
     progress.finish(true)
     if(!viewer?.open)glass.update(light,view)
   }catch(error){
+    failed()
     ready=false
     syncTraffic()
     canvas.hidden=true
@@ -231,7 +262,7 @@ let stage:Promise<ReturnType<typeof renderer>>|undefined
 let generation=0
 const uploaded=new Set<number>()
 const pending=new Map<number,Promise<void>>()
-function material(unit:number,file:string,stage:Promise<ReturnType<typeof renderer>>){
+function material(unit:number,file:string,target:Promise<ReturnType<typeof renderer>>){
   if(uploaded.has(unit))return
   const existing=pending.get(unit)
   if(existing)return existing
@@ -239,9 +270,13 @@ function material(unit:number,file:string,stage:Promise<ReturnType<typeof render
     // Let the small opening still reach the screen before multi-megabyte maps.
     const response=await fetch('/assets/scenes/'+file,{priority:'low'})
     if(!response.ok)throw Error('Material unavailable: '+file)
-    const image=await createImageBitmap(await progress.read(unit,response),{colorSpaceConversion:'none',premultiplyAlpha:'none'})
+    const blob=await progress.read(unit,response)
+    // Keep decoded images out of the peak geometry construction interval.
+    if(phone)await target
+    if(target!==stage||staticMode)return
+    const image=await createImageBitmap(blob,{colorSpaceConversion:'none',premultiplyAlpha:'none'})
     try{
-      const engine=await stage
+      const engine=await target
       if(engine===gpu&&!staticMode){
         await engine.upload(unit,image)
         uploaded.add(unit)
@@ -261,6 +296,7 @@ async function prepare(next:number[]){
   textureLimit ||= gl.getParameter(gl.MAX_TEXTURE_SIZE)
   if(textureLimit<4096){render();return}
   if(!stage){
+    protect()
     const data=Promise.all(['city.json','streets.json'].map(name=>fetch('/assets/scenes/'+name,{priority:'low'}).then(r=>{
       if(!r.ok)throw Error('Skyline model unavailable')
       return r.json()
@@ -268,9 +304,9 @@ async function prepare(next:number[]){
       if(gl.isContextLost())throw Error('Lost skyline context')
       if(!streets){
         // The same density as before Brooklyn's streets were left out.
-        streets=cars(network,innerWidth>760?500:340)
+        streets=cars(network,phone?340:500)
       }
-      return prepareCity(model,streets.markings())
+      return prepareCity(model,streets.markings(),!!phone)
     })
     const active=():boolean=>stage===current
     const current:Promise<ReturnType<typeof renderer>>=Promise.all([data,preparePrograms(gl,active)]).then(([geometry,programs])=>{
@@ -283,7 +319,7 @@ async function prepare(next:number[]){
           queued=false
           if(instance===gpu&&ready&&viewer?.open&&!viewer.moving&&!staticMode)redraw()
         })
-      })
+      },phone)
       if(stage===current)gpu=instance
       return instance
     }).catch(error=>{
@@ -298,14 +334,16 @@ async function prepare(next:number[]){
   if(!ready)render()
   try{
     await Promise.all([stage,
-      material(4,'clouds.webp',stage),
+      material(4,phone?'clouds-phone.webp':'clouds.webp',stage),
       material(2,'materials.webp',stage)
     ])
     if(request!==generation)return
     light=next
+    if(!ready)settled()
     ready=true
   }catch(error){
     if(request!==generation)return
+    if(!ready)failed()
     progress.finish(false)
     console.warn(String(error))
   }
@@ -316,6 +354,8 @@ async function prepare(next:number[]){
 }
 canvas.addEventListener('webglcontextlost',e=>{
   e.preventDefault()
+  failed()
+  gpu?.dispose()
   progress.finish(false)
   generation++
   textureLimit=0
@@ -336,7 +376,7 @@ function sync(){
 }
 canvas.addEventListener('webglcontextrestored',sync)
 reduced.addEventListener('change',event=>{
-  staticMode=event.matches||!!saveData
+  staticMode=event.matches||!!saveData||!!guard?.blocked
   sync()
 })
 document.addEventListener('visibilitychange',sync)

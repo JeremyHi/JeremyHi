@@ -17,3 +17,42 @@ assert.equal(budget.scale,1)
 sample(4,22);budget.reset()
 assert.equal(budget.scale,1)
 console.log('PASS motion budget, floor, settling and recovery')
+
+import {phoneSize,mobileLimits,phoneViewport,queue,recovery} from '../../src/mobile.ts'
+assert.ok(phoneViewport(390,844,true)&&phoneViewport(844,390,true))
+assert.ok(!phoneViewport(1440,900,false)&&!phoneViewport(844,390,false))
+assert.equal(mobileLimits(false).city,2400000)
+assert.ok(mobileLimits(true).canvas<mobileLimits(false).canvas)
+for(const tight of [true,false]){
+  const limit=mobileLimits(tight).loads,run=queue(limit)
+  let peak=0,active=0
+  const results=await Promise.allSettled(Array.from({length:26},(_,i)=>run(async()=>{
+    peak=Math.max(peak,++active)
+    await new Promise(resolve=>setImmediate(resolve))
+    active--
+    if(!i)throw Error('failed tile')
+  })))
+  assert.equal(peak,limit)
+  assert.equal(results.filter(r=>r.status==='fulfilled').length,25)
+}
+let marker=null,time=1
+const store={getItem:()=>marker,setItem:(_,value)=>{marker=value},removeItem:()=>{marker=null}}
+const load=()=>recovery(store,()=>time)
+load().arm()
+assert.ok(load().retry&&!load().blocked)
+load().arm()
+assert.ok(load().blocked)
+time+=120001
+assert.ok(!load().retry)
+load().arm()
+load().clear()
+assert.ok(!load().retry)
+console.log('PASS mobile budgets, bounded tile work and crash recovery')
+for(const [w,h] of [[390,844],[700,390],[844,390],[390,700],[320,568]]){
+  for(const software of [true,false])for(const pixels of [1200000,720000,850000,500000]){
+    const [W,H]=phoneSize(w,h,3,pixels,software)
+    assert.ok(Math.abs(W/H-w/h)<.002)
+    assert.ok(W*H<=pixels)
+  }
+}
+assert.deepEqual(phoneSize(390,844,1,1200000,true),[390,844])

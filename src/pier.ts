@@ -1,4 +1,4 @@
-import {touchPhone} from './phone'
+import {queue,type mobileLimits} from './mobile'
 import {island,islandShaders} from './island'
 import {district,districtShaders} from './district'
 import {pierEye,crop} from './river'
@@ -69,7 +69,7 @@ export async function preparePrograms(gl:WebGL2RenderingContext,active:()=>boole
 
 // Build CPU data independently of GL completion. Yield between large steps
 // so the opening page can still handle input on a cold visit.
-export async function prepareCity(model:CityModel,paint:number[]){
+export async function prepareCity(model:CityModel,paint:number[],compact=false){
   const yieldTask=()=>new Promise<void>(resolve=>setTimeout(resolve,0))
   // One buffer holds the city and then the Manhattan Bridge, both sorted into
   // tiles. Each pass draws only the tiles that reach its own view.
@@ -79,7 +79,7 @@ export async function prepareCity(model:CityModel,paint:number[]){
   await yieldTask()
   const baseMap=solid([blocks],[landmarks,span]),visible=visibility(plan(blocks,stride,[model.ground.land,model.ground.deck]))
   await yieldTask()
-  const town=materialTiles(pack([landmarks,blocks,paint])),crossing=materialTiles(pack([span]))
+  const town=materialTiles(pack([landmarks,blocks,paint]),compact),crossing=materialTiles(pack([span]),compact)
   const cityCount=town.data.byteLength/packedStride
   const mesh={boxes:new Float32Array([...town.boxes,...crossing.boxes]),
     first:new Int32Array([...town.first,...crossing.first.map(v=>v+cityCount)]),count:new Int32Array([...town.count,...crossing.count])}
@@ -87,7 +87,7 @@ export async function prepareCity(model:CityModel,paint:number[]){
 }
 
 export function renderer(gl:WebGL2RenderingContext,programs:ReturnType<typeof shaderPrograms>,
-  geometry:Awaited<ReturnType<typeof prepareCity>>,invalidate=()=>{}){
+  geometry:Awaited<ReturnType<typeof prepareCity>>,invalidate=()=>{},phone?:ReturnType<typeof mobileLimits>){
   const {model,baseMap,visible,town,crossing,mesh,cityCount}=geometry
   const full=[0,0,1,1],reflection=[0,0,1,1]
   let eye=pierEye,cityBase=0
@@ -159,8 +159,9 @@ export function renderer(gl:WebGL2RenderingContext,programs:ReturnType<typeof sh
   let inMotion=false
   let strips=0,strip=0
   const closeMap=gl.getUniformLocation(cast.program,'close')
-  const shops=district(gl,link,visible,invalidate)
-  const north=island(gl,link,visible,invalidate)
+  const run=queue(phone?.loads??Infinity)
+  const shops=district(gl,link,visible,invalidate,run,phone?.shops)
+  const north=island(gl,link,visible,invalidate,run,phone?.mesh)
   const hit=(x:number,y:number,z:number,r=2.6)=>baseMap.hit(x,y,z,r)||north.hit(x,y,z,r)
   const obstacles={hit,clearance(x:number,y:number,z:number){
     for(const r of [4,8,16,32,64])if(hit(x,y,z,r)||hit(x,y-r,z,2)||hit(x,y+r,z,2))return r/2
@@ -256,7 +257,7 @@ export function renderer(gl:WebGL2RenderingContext,programs:ReturnType<typeof sh
   // samples, rather than seconds per frame.
   const info=gl.getExtension('WEBGL_debug_renderer_info')
   const software=/swiftshader|llvmpipe|softpipe|software|basic render/i.test(String(gl.getParameter(info?info.UNMASKED_RENDERER_WEBGL:gl.RENDERER)))
-  const desktop=innerWidth>760&&!touchPhone()&&!software
+  const desktop=!phone&&!software
   // Unit 1 covers the city and river, unit 5 the waterfront blocks.
   const shadows=([[1,desktop?2048:1024],[5,desktop?4096:2048]] as const).map(([unit,size])=>{
     const frame=framebuffer(),map=texture(unit)
@@ -461,10 +462,10 @@ export function renderer(gl:WebGL2RenderingContext,programs:ReturnType<typeof sh
     }
     roomTime=Math.floor(Date.now()/15000)*15%86400
     // The direct view uses its own mip chain for window glow at night.
-    const pixels=software?900000:desktop?15500000:7200000
+    const pixels=software?900000:desktop?15500000:phone!.city
     // On phones reuse the viewer's native-size targets even when the
     // motion budget changes. Keep the resting lighting and mip pass.
-    const fixed=eye!==pierEye&&touchPhone()
+    const fixed=eye!==pierEye&&!!phone
     const scale=Math.min(fixed?1:quality||2,Math.sqrt(pixels/(width*(height-bottom))),maxSize/Math.max(width,height-bottom))
     const W=Math.floor(width*scale),H=Math.floor((height-bottom)*scale)
     gl.bindFramebuffer(gl.FRAMEBUFFER,cityFrame)
@@ -631,5 +632,5 @@ export function renderer(gl:WebGL2RenderingContext,programs:ReturnType<typeof sh
       overlay(view,light,seconds)
     }
   }
-  return {prefetch:(p:number[])=>Promise.all([shops.prefetch(p),north.prefetch(p)]),draw,upload,waves,detail,prepareTraffic,obstacles,software}
+  return {dispose(){north.dispose();shops.dispose()},prefetch:(p:number[])=>Promise.all([shops.prefetch(p),north.prefetch(p)]),draw,upload,waves,detail,prepareTraffic,obstacles,software}
 }

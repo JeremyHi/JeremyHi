@@ -105,7 +105,8 @@ type Batch=ReturnType<typeof buildCell>
 type Link=(v:string,f:string)=>WebGLProgram
 export const islandShaders=[vertex,fragment] as const
 
-export function island(gl:WebGL2RenderingContext,link:Link,visible:ReturnType<typeof visibility>,invalidate:()=>void){
+export function island(gl:WebGL2RenderingContext,link:Link,visible:ReturnType<typeof visibility>,invalidate:()=>void,
+  run:(work:()=>Promise<void>)=>Promise<void>,limit=Infinity){
   let program:WebGLProgram|undefined,worker:Worker|undefined
   const path='/assets/scenes/island/'
   const moving=activity(gl,link,visible.sees)
@@ -126,13 +127,13 @@ export function island(gl:WebGL2RenderingContext,link:Link,visible:ReturnType<ty
       for(let j=0;j<pts.length;j+=2){
         x=Math.min(x,pts[j]);X=Math.max(X,pts[j]);z=Math.min(z,pts[j+1]);Z=Math.max(Z,pts[j+1])
       }
-      for(let i=Math.floor(x/400);i<=X/400;i++)for(let j=Math.floor(z/400);j<=Z/400;j++){
+      for(let i=Math.floor(x/40);i<=X/40;i++)for(let j=Math.floor(z/40);j<=Z/40;j++){
         const key=i*2048+j
         if(!grid.has(key))grid.set(key,[])
         grid.get(key)!.push(house)
       }
     }
-    return {mesh,proxies,vao,routes,grid,dispose(){gl.deleteBuffer(buffer);gl.deleteVertexArray(vao)}}
+    return {mesh,proxies,vao,routes,grid,bytes:data.byteLength,dispose(){gl.deleteBuffer(buffer);gl.deleteVertexArray(vao)}}
   }
   const cache=new Map<string,ReturnType<typeof upload>>(),pending=new Map<string,Promise<void>>()
   const callbacks=new Map<string,(data:Batch|undefined)=>void>()
@@ -143,8 +144,16 @@ export function island(gl:WebGL2RenderingContext,link:Link,visible:ReturnType<ty
     queued=true
     requestAnimationFrame(()=>{queued=false;invalidate()})
   }
+  let disposed=false
+  function dispose(){
+    disposed=true
+    wanted.clear()
+    worker?.terminate()
+    for(const done of callbacks.values())done(undefined)
+  }
   async function request(key:string){
-    try{
+    try{await run(async()=>{
+      if(disposed||!wanted.has(key)||gl.isContextLost())return
       const response=await fetch(path+key+'.json')
       if(!response.ok)throw Error(key)
       const cell=await response.json()
@@ -161,21 +170,23 @@ export function island(gl:WebGL2RenderingContext,link:Link,visible:ReturnType<ty
         callbacks.set(key,done);worker!.postMessage({cell,key})
       })
       if(batch&&wanted.has(key)&&!gl.isContextLost()){
-        cache.set(key,upload(batch));refresh()
+        let bytes=batch.mesh.data.byteLength
+        for(const tile of cache.values())bytes+=tile.bytes
+        if(bytes<=limit){cache.set(key,upload(batch));refresh()}
       }
-    }catch{console.warn('Could not load Manhattan tile',key)}
+    })}catch{console.warn('Could not load Manhattan tile',key)}
     finally{callbacks.delete(key);pending.delete(key)}
   }
   const keyAt=(x:number,z:number)=>Math.floor(x/640)+'_'+Math.floor(z/640)
   async function prefetch(position:number[]){
     const [x,,z]=position
     const key=position===pierEye?'':keyAt(x,z)
-    if(key===focus)return
+    if(disposed||key===focus)return
     focus=key
     const i=Math.floor(x/640),j=Math.floor(z/640)
     wanted=new Set()
     if(key)wanted.add('horizon')
-    if(key)for(let r=0;r<=2;r++)for(let a=-r;a<=r;a++)for(let b=-r;b<=r;b++)wanted.add((i+a)+'_'+(j+b))
+    if(key)for(let r=0;r<=(Number.isFinite(limit)?1:2);r++)for(let a=-r;a<=r;a++)for(let b=-r;b<=r;b++)wanted.add((i+a)+'_'+(j+b))
     for(const [k,item] of cache)if(!wanted.has(k)){item.dispose();cache.delete(k)}
     if(!key){worker?.terminate();worker=undefined;for(const done of callbacks.values())done(undefined);return}
     try{
@@ -212,6 +223,6 @@ export function island(gl:WebGL2RenderingContext,link:Link,visible:ReturnType<ty
     }
     gl.bindVertexArray(null)
   }
-  return {draw,hit,prefetch,life:(eye:number[],view:number[],near:number[],seconds:number,day:number,hour:number)=>
+  return {draw,hit,prefetch,dispose,life:(eye:number[],view:number[],near:number[],seconds:number,day:number,hour:number)=>
     moving(eye,view,near,seconds,day,cache.values(),hour)}
 }
