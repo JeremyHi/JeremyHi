@@ -18,9 +18,32 @@ async function scrollScene(browser, base, scene) {
       return draw.apply(this,args)
     }
   })
+  await page.evaluateOnNewDocument(()=>{
+    const gl=WebGL2RenderingContext.prototype,storage=gl.texStorage2D,image=gl.texImage2D
+    window.targets=[]
+    gl.texStorage2D=function(target,levels,format,w,h){
+      if(levels>1)window.skySize=[w,h]
+      return storage.apply(this,arguments)
+    }
+    gl.texImage2D=function(...args){
+      if(args.length===9&&args[8]===null)window.targets.push(args[3]*args[4])
+      return image.apply(this,args)
+    }
+  })
   await page.goto(base+'/')
   await page.waitForSelector('html[data-phase='+scene+'] #flight:not([hidden])')
   await page.waitForFunction(()=>window.draws>=3)
+  const checkHidden=async()=>{
+    assert.ok(await page.$('#ny-time:not([hidden])'))
+    assert.ok(await page.$('#flight:not([hidden])'))
+    assert.ok(await page.$('#river-rise[hidden]'))
+    await page.$eval('#river-rise',button=>button.click())
+    assert.equal(await page.evaluate(()=>!!history.state?.riverRise||document.querySelector('#river-view').open),false)
+  }
+  await checkHidden()
+  const initial=await page.evaluate(()=>({targets:window.targets,sky:window.skySize}))
+  assert.deepEqual(initial.sky,[2048,1200])
+  assert.ok(initial.targets.length&&Math.max(...initial.targets)<=2400000)
   const result=await page.evaluate(async()=>{
     const canvas=document.querySelector('#flight')
     const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve))
@@ -58,6 +81,11 @@ async function scrollScene(browser, base, scene) {
     const canvas=document.querySelector('#flight')
     return canvas.clientWidth===700 && Math.abs(canvas.width/canvas.height-canvas.clientWidth/canvas.clientHeight)<.002
   })
+  for(const [width,height] of [[844,390],[1024,768]]){
+    await page.setViewport({...phone,width,height})
+    await page.waitForFunction(w=>innerWidth===w,{},width)
+    await checkHidden()
+  }
   await context.close()
   return {scene,...result}
 }
