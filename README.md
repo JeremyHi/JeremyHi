@@ -47,13 +47,13 @@ npm ci --ignore-scripts
 CHROME_BIN=/path/to/chrome npm run check
 ```
 
-`npm run check` type-checks, builds, runs the full browser suite and verifies the committed bundles. `npm test` runs the page, homepage motion, work-page motion, mobile-scroll and touch suites. Screen captures are in `test-results/` (gitignored). See the [preview checks](og-mockups/TESTING-PLAN.md) for a live audit.
+`npm run check` type-checks, builds, runs the full browser suite and verifies the committed bundles. `npm test` runs the page, homepage motion, work-page motion, mobile-scroll and touch suites. CI runs the same coverage as parallel jobs, including river-rise shards. Screen captures are in `test-results/` (gitignored). See the [preview checks](og-mockups/TESTING-PLAN.md) for a live audit.
 
 Browser tests exercise the built site, internal links, project share metadata, initial/hash-change deep links, mobile/desktop layout, keyboard, no-JS and blocked-module behavior.
 
 ## Pull requests and deployment
 
-Use a topic branch from `master`. Open a draft PR against `master`; attach test results and before/after screenshots, record the PR head and actual CI checkout SHA, complete an independent diff audit, and review the result before approval. Validation CI builds the site with Rust and Vite, checks that the committed browser bundles match, and runs the browser suites in parallel jobs. It never deploys pull requests.
+Use a topic branch from `master`. Open a draft PR against `master`; attach test results and before/after screenshots, record the PR head and actual CI checkout SHA, complete an independent diff audit, and review the result before approval. Validation CI builds the site with Rust and Vite, checks that the committed browser bundles match, and runs the browser suites in parallel jobs, including river-rise shards. It never deploys pull requests.
 
 After validation, pushes to master automatically publish the tested _site to IONOS. See [deployment and rollback](docs/deployment.md) for configuration, verification and recovery.
 

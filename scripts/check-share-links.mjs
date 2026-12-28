@@ -14,7 +14,7 @@ async function check(path, userAgent, type, localPath) {
   assert.ok(data.equals(await readFile('_site'+localPath)), 'Different response at '+path)
 }
 
-for (const card of cards) {
+await Promise.all(cards.map(async card => {
   const {image,share} = links(card)
   const html = card.url+'index.html'
   await Promise.all([
@@ -24,4 +24,4 @@ for (const card of cards) {
     check('/assets/og/'+card.id+'.jpg','Slack-ImgProxy 0.19','image/jpeg',image)
   ])
   console.log('PASS',share,image)
-}
+}))
