@@ -6,7 +6,7 @@ import type {Vehicle} from './traffic'
 import type {Crop} from './zoom'
 import {city,downtown} from './city'
 import {pack,packedStride,stride} from './mesh'
-import {frustum,plan,shaft,tiles,visibility} from './visibility'
+import {frustum,plan,shaft,materialTiles,sliceSelection,visibility} from './visibility'
 import type {Selection,Sees} from './visibility'
 import {styleTable} from './shells'
 import type {CityModel} from './shells'
@@ -15,7 +15,7 @@ import {railPass,railShaders} from './rail-pass'
 import {carPass,carShaders} from './car-pass'
 import {solid} from './solid'
 import type {Train} from './trains'
-import {screen,project,shadow,wallVertex,solidVertex,walls,movingWalls,solids,sky,finish,planVertex,planFragment,probeFragment,probeSize,wideExtent,nearExtent} from './harbor'
+import {screen,project,shadow,walls,movingWalls,solids,sky,finish,planVertex,planFragment,probeFragment,probeSize,wideExtent,nearExtent} from './harbor'
 
 function shaderPrograms(gl:WebGL2RenderingContext){
   // Asking for a program's status waits for its compiler. Start every
@@ -40,7 +40,7 @@ function shaderPrograms(gl:WebGL2RenderingContext){
   // Queue the first camera move and its vehicles while the full wall
   // program is linking. Reuse these handles when each pass is first needed.
   const sources=[
-    [wallVertex,walls],[solidVertex,solids],[wallVertex,movingWalls],
+    [project,walls],[project,solids],[project,movingWalls],
     [screen,sky],[screen,finish],[shadow,depthOnly],[project,depthOnly],
     [planVertex,planFragment],[screen,probeFragment],
     ...vesselShaders,railShaders,carShaders,districtShaders,islandShaders
@@ -78,7 +78,7 @@ export async function prepareCity(model:CityModel,paint:number[]){
   await yieldTask()
   const baseMap=solid([blocks],[landmarks,span]),visible=visibility(plan(blocks,stride,[model.ground.land,model.ground.deck]))
   await yieldTask()
-  const town=tiles(pack([landmarks,blocks,paint])),crossing=tiles(pack([span]))
+  const town=materialTiles(pack([landmarks,blocks,paint])),crossing=materialTiles(pack([span]))
   const cityCount=town.data.byteLength/packedStride
   const mesh={boxes:new Float32Array([...town.boxes,...crossing.boxes]),
     first:new Int32Array([...town.first,...crossing.first.map(v=>v+cityCount)]),count:new Int32Array([...town.count,...crossing.count])}
@@ -93,7 +93,7 @@ export function renderer(gl:WebGL2RenderingContext,programs:ReturnType<typeof sh
   // Solar map centres: the whole city, then the blocks nearest the lens.
   const downtownFocus=[[-900,100,920],[-760,95,430]],bridgeFocus=[[-300,100,700],[560,60,620]]
   let focus=downtownFocus,marches=30,near=[50,0]
-  let cw=0,ch=0,roomTime=0
+  let cw=0,ch=0,roomTime=0,localHour=12
   const {started,begin,depthOnly}=programs
   function link(v:string,f:string){
     const p=started.get(v+f)??begin(v,f)
@@ -138,20 +138,22 @@ export function renderer(gl:WebGL2RenderingContext,programs:ReturnType<typeof sh
   const cast=program(shadow,depthOnly),surface=program(project,depthOnly)
   const survey=link(planVertex,planFragment),probe=link(screen,probeFragment)
   // All three variants are already linked when the first flight starts.
-  const towers=program(wallVertex,walls),movingTowers=program(wallVertex,movingWalls)
-  const structures=program(solidVertex,solids)
+  const towers=program(project,walls),movingTowers=program(project,movingWalls)
+  const structures=program(project,solids)
   const softSun=gl.getUniformLocation(towers.program,'softSun')
   const softStructures=gl.getUniformLocation(structures.program,'softSun')
   function shade(seen:Selection,view:number[],light:number[],seconds:number,region:number[],soft:boolean,moving=false){
     structures(view,light,seconds,region)
     gl.uniform1i(softStructures,+soft)
-    submit(seen)
+    submitRange(seen,0,town.split)
+    submitRange(seen,cityCount,cityCount+crossing.split)
     if(moving)movingTowers(view,light,seconds,region)
     else{
       towers(view,light,seconds,region)
       gl.uniform1i(softSun,+soft)
     }
-    submit(seen)
+    submitRange(seen,town.split,cityCount)
+    submitRange(seen,cityCount+crossing.split,Infinity)
   }
   let inMotion=false
   let strips=0,strip=0
@@ -168,6 +170,14 @@ export function renderer(gl:WebGL2RenderingContext,programs:ReturnType<typeof sh
   gl.bufferSubData(gl.ARRAY_BUFFER,0,town.data)
   gl.bufferSubData(gl.ARRAY_BUFFER,town.data.byteLength,crossing.data)
   const batch=gl.getExtension('WEBGL_multi_draw')
+  function submitRange(seen:Selection,lo:number,hi:number){
+    const range=sliceSelection(seen,lo,hi)
+    if(!range)return
+    const {starts,counts}=seen,{i,n}=range
+    if(batch)batch.multiDrawArraysWEBGL(gl.TRIANGLES,starts,i,counts,i,n)
+    else for(let k=i;k<i+n;k++)gl.drawArrays(gl.TRIANGLES,starts[k],counts[k])
+    range.restore()
+  }
   function submit({starts,counts}:Selection){
     if(!starts.length)return
     if(batch)batch.multiDrawArraysWEBGL(gl.TRIANGLES,starts,0,counts,0,starts.length)
@@ -359,7 +369,7 @@ export function renderer(gl:WebGL2RenderingContext,programs:ReturnType<typeof sh
   let busy=false
   function overlay(view:number[],light:number[],seconds:number){
     const {width,height}=gl.canvas,bottom=Math.round(height*cityBase)
-    busy=eye!==pierEye&&north.life(eye,view,near,seconds,light[2])
+    busy=eye!==pierEye&&north.life(eye,view,near,seconds,light[2],localHour)
     const crossings=trains.filter(train=>visible.sees(...trainBox(train)))
     drawn=Number(busy)+cars.length+actors.length+crossings.length
     if(crossings.length)railway?.(crossings,eye,view,light,near)
@@ -405,7 +415,8 @@ export function renderer(gl:WebGL2RenderingContext,programs:ReturnType<typeof sh
   }
   // The fleet is asked for once the view is known, so only streets in sight
   // are ever simulated.
-  function draw(view:number[],light:number[],seconds:number,next:Vehicle[],position=pierEye,quality=0,rail:Train[]=[],fleet:(sees:Sees)=>Float32Array,planes=[50,crop(position[1])],roaming=false){
+  function draw(view:number[],light:number[],seconds:number,next:Vehicle[],position=pierEye,quality=0,rail:Train[]=[],fleet:(sees:Sees)=>Float32Array,planes=[50,crop(position[1])],roaming=false,hour=12){
+    localHour=hour
     actors=next
     trains=rail
     eye=position

@@ -85,6 +85,22 @@ function paint(c:CanvasRenderingContext2D,name:string,bin:number){
     sky.addColorStop(0,'#10151dbb');sky.addColorStop(.2,'#bad9ef42');sky.addColorStop(1,'#bad9ef00')
     c.fillStyle=sky;c.fillRect(x,68,88,126)
     rect(x,85,88,4,'#181818');rect(x,68,3,h,'#a4acb05e')
+    // Street reflections stop at the mullions. Alternate broad stone
+    // piers and thin strips of sky across the upper glazing.
+    const shift=(bin+i*37)%42
+    rect(x+shift,89,19,115,'#a7bdcb19')
+    rect(x+shift+20,89,3,115,'#c5ddf42b')
+    rect(x+2,69,84,7,'#00000055')
+    rect(x+84,89,4,116,'#080e18aa')
+    if(i===2){
+      rect(x+9,108,25,33,'#d4c9b3')
+      for(let j=0;j<4;j++)rect(x+12,113+j*6,18-j%2*6,2,'#403c35')
+      rect(x+53,121,29,14,'#132425')
+      c.font='bold 10px Arial';c.fillStyle='#faab77';c.fillText('OPEN',x+67,132,26)
+    }else if(!cafe&&bin%3===1){
+      rect(x+9,94,66,41,'#9a4e31')
+      c.font='bold 15px Georgia';c.fillStyle='#fff3dc';c.fillText(retail?'FRESH':'LUNCH',x+42,120,62)
+    }
     if(i===2){rect(x,207,88,42,trim);rect(x+72,151,4,35,'#daa96e')}
     else rect(x,224,88,2,'#997755')
   }
@@ -93,6 +109,11 @@ function paint(c:CanvasRenderingContext2D,name:string,bin:number){
     for(let i=0;i<20;i++)rect(26*i,52,13,11,'#edd9b7')
   }
   rect(0,62,512,2,'#151312')
+  for(let i=0;i<2;i++){
+    const x=18+i*467
+    rect(x,1,8,6,'#162027');rect(x-1,7,10,2,'#efd59c')
+  }
+  rect(0,246,512,4,'#10151999')
 }
 
 export const districtShaders=[vertex,fragment] as const

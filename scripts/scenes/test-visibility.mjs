@@ -5,7 +5,7 @@ import {readFile} from 'node:fs/promises'
 import {city,downtown,stride} from '../../src/city.ts'
 import {pack,packedStride} from '../../src/mesh.ts'
 import {solid} from '../../src/solid.ts'
-import {frustum,plan,shaft,tiles,visibility,within} from '../../src/visibility.ts'
+import {frustum,plan,shaft,tiles,visibility,within,materialTiles,sliceSelection} from '../../src/visibility.ts'
 
 const model=JSON.parse(await readFile(new URL('../../assets/scenes/city.json',import.meta.url)))
 const blocks=downtown(model),landmarks=city(model),packed=pack([landmarks,blocks]),mesh=tiles(packed),words=packedStride/4
@@ -117,3 +117,22 @@ assert.ok(rays>5000)
 assert.ok(framed/90<total*.6&&drawn<framed*.8,'culling keeps too much')
 assert.ok(dry>5,'every street view still draws reflections')
 console.log('PASS visibility:',mesh.first.length,'tiles,',rays,'sight lines,',Math.round(framed/90),'of',total,'triangles in frame and',Math.round(drawn/90),'in sight')
+
+// The two color passes must partition the depth pass exactly.
+const sorted=materialTiles(packed)
+const raw=new Uint8Array(sorted.data.buffer)
+for(let i=0;i<total*3;i+=3){
+  const k=raw[i*packedStride+22]
+  assert.equal(i>=sorted.split,k<4||k===11||k===14)
+}
+const ranges={starts:Int32Array.of(3,12,36),counts:Int32Array.of(6,21,9)}
+const original=structuredClone(ranges)
+for(const [lo,hi] of [[0,6],[6,18],[18,27],[27,45],[45,Infinity]]){
+  const part=sliceSelection(ranges,lo,hi)
+  if(!part){assert.equal(lo,45);continue}
+  const {i,n}=part
+  assert.equal(ranges.starts[i],Math.max(lo,3))
+  assert.equal(ranges.starts[i+n-1]+ranges.counts[i+n-1],hi)
+  part.restore()
+  assert.deepEqual(ranges,original)
+}

@@ -63,7 +63,7 @@ function redraw(){
   // Leave headroom for the additional bridge geometry on mobile while
   // sweeping over the river. Restore supersampling once the lens settles.
   const scale=viewer?.open&&viewer.moving?Math.min(budget.scale,viewer.bridge&&innerWidth<=760?.86:1):0
-  gpu.draw(activeView,light,seconds,home?harbor.frame():[],rise?.eye,scale,railway.frame(),fleet,rise?.near,rise?.free)
+  gpu.draw(activeView,light,seconds,home?harbor.frame():[],rise?.eye,scale,railway.frame(),fleet,rise?.near,rise?.free,hour)
 }
 function syncTraffic(){
   railway.enable(!!(home&&ready&&viewer?.open&&viewer.bridge&&!stopped()&&!document.hidden&&!staticMode))
