@@ -12,6 +12,13 @@ export async function testRiverRise(browser,base){
       const gl=WebGL2RenderingContext.prototype
       const loc=gl.getUniformLocation,set=gl.uniform4fv,observers=new Set()
       const tick=gl.uniform1f,clocks=new Set()
+      // A camera choice must not synchronously compile a new variant.
+      const link=gl.linkProgram
+      window.links=0
+      gl.linkProgram=function(){
+        window.links++
+        return link.apply(this,arguments)
+      }
       window.water=0
       gl.getUniformLocation=function(program,name){
         const value=loc.apply(this,arguments)
@@ -50,6 +57,8 @@ export async function testRiverRise(browser,base){
       return Math.abs(clock.right-trigger.right)<1&&trigger.top>=clock.bottom&&trigger.bottom<100
     }),'camera trigger must share the clock position')
     await page.$eval('#water-toggle',el=>el.click())
+    const linked=await page.evaluate(()=>window.links)
+    assert.ok(linked>0)
     await page.tap('#river-rise')
     await page.waitForSelector('#river-view[open]')
     const y=await page.evaluate(()=>scrollY)
@@ -61,6 +70,7 @@ export async function testRiverRise(browser,base){
     await pick('rise')
     assert.equal(await selected(),'rise')
     await page.waitForFunction(()=>window.altitude>5.05&&!window.relay.aborted)
+    assert.equal(await page.evaluate(()=>window.links),linked,'first flight linked a new shader program')
     await page.tap('#river-pause')
     const paused=await page.evaluate(()=>window.altitude)
     assert.equal(await page.evaluate(()=>window.relay.aborted),true)

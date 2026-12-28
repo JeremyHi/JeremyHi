@@ -216,6 +216,8 @@ function bounds(v:Vehicle,view:number[],eye:number[],region:number[],w:number,h:
   return {rect:[l,b,r-l,t-b] as Rect,depth,v}
 }
 
+export const vesselShaders=[[vertex,fragment],[screen,composite]] as const
+
 export function vesselPass(gl:WebGL2RenderingContext,link:(v:string,f:string)=>WebGLProgram){
   const mesh=vehicles(),vao=gl.createVertexArray(),frame=gl.createFramebuffer()
   gl.bindVertexArray(vao)

@@ -83,6 +83,8 @@ void main(){
 
 type Batch=ReturnType<typeof buildCell>
 type Link=(v:string,f:string)=>WebGLProgram
+export const islandShaders=[vertex,fragment] as const
+
 export function island(gl:WebGL2RenderingContext,link:Link,visible:ReturnType<typeof visibility>,invalidate:()=>void){
   let program:WebGLProgram|undefined,worker:Worker|undefined
   const path='/assets/scenes/island/'
