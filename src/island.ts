@@ -1,3 +1,4 @@
+import {trace} from './trace.ts'
 import {projection} from './harbor'
 import {blocks,type House,type buildCell} from './island-mesh'
 import type {visibility} from './visibility'
@@ -162,6 +163,7 @@ export function island(gl:WebGL2RenderingContext,link:Link,visible:ReturnType<ty
         worker=new Worker(new URL('./island-worker.ts',import.meta.url),{type:'module'})
         worker.onmessage=({data})=>callbacks.get(data.key)?.(data)
         worker.onerror=()=>{
+          trace?.mark('tile worker error')
           for(const done of callbacks.values())done(undefined)
           worker?.terminate();worker=undefined
         }
@@ -172,6 +174,7 @@ export function island(gl:WebGL2RenderingContext,link:Link,visible:ReturnType<ty
       if(batch&&wanted.has(key)&&!gl.isContextLost()){
         let bytes=batch.mesh.data.byteLength
         for(const tile of cache.values())bytes+=tile.bytes
+        trace?.mark('tile mesh',{key,bytes:batch.mesh.data.byteLength,totalIfLoaded:bytes,accepted:bytes<=limit})
         if(bytes<=limit){cache.set(key,upload(batch));refresh()}
       }
     })}catch{console.warn('Could not load Manhattan tile',key)}

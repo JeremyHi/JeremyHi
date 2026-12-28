@@ -1,3 +1,4 @@
+import {testDiagnostics} from './test-diagnostics.mjs'
 import { testNavigation } from './test-navigation.mjs'
 import { readFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
@@ -291,6 +292,7 @@ export async function testSite(browser, base) {
     checkBlockedModules(browser, base)
   ])
   await testNavigation(browser, base)
+  await testDiagnostics(browser,base)
   console.log('PASS: local links, share metadata, desktop/mobile layout, deep links, keyboard, no-JS and blocked-module navigation');
 }
 

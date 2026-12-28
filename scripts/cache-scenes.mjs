@@ -68,3 +68,7 @@ for (const card of cards) {
   if(!html.includes('<!-- opening-phase -->'))throw Error('Missing clock in '+file)
   await writeFile(file,html.replace('<!-- opening-phase -->',()=>'<script>'+clock+'</script>'))
 }
+
+// A separate reader must remain reachable even when WebGL kills the tab.
+await mkdir('_site/diagnostics',{recursive:true})
+await copyFile('scripts/diagnostics.html','_site/diagnostics/index.html')
