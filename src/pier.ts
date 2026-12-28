@@ -1,4 +1,5 @@
 import {trace} from './trace.ts'
+import {phoneCityHold} from './phone'
 import {queue,type mobileLimits} from './mobile'
 import {island,islandShaders} from './island'
 import {district,districtShaders} from './district'
@@ -464,10 +465,12 @@ export function renderer(gl:WebGL2RenderingContext,programs:ReturnType<typeof sh
     roomTime=Math.floor(Date.now()/15000)*15%86400
     // The direct view uses its own mip chain for window glow at night.
     const pixels=software?900000:desktop?15500000:phone!.city
-    // On phones reuse the viewer's native-size targets even when the
-    // motion budget changes. Keep the resting lighting and mip pass.
+    // On phones reuse the viewer's targets even when the motion budget
+    // changes. Hardware keeps native size. Software keeps a cheaper hold
+    // so CI is not pinned to a full-quality phone framebuffer.
     const fixed=eye!==pierEye&&!!phone
-    const scale=Math.min(fixed?1:quality||2,Math.sqrt(pixels/(width*(height-bottom))),maxSize/Math.max(width,height-bottom))
+    const hold=phoneCityHold(software)
+    const scale=Math.min(fixed?hold:quality||2,Math.sqrt(pixels/(width*(height-bottom))),maxSize/Math.max(width,height-bottom))
     const W=Math.floor(width*scale),H=Math.floor((height-bottom)*scale)
     gl.bindFramebuffer(gl.FRAMEBUFFER,cityFrame)
     if(cw!==W||ch!==H){
@@ -495,7 +498,7 @@ export function renderer(gl:WebGL2RenderingContext,programs:ReturnType<typeof sh
     gl.bindFramebuffer(gl.FRAMEBUFFER,null)
     gl.generateMipmap(tex)
     // Nothing samples the mirrored city unless there is water in the picture.
-    if(visible.river)reflect(view,light,seconds,fixed?1:quality)
+    if(visible.river)reflect(view,light,seconds,fixed?hold:quality)
     gl.viewport(0,0,width,height)
     resolve(view,light,seconds)
     gl.drawArrays(gl.TRIANGLES,0,3)
