@@ -11,6 +11,10 @@ const model=JSON.parse(await readFile(new URL('../../assets/scenes/city.json',im
 const blocks=downtown(model),landmarks=city(model),packed=pack([landmarks,blocks]),mesh=tiles(packed),words=packedStride/4
 const total=mesh.data.length/(3*words)
 
+// Phone packing must preserve every vertex, range and ordering decision.
+const copy=packed.slice(0),compact=tiles(copy,128,undefined,true)
+assert.equal(compact.data.buffer,copy)
+assert.deepEqual(compact,mesh)
 // Tiling reorders triangles and nothing else.
 assert.equal(mesh.data.length,packed.byteLength/4)
 assert.equal(mesh.count.reduce((a,b)=>a+b,0),3*total)

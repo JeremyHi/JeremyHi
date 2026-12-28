@@ -10,6 +10,16 @@ async function openRiver(browser, base){
   await setClock(page,'blue')
   await page.evaluateOnNewDocument(()=>{
     const gl=WebGL2RenderingContext.prototype
+    const image=gl.texImage2D,storage=gl.texStorage2D
+    window.targets=[]
+    gl.texImage2D=function(...args){
+      if(args.length===9&&args[8]===null)window.targets.push(args[3]*args[4])
+      return image.apply(this,args)
+    }
+    gl.texStorage2D=function(target,levels,format,w,h){
+      if(levels>1)window.skySize=[w,h]
+      return storage.apply(this,arguments)
+    }
     const loc=gl.getUniformLocation,set=gl.uniform4fv,observers=new Set()
     const tick=gl.uniform1f,clocks=new Set()
     // A camera choice must not synchronously compile a new variant.
@@ -148,7 +158,11 @@ export async function testRiverBridge(browser,base){
 export async function testRiverResilience(browser,base){
   const {page}=await openRiver(browser, base)
   try{
+    const initial=await page.evaluate(()=>({targets:window.targets,sky:window.skySize}))
+    assert.deepEqual(initial.sky,[2048,1200])
+    assert.ok(initial.targets.length&&Math.max(...initial.targets)<=2400000)
     await openViewer(page)
+    assert.deepEqual(await page.evaluate(()=>window.targets),initial.targets,'opening Pier 1 reallocated textures')
     await page.tap('#river-pause')
     await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}])
     await page.waitForSelector('#river-rise[hidden]')

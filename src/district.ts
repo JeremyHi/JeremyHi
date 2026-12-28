@@ -98,15 +98,21 @@ function paint(c:CanvasRenderingContext2D,name:string,bin:number){
 export const districtShaders=[vertex,fragment] as const
 
 export function district(gl:WebGL2RenderingContext,link:(a:string,b:string)=>WebGLProgram,
-  visible:ReturnType<typeof visibility>,invalidate:()=>void){
+  visible:ReturnType<typeof visibility>,invalidate:()=>void,
+  run:(work:()=>Promise<void>)=>Promise<void>,limit=Infinity){
   let program:WebGLProgram|undefined
   const filter=gl.getExtension('EXT_texture_filter_anisotropic')
   const sharpness=filter?Math.min(4,gl.getParameter(filter.MAX_TEXTURE_MAX_ANISOTROPY_EXT)):1
   function upload(shops:Shop[]){
     program??=link(vertex,fragment)
     const canvas=document.createElement('canvas'),cols=Math.min(4,shops.length),rows=Math.ceil(shops.length/cols)
-    const scale=innerWidth<=760?.5:1
+    const scale=Number.isFinite(limit)?.5:1
     canvas.width=512*cols*scale;canvas.height=256*rows*scale
+    // Reserve the full mip chain plus the 30 packed vertices per sign.
+    const bytes=Math.ceil(canvas.width*canvas.height*16/3)+shops.length*30*packedStride
+    let used=0
+    for(const tile of resident.values())used+=tile.bytes
+    if(used+bytes>limit)return
     const ctx=canvas.getContext('2d')!,vertices:number[]=[]
     shops.forEach(([x,z,X,Z,name,bin],i)=>{
       const col=i%cols,row=Math.floor(i/cols)
@@ -136,17 +142,20 @@ export function district(gl:WebGL2RenderingContext,link:(a:string,b:string)=>Web
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
     if(filter)gl.texParameterf(gl.TEXTURE_2D,filter.TEXTURE_MAX_ANISOTROPY_EXT,sharpness)
     gl.generateMipmap(gl.TEXTURE_2D);gl.activeTexture(gl.TEXTURE0)
-    return {mesh,vao,tex,dispose(){gl.deleteTexture(tex);gl.deleteBuffer(buffer);gl.deleteVertexArray(vao)}}
+    canvas.width=canvas.height=0
+    return {mesh,vao,tex,bytes,dispose(){gl.deleteTexture(tex);gl.deleteBuffer(buffer);gl.deleteVertexArray(vao)}}
   }
-  const resident=new Map<string,ReturnType<typeof upload>>(),pending=new Map<string,Promise<void>>()
+  const resident=new Map<string,NonNullable<ReturnType<typeof upload>>>(),pending=new Map<string,Promise<void>>()
   const path='/assets/scenes/district/',extension='/assets/scenes/island/'
   let extra:Promise<string[]>|undefined
   let index:Promise<string[]>|undefined,cell='',wanted=new Set<string>()
   // Let a frame reach the screen between canvas rasterizations. Recheck
   // residency after waiting, as the viewer can travel several cells meanwhile.
   let uploads=Promise.resolve()
+  let disposed=false
   async function load(key:string){
-    try{
+    try{await run(async()=>{
+      if(!wanted.has(key)||gl.isContextLost())return
       const response=await fetch((key.startsWith('shop')?extension:path)+key+'.json')
       if(!response.ok)throw Error(key)
       const shops:Shop[]=await response.json()
@@ -154,12 +163,13 @@ export function district(gl:WebGL2RenderingContext,link:(a:string,b:string)=>Web
         if(!wanted.has(key))return
         await new Promise<void>(done=>requestAnimationFrame(()=>done()))
         if(wanted.has(key)&&shops.length&&!gl.isContextLost()){
-          resident.set(key,upload(shops))
+          const tile=upload(shops)
+          if(tile)resident.set(key,tile)
         }
       })
       uploads=task.catch(()=>{})
       await task
-    }catch{console.warn('Skipped storefront tile',key)}
+    })}catch{console.warn('Skipped storefront tile',key)}
     finally{
       pending.delete(key)
       if(!pending.size&&resident.size)invalidate()
@@ -169,7 +179,7 @@ export function district(gl:WebGL2RenderingContext,link:(a:string,b:string)=>Web
     const [x,y,z]=position
     const i=Math.floor(x/128),j=Math.floor(z/128)
     const next=position!==pierEye&&y<90&&z<19700?i+'_'+j:''
-    if(next===cell)return
+    if(disposed||next===cell)return
     cell=next
     wanted=new Set()
     if(next)for(let a=i-1;a<=i+1;a++)for(let b=j-1;b<=j+1;b++){
@@ -180,7 +190,9 @@ export function district(gl:WebGL2RenderingContext,link:(a:string,b:string)=>Web
     try{
       const keys:string[]=z<1800?await(index??=fetch(path+'index.json').then(r=>r.json())):[]
       const more:string[]=z>1050?await(extra??=fetch(extension+'shops.json').then(r=>r.json())):[]
-      for(const key of [...keys,...more.map(k=>'shop'+k)])if(wanted.has(key)&&!resident.has(key)&&!pending.has(key))pending.set(key,load(key))
+      if(disposed||next!==cell)return
+      const available=new Set([...keys,...more.map(k=>'shop'+k)])
+      for(const key of [next,'shop'+next,...wanted])if(available.has(key)&&!resident.has(key)&&!pending.has(key))pending.set(key,load(key))
       await Promise.all(pending.values())
     }catch{extra=index=undefined;console.warn('District index unavailable')}
   }
@@ -201,5 +213,5 @@ export function district(gl:WebGL2RenderingContext,link:(a:string,b:string)=>Web
     }
     gl.bindVertexArray(null);gl.activeTexture(gl.TEXTURE0)
   }
-  return {draw,prefetch}
+  return {draw,prefetch,dispose(){disposed=true;wanted.clear()}}
 }

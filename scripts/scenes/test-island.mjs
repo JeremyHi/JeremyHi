@@ -1,5 +1,6 @@
 import {readFile} from 'node:fs/promises'
 import assert from 'node:assert/strict'
+import {mobileLimits} from '../../src/mobile.ts'
 import {buildCell,blocks} from '../../src/island-mesh.ts'
 const read=async file=>JSON.parse(await readFile(new URL('../../assets/scenes/'+file+'.json',import.meta.url)))
 const cells=await read('island/index'),shops=await read('island/shops'),counts=await read('island/counts')
@@ -40,6 +41,12 @@ assert.equal(trees,counts.trees+counts.illustrativeTrees)
 assert.equal(seen.size-initial,counts.buildings)
 const house=[1000001,20,1900,[0,0,100,0,100,100,0,100],[],[4]]
 assert.ok(blocks(house,5,6,5,1)&&blocks(house,-.2,4,2,1)&&!blocks(house,20,4,5,1)&&!blocks(house,5,40,5,1))
+for(const key of cells){
+  const [x,z]=key.split('_').map(Number)
+  let n=weight.get('horizon')
+  for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)n+=weight.get((x+i)+'_'+(z+j))||0
+  assert.ok(n<=mobileLimits(true).mesh,'mobile neighborhood exceeds budget at '+key)
+}
 const budgets=cells.map(k=>{
   const [x,z]=k.split('_').map(Number)
   let n=weight.get('horizon')

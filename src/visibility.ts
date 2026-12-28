@@ -24,7 +24,7 @@ const words=packedStride/4
 // around it is hidden. Large ground triangles go to coarser tiles, or they
 // would stretch the box of everything beside them.
 export type Tiles={data:Uint32Array,boxes:Float32Array,first:Int32Array,count:Int32Array}
-export function tiles(packed:ArrayBuffer,cell=128,groups?:number[]):Tiles & {groups?:number[]}{
+export function tiles(packed:ArrayBuffer,cell=128,groups?:number[],inPlace=false):Tiles & {groups?:number[]}{
   const labels:number[]=[]
   const source=new Uint32Array(packed),at=new Float32Array(packed),n=source.length/(3*words)
   const sizes=[cell,cell*4,cell*64],owner=new Uint32Array(n),numbers=new Map<number,number>(),keys:number[]=[],sum:number[]=[]
@@ -47,15 +47,36 @@ export function tiles(packed:ArrayBuffer,cell=128,groups?:number[]):Tiles & {gro
   const first=new Int32Array(keys.length),count=new Int32Array(keys.length)
   let run=0
   order.forEach((tile,i)=>{place[tile]=i;next[tile]=run;first[i]=3*run;count[i]=3*sum[tile];run+=sum[tile]})
-  const data=new Uint32Array(source.length),boxes=new Float32Array(6*keys.length)
+  const data=inPlace?source:new Uint32Array(source.length),boxes=new Float32Array(6*keys.length)
   for(let i=0;i<boxes.length;i++)boxes[i]=i%6<3?Infinity:-Infinity
   for(let t=0;t<n;t++){
     const from=t*3*words,to=next[owner[t]]++*3*words,k=place[owner[t]]*6
-    for(let i=0;i<3*words;i++)data[to+i]=source[from+i]
+    if(inPlace)owner[t]=to/(3*words)
+    else for(let i=0;i<3*words;i++)data[to+i]=source[from+i]
     for(let v=0;v<3;v++)for(let i=0;i<3;i++){
       const p=at[from+v*words+i]
       if(p<boxes[k+i])boxes[k+i]=p
       if(p>boxes[k+3+i])boxes[k+3+i]=p
+    }
+  }
+  // Each input triangle has one unique destination. Follow permutation
+  // cycles with one triangle of scratch instead of a second full city copy.
+  if(inPlace){
+    const size=3*words,scratch=new Uint32Array(size)
+    for(let t=0;t<n;t++){
+      if(owner[t]===t)continue
+      scratch.set(source.subarray(t*size,(t+1)*size))
+      let i=t
+      do{
+        const to=owner[i]
+        owner[i]=i
+        for(let j=0;j<size;j++){
+          const old=data[to*size+j]
+          data[to*size+j]=scratch[j]
+          scratch[j]=old
+        }
+        i=to
+      }while(i!==t)
     }
   }
   return {data,boxes,first,count,groups:groups?order.map(i=>labels[i]):undefined}
