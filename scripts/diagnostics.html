@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Skyline diagnostics · Jeremy Hi</title>
+<style>
+:root{color-scheme:light dark;font:16px/1.5 "Helvetica Neue",Arial,sans-serif}
+body{max-width:40rem;margin:5vh auto;padding:0 6%;background:#f4faff;color:#082540}
+h1{font-size:clamp(32px,7vw,48px);letter-spacing:-.055em;line-height:1.05}
+a,button{color:inherit;font:inherit}
+button,a.start{display:inline-block;box-sizing:border-box;background:none;border:1px solid;border-radius:10px;padding:10px 14px;min-height:44px;margin:4px 4px 4px 0;text-decoration:none}
+a.start{background:#082540;color:white}button:disabled{opacity:.5}
+textarea{box-sizing:border-box;width:100%;font:13px/1.45 monospace;margin:12px 0;border-radius:8px;padding:12px}
+@media(prefers-color-scheme:dark){body{background:#091d33;color:#f2f8ff}a.start{color:#091d33;background:#e1edfc}}
+</style></head><body><main>
+<a href="/">Jeremy Hi</a>
+<h1>Skyline diagnostics</h1>
+<p>Start a trace, then open Explore the Skyline. If the page crashes, reopen <strong>jeremyhi.us/diagnostics/</strong> in the same browser. This page does not start the 3D renderer.</p>
+<p>Only traced visits record timing, screen dimensions, camera actions, graphics allocations and errors. Reports stay in this browser until you share them. The latest four runs are retained. Older runs drop out after a day on the next visit.</p>
+<a id="start" class="start" href="/?skyline-trace=1">Start a trace</a>
+<h2>Saved traces</h2>
+<p id="status" role="status"></p>
+<button id="save">Save JSON</button><button id="copy">Copy</button><button id="clear">Clear traces</button>
+<textarea aria-label="Skyline report" readonly rows="12"></textarea>
+<p>A trace records the last steps the browser could save. Only iOS can report why it terminated a process.</p>
+</main>
+<script>
+const key='pier-trace-v1',box=document.querySelector('textarea'),statusLine=document.querySelector('#status')
+function show(){
+  let runs=[]
+  try{
+    const raw=JSON.parse(localStorage.getItem(key)||'[]')
+    runs=raw.filter(r=>r?.run>Date.now()-86400000).slice(-4)
+    if(raw.length!==runs.length)localStorage.setItem(key,JSON.stringify(runs))
+    statusLine.textContent=runs.length?'Latest run at '+new Date(runs.at(-1).run).toLocaleString():'No trace saved in this browser.'
+  }catch{statusLine.textContent='Browser storage unavailable. Use the iPhone Analytics Data report instead.'}
+  box.value=runs.length?JSON.stringify(runs,null,2):''
+  for(const button of document.querySelectorAll('button'))button.disabled=!runs.length
+}
+addEventListener('pageshow',show)
+addEventListener('storage',show)
+document.querySelector('#clear').onclick=()=>{localStorage.removeItem(key);show()}
+document.querySelector('#copy').onclick=async()=>{
+  try{await navigator.clipboard.writeText(box.value);statusLine.textContent='Copied.'}
+  catch{box.focus();box.select();statusLine.textContent='Select Copy to copy the report.'}
+}
+document.querySelector('#save').onclick=()=>{
+  const a=document.createElement('a')
+  a.href=URL.createObjectURL(new Blob([box.value],{type:'application/json'}))
+  a.download='skyline-trace.json'
+  a.click()
+  setTimeout(()=>URL.revokeObjectURL(a.href),60000)
+}
+</script></body></html>

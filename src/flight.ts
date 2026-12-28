@@ -1,3 +1,4 @@
+import {trace} from './trace.ts'
 import {phoneSize,phoneProfile,mobileLimits,recovery} from './mobile'
 import {frameBudget} from './frame-budget'
 import {riverView} from './river'
@@ -31,6 +32,7 @@ function protect(){
   guard.arm()
 }
 function failed(){
+  trace?.mark('renderer failed')
   if(!guard||guard.blocked)return
   clearTimeout(healthy)
   guard.fail()
@@ -76,6 +78,7 @@ function stopped(){
 }
 function toggleViewer(){
   if(viewer?.open&&!entered){protect();settled()}
+  if(entered!==!!viewer?.open)trace?.mark(viewer?.open?'viewer opened':'viewer closed')
   entered=!!viewer?.open
   resumeAt=lateFrames=0
   if(!viewer?.open){budget.reset();dense=true}
@@ -231,16 +234,21 @@ function render(){
   const view=[41*Math.PI/180,Math.max(focal/w,.41),focal/h,1-line/h]
   const key=[W,H,...view,...light,viewer?.open,viewer?.open&&viewer.moving].join()
   if(key===lastKey){schedule();return}
+  trace?.mark('render requested',{W,H,atPier,software:gpu.software,viewer:!!viewer?.open})
   // Shrink first when rotating, avoiding an intermediate square allocation.
   if(canvas.height>H)canvas.height=H
   if(canvas.width!==W)canvas.width=W
   if(canvas.height!==H)canvas.height=H
   try{
     // Compile all traffic programs before any camera starts travelling.
-    if(viewer?.open)gpu.prepareTraffic(true)
+    if(viewer?.open){
+      trace?.mark('prepare traffic')
+      gpu.prepareTraffic(true)
+    }
     pierView=view
     aspect=w/h
     redraw()
+    trace?.mark('draw returned')
     refreshZoom()
     schedule()
     lastKey=key
@@ -275,11 +283,14 @@ function material(unit:number,file:string,target:Promise<ReturnType<typeof rende
     // Keep decoded images out of the peak geometry construction interval.
     if(phone)await target
     if(target!==stage||staticMode)return
+    trace?.mark('decode texture',{unit,bytes:blob.size})
     const image=await createImageBitmap(blob,{colorSpaceConversion:'none',premultiplyAlpha:'none'})
     try{
       const engine=await target
       if(engine===gpu&&!staticMode){
+        trace?.mark('upload texture',{unit,width:image.width,height:image.height})
         await engine.upload(unit,image)
+        trace?.mark('texture uploaded',{unit})
         uploaded.add(unit)
         progress.uploaded(unit)
       }
@@ -291,13 +302,15 @@ function material(unit:number,file:string,target:Promise<ReturnType<typeof rende
 }
 async function prepare(next:number[]){
   const request=++generation
-  if(staticMode){ready=false;progress.finish(false);lastKey='';render();return}
+  if(staticMode){trace?.mark('still',{reduced:reduced.matches,saveData:!!saveData,blocked:!!guard?.blocked});ready=false;progress.finish(false);lastKey='';render();return}
+  if(!stage)trace?.mark('create context',{retry:!!guard?.retry,phone})
   const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,preserveDrawingBuffer:true})
-  if(!gl||gl.isContextLost()){render();return}
+  if(!gl||gl.isContextLost()){trace?.mark('no usable WebGL');render();return}
   textureLimit ||= gl.getParameter(gl.MAX_TEXTURE_SIZE)
   if(textureLimit<4096){render();return}
   if(!stage){
     protect()
+    trace?.mark('load model and compile shaders',{textureLimit})
     const data=Promise.all(['city.json','streets.json'].map(name=>fetch('/assets/scenes/'+name,{priority:'low'}).then(r=>{
       if(!r.ok)throw Error('Skyline model unavailable')
       return r.json()
@@ -307,12 +320,14 @@ async function prepare(next:number[]){
         // The same density as before Brooklyn's streets were left out.
         streets=cars(network,phone?340:500)
       }
+      trace?.mark('build geometry')
       return prepareCity(model,streets.markings(),!!phone)
     })
     const active=():boolean=>stage===current
     const current:Promise<ReturnType<typeof renderer>>=Promise.all([data,preparePrograms(gl,active)]).then(([geometry,programs])=>{
       if(!active()||gl.isContextLost())throw Error('Lost skyline context')
       let queued=false
+      trace?.mark('upload geometry',{bytes:geometry.town.data.byteLength+geometry.crossing.data.byteLength})
       const instance=renderer(gl,programs,geometry,()=>{
         if(queued)return
         queued=true
@@ -354,6 +369,7 @@ async function prepare(next:number[]){
   render()
 }
 canvas.addEventListener('webglcontextlost',e=>{
+  trace?.mark('WebGL context lost')
   e.preventDefault()
   failed()
   gpu?.dispose()
@@ -375,7 +391,7 @@ function sync(){
   refreshSun()
   timer=window.setTimeout(sync,15000-Date.now()%15000)
 }
-canvas.addEventListener('webglcontextrestored',sync)
+canvas.addEventListener('webglcontextrestored',()=>{trace?.mark('WebGL context restored');sync()})
 reduced.addEventListener('change',event=>{
   staticMode=event.matches||!!saveData||!!guard?.blocked
   sync()

@@ -1,3 +1,4 @@
+import {trace} from './trace.ts'
 import {queue,type mobileLimits} from './mobile'
 import {island,islandShaders} from './island'
 import {district,districtShaders} from './district'
@@ -470,6 +471,7 @@ export function renderer(gl:WebGL2RenderingContext,programs:ReturnType<typeof sh
     const W=Math.floor(width*scale),H=Math.floor((height-bottom)*scale)
     gl.bindFramebuffer(gl.FRAMEBUFFER,cityFrame)
     if(cw!==W||ch!==H){
+      trace?.mark('allocate city targets',{W,H})
       cw=W;ch=H
       gl.texImage2D(tex,0,gl.RGBA,cw,ch,0,gl.RGBA,gl.UNSIGNED_BYTE,null)
       gl.activeTexture(gl.TEXTURE6)
@@ -498,6 +500,7 @@ export function renderer(gl:WebGL2RenderingContext,programs:ReturnType<typeof sh
     resolve(view,light,seconds)
     gl.drawArrays(gl.TRIANGLES,0,3)
     overlay(view,light,seconds)
+    trace?.frame(gl,inMotion)
   }
   // Reuse the settled depth buffer, processing at most one band each frame.
   // Keep the original projection for exact depth equality. The tighter
@@ -555,6 +558,7 @@ export function renderer(gl:WebGL2RenderingContext,programs:ReturnType<typeof sh
     }
     gl.disable(gl.SCISSOR_TEST)
     overlay(view,light,seconds)
+    trace?.frame(gl,inMotion)
   }
   // Borrow the default framebuffer for one synchronous crop. The full city
   // texture and shadows remain untouched. Restore before the next composite.
@@ -630,6 +634,7 @@ export function renderer(gl:WebGL2RenderingContext,programs:ReturnType<typeof sh
       resolve(view,light,seconds)
       gl.drawArrays(gl.TRIANGLES,0,3)
       overlay(view,light,seconds)
+      trace?.frame(gl,inMotion)
     }
   }
   return {dispose(){north.dispose();shops.dispose()},prefetch:(p:number[])=>Promise.all([shops.prefetch(p),north.prefetch(p)]),draw,upload,waves,detail,prepareTraffic,obstacles,software}

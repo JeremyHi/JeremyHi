@@ -1,3 +1,4 @@
+import {trace} from './trace.ts'
 // Detail tiles are only resident at street level. The permanent city mesh
 // supplies depth, collision, shadows and the silhouette even on a failed fetch.
 import {pack,packedStride} from './mesh'
@@ -133,6 +134,7 @@ export function district(gl:WebGL2RenderingContext,link:(a:string,b:string)=>Web
     const bytes=Math.ceil(canvas.width*canvas.height*16/3)+shops.length*30*packedStride
     let used=0
     for(const tile of resident.values())used+=tile.bytes
+    trace?.mark('storefront atlas',{bytes,totalIfLoaded:used+bytes,accepted:used+bytes<=limit})
     if(used+bytes>limit)return
     const ctx=canvas.getContext('2d')!,vertices:number[]=[]
     shops.forEach(([x,z,X,Z,name,bin],i)=>{

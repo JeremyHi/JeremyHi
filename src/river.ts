@@ -1,3 +1,4 @@
+import {trace} from './trace.ts'
 import type {Solid} from './solid'
 declare const __RIVER_PATH__:number[][]
 const path=__RIVER_PATH__
@@ -103,6 +104,7 @@ export function riverView(refresh:()=>void,solid:()=>Solid|undefined){
   let boost=false,active=false,rest=0,nearest=50
 
   function controls(){
+    trace?.mark('camera',{selected,paused})
     label.hidden=selected!=='bridge'&&current.bridge<.6
     for(const b of zooms)b.disabled=+b.dataset.zoom!>0?target===3:target===0
     pause.title=paused?'Resume scene':'Pause scene'
