@@ -1,3 +1,4 @@
+import {touchPhone} from './phone'
 import {island,islandShaders} from './island'
 import {district,districtShaders} from './district'
 import {pierEye,crop} from './river'
@@ -255,7 +256,7 @@ export function renderer(gl:WebGL2RenderingContext,programs:ReturnType<typeof sh
   // samples, rather than seconds per frame.
   const info=gl.getExtension('WEBGL_debug_renderer_info')
   const software=/swiftshader|llvmpipe|softpipe|software|basic render/i.test(String(gl.getParameter(info?info.UNMASKED_RENDERER_WEBGL:gl.RENDERER)))
-  const desktop=innerWidth>760&&!software
+  const desktop=innerWidth>760&&!touchPhone()&&!software
   // Unit 1 covers the city and river, unit 5 the waterfront blocks.
   const shadows=([[1,desktop?2048:1024],[5,desktop?4096:2048]] as const).map(([unit,size])=>{
     const frame=framebuffer(),map=texture(unit)
@@ -461,7 +462,10 @@ export function renderer(gl:WebGL2RenderingContext,programs:ReturnType<typeof sh
     roomTime=Math.floor(Date.now()/15000)*15%86400
     // The direct view uses its own mip chain for window glow at night.
     const pixels=software?900000:desktop?15500000:7200000
-    const scale=Math.min(quality||2,Math.sqrt(pixels/(width*(height-bottom))),maxSize/Math.max(width,height-bottom))
+    // On phones reuse the viewer's native-size targets even when the
+    // motion budget changes. Keep the resting lighting and mip pass.
+    const fixed=eye!==pierEye&&touchPhone()
+    const scale=Math.min(fixed?1:quality||2,Math.sqrt(pixels/(width*(height-bottom))),maxSize/Math.max(width,height-bottom))
     const W=Math.floor(width*scale),H=Math.floor((height-bottom)*scale)
     gl.bindFramebuffer(gl.FRAMEBUFFER,cityFrame)
     if(cw!==W||ch!==H){
@@ -488,7 +492,7 @@ export function renderer(gl:WebGL2RenderingContext,programs:ReturnType<typeof sh
     gl.bindFramebuffer(gl.FRAMEBUFFER,null)
     gl.generateMipmap(tex)
     // Nothing samples the mirrored city unless there is water in the picture.
-    if(visible.river)reflect(view,light,seconds,quality)
+    if(visible.river)reflect(view,light,seconds,fixed?1:quality)
     gl.viewport(0,0,width,height)
     resolve(view,light,seconds)
     gl.drawArrays(gl.TRIANGLES,0,3)

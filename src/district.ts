@@ -1,5 +1,6 @@
 // Detail tiles are only resident at street level. The permanent city mesh
 // supplies depth, collision, shadows and the silhouette even on a failed fetch.
+import {touchPhone} from './phone'
 import {pack,packedStride} from './mesh'
 import {tiles,type visibility} from './visibility'
 import {projection} from './harbor'
@@ -126,7 +127,7 @@ export function district(gl:WebGL2RenderingContext,link:(a:string,b:string)=>Web
   function upload(shops:Shop[]){
     program??=link(vertex,fragment)
     const canvas=document.createElement('canvas'),cols=Math.min(4,shops.length),rows=Math.ceil(shops.length/cols)
-    const scale=innerWidth<=760?.5:1
+    const scale=innerWidth<=760||touchPhone()?.5:1
     canvas.width=512*cols*scale;canvas.height=256*rows*scale
     const ctx=canvas.getContext('2d')!,vertices:number[]=[]
     shops.forEach(([x,z,X,Z,name,bin],i)=>{

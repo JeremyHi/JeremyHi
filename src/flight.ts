@@ -1,3 +1,4 @@
+import {touchPhone} from './phone'
 import {frameBudget} from './frame-budget'
 import {riverView} from './river'
 import {cars} from './cars'
@@ -193,7 +194,8 @@ function render(){
   if(!ready||!gpu||document.hidden){refreshZoom();return}
   const w=canvas.clientWidth,h=canvas.clientHeight
   if(!w||!h)return
-  const pixels=viewer?.open?(dense&&(!viewer.moving||viewer.paused)?(w<=760?2400000:5200000):w<=760?720000:1600000):(w<=760?4200000:12600000)
+  // Keep the same backing store across touch-down, momentum and rest.
+  const pixels=viewer?.open&&touchPhone()?720000:viewer?.open?(dense&&(!viewer.moving||viewer.paused)?(w<=760?2400000:5200000):w<=760?720000:1600000):(w<=760?4200000:12600000)
   const ratio=Math.min(devicePixelRatio,3,Math.sqrt(pixels*(gpu.software?.2:1)/(w*h)))
   const W=Math.round(w*ratio),H=Math.round(h*ratio)
   const line=Math.round(h*Number(getComputedStyle(canvas).getPropertyValue('--shore-ratio')))
