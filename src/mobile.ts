@@ -50,12 +50,21 @@ export function recovery(storage:Pick<Storage,'getItem'|'setItem'|'removeItem'>,
 
 // Quantize the short edge once, then derive the long edge from the CSS
 // aspect ratio. Independent rounding can distort a landscape viewport.
-export function phoneSize(w:number,h:number,dpr:number,pixels:number,software:boolean){
+export function phoneSize(w:number,h:number,dpr:number,pixels:number,software:boolean,atPier:boolean){
   // Keep one CSS pixel per sample for native pinch refinement on low-DPI
   // software displays, without expanding the hardware target.
-  const budget=software?Math.min(pixels,Math.max(pixels*.2,Math.min(w*h,360000))):pixels
+  // Once the camera leaves Pier 1, keep the software motion budget fixed
+  // across gestures, pause and settling. Pinch refinement only runs at home.
+  const floor=atPier&&dpr<=1?Math.min(w*h,360000):0
+  const budget=software?Math.min(pixels,Math.max(pixels*.2,floor)):pixels
   const ratio=Math.min(dpr,3,Math.sqrt(budget/(w*h)))
-  const short=Math.max(1,Math.floor(Math.min(w,h)*ratio))
-  const long=Math.min(Math.floor(budget/short),Math.round(short*Math.max(w,h)/Math.min(w,h)))
+  let short=Math.max(1,Math.floor(Math.min(w,h)*ratio))
+  const aspect=Math.max(w,h)/Math.min(w,h)
+  let long=Math.min(Math.floor(budget/short),Math.round(short*aspect))
+  // At the lowest resolutions a one-pixel rounding error can be visible.
+  for(let i=0;i<4&&short>1&&Math.abs(long/short-aspect)>=.002;i++){
+    short--
+    long=Math.round(short*aspect)
+  }
   return w>h?[long,short]:[short,long]
 }

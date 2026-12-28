@@ -220,11 +220,12 @@ function render(){
   const w=canvas.clientWidth,h=canvas.clientHeight
   if(!w||!h)return
   const stationary=!viewer?.open||dense&&(!viewer.moving||viewer.paused)
-  const pixels=phone?(viewer?.open&&!viewer.atPier?phone.moving:phone.canvas)
+  const atPier=!viewer?.open||viewer.atPier
+  const pixels=phone?(atPier?phone.canvas:phone.moving)
     :!viewer?.open?(w<=760?4200000:12600000)
     :stationary?(w<=760?2400000:5200000):(w<=760?720000:1600000)
   const ratio=Math.min(devicePixelRatio,3,Math.sqrt(pixels*(gpu.software?.2:1)/(w*h)))
-  const [W,H]=phone?phoneSize(w,h,devicePixelRatio,pixels,gpu.software):[Math.round(w*ratio),Math.round(h*ratio)]
+  const [W,H]=phone?phoneSize(w,h,devicePixelRatio,pixels,gpu.software,atPier):[Math.round(w*ratio),Math.round(h*ratio)]
   const line=Math.round(h*Number(getComputedStyle(canvas).getPropertyValue('--shore-ratio')))
   const focal=line*1.26
   const view=[41*Math.PI/180,Math.max(focal/w,.41),focal/h,1-line/h]
