@@ -54,9 +54,9 @@ void main(){
   if(k==7)c=vec3(.76,.67,.52);
   if(k==8)c=vec3(.67,.66,.64)-.08*step(.98,fract(uv.x*.57));
   if(k==9)c=abs(uv.y)<.075&&fract(uv.x/6.)<.52?vec3(.85,.72,.43):vec3(.26,.27,.28);
-  if(k==10)c=vec3(.17,.19,.18);
-  if(k==11){c=vec3(.95,.84,.59);glow=1.-day;}
-  if(k==12)c=vec3(.71,.18,.08);
+  if(k==10)c=vec3(.27,.29,.28)*(.8+.32*smoothstep(0.,.08,uv.x));
+  if(k==11){c=mix(vec3(.95,.84,.59),vec3(.56,.58,.58),day);glow=1.-day;}
+  if(k==12)c=vec3(.22,.23,.21);
   if(k==13)c=fract(uv.y*.82)<.55?vec3(.83,.82,.76):vec3(.26,.27,.28);
   if(k==16)c=vec3(.37,.44,.49);
   if(k==17){
@@ -68,6 +68,26 @@ void main(){
   if(k==18)c=vec3(.06,.37,.68);
   if(k==19)c=vec3(.10,.22,.20);
   if(k==20){c=vec3(.17,.67,.38);glow=.25*(1.-day);}
+  if(k==21){
+    // Enameled curb regulation placard, with arrows below the red header.
+    vec2 p=vec2(uv.x/.38,(uv.y-4.65)/.56);
+    c=vec3(.88,.87,.79);
+    if(p.y>.73||abs(p.y-.20)<.018)c=vec3(.73,.08,.06);
+    if(abs(p.x-.5)<.39&&p.y>.32&&p.y<.68&&fract(p.y*12.)<.41)c=vec3(.13,.2,.18);
+  }
+  if(k==22){
+    vec2 p=vec2(uv.x-.33,uv.y-5.61);
+    float rim=max(abs(p.x),abs(p.y));
+    c=rim>.27?vec3(.91,.57,.075):vec3(.06,.065,.07);
+    float fingers=step(.54,fract((p.x+.14)*16.));
+    bool palm=abs(p.x)<.116&&p.y>-.154&&p.y<.05+.136*fingers;
+    if(palm||length(p-vec2(.13,.0))<.06){c=vec3(1.,.29,.06);glow=.37;}
+  }
+  if(k==23)c=vec3(.80,.46,.055);
+  if(k==24){
+    float rib=smoothstep(.53,.85,fract(uv.x*15.));
+    c=uv.y>3.51||uv.y<2.77?vec3(.09,.12,.12):mix(vec3(.06,.11,.10),vec3(.16,.25,.20),rib);
+  }
   float shade=material.z;
   if(k>=3&&k<=5){
     vec3 normal=normalize(cross(dFdx(world),dFdy(world)));
@@ -203,6 +223,6 @@ export function island(gl:WebGL2RenderingContext,link:Link,visible:ReturnType<ty
     }
     gl.bindVertexArray(null)
   }
-  return {draw,hit,prefetch,dispose,life:(eye:number[],view:number[],near:number[],seconds:number,day:number)=>
-    moving(eye,view,near,seconds,day,cache.values())}
+  return {draw,hit,prefetch,dispose,life:(eye:number[],view:number[],near:number[],seconds:number,day:number,hour:number)=>
+    moving(eye,view,near,seconds,day,cache.values(),hour)}
 }

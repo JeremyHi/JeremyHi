@@ -17,7 +17,10 @@ const roofKinds=[4,8,50,20,15]
 export function shells(model:CityModel){
   let count=0
   for(const shell of model.shells)for(const group of [shell[8],shell[9]])for(const face of group)count+=face.length
-  const out=new Float32Array(count*stride)
+  // Keep the survey and its baked samples intact. A small, fixed budget
+  // of illustrative plant and tanks uses the same shadow and depth passes.
+  const sites:{x:number,y:number,z:number,bin:number,tank:boolean}[]=[]
+  const out=new Float32Array((count+3*(24*38+108*10))*stride)
   // bake-sky.mjs casts cosine-weighted sky rays against the actual city.
   // Two samples per byte, low nibble first. Reserve a diffuse bounce floor
   // for enclosed courtyards. Unbaked survey previews get unoccluded sky.
@@ -87,17 +90,58 @@ export function shells(model:CityModel){
       }
     }
     surface++
+    let pad=2.2,px=0,pz=0,top=0
     for(const face of roofs){
       const [a,b,c]=face
       const ux=X(b)-X(a),uy=Y(b)-Y(a),uz=Z(b)-Z(a),vx=X(c)-X(a),vy=Y(c)-Y(a),vz=Z(c)-Z(a)
       const nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx
+      // An incircle is entirely within the roof triangle, even on a
+      // concave block or a setback. Avoid crowns and sloped cap faces.
+      if(roof>175&&roof<1100&&Math.abs(Y(a)-roof/10)<.25&&uy===0&&vy===0&&bin%5<2){
+        const A=Math.hypot(ux-vx,uz-vz),B=Math.hypot(vx,vz),C=Math.hypot(ux,uz)
+        const perimeter=A+B+C,r=Math.abs(ny)/perimeter
+        if(r>pad){
+          pad=r;top=Y(a)
+          px=X(a)+(B*ux+C*vx)/perimeter
+          pz=Z(a)+(B*uz+C*vz)/perimeter
+        }
+      }
       const pitched=Math.abs(ny)<.985*Math.hypot(nx,ny,nz)
       const kind=pitched&&roofKinds[style[16]]!==4?roofKinds[style[16]]:4
       for(const k of face)put(X(k),Y(k),Z(k),Math.atan2(nx,-nz),kind,id,tile,access(k),0,0)
     }
+    if(top)sites.push({x:px,y:top,z:pz,bin,tank:!style[12]&&bin%5===0&&top<76})
+  }
+  let tanks=0,units=0
+  for(const {x,y,z,bin,tank} of sites){
+    const theta=(bin%91)*.01745
+    // Octagonal timber cistern, tapered cap and a narrow support plinth.
+    // Other roofs get a rectangular, louvred air handler.
+    const cistern=tank&&tanks<24
+    if(cistern)tanks++
+    else if(units>=108)continue
+    else units++
+    const vertex=(i:number,h:number,r:number,kind:number)=>{
+      const angle=theta+i*Math.PI/(cistern?4:2)
+      const dx=Math.cos(angle)*r,dz=Math.sin(angle)*r
+      put(x+dx,y+h,z+dz,angle,kind,bin%83+5,8,1,0,0)
+    }
+    const sides=cistern?8:4
+    const low=cistern?1.45:0,high=cistern?5.35:1.45
+    for(let j=0;j<sides;j++){
+      for(const k of [0,1,3,0,3,2])vertex(j+k%2,k<2?low:high,1.85,cistern?47:13)
+      if(cistern){
+        vertex(j,high,1.85,13);vertex(j+1,high,1.85,13);vertex(0,high+.91,0,13)
+      }
+    }
+    if(!cistern)for(const k of [0,1,2,0,2,3])vertex(k,high,1.85,13)
+    if(cistern){
+      for(let j=0;j<4;j++)for(const k of [0,1,3,0,3,2])vertex((j+k%2)*2,k<2?0:low,1.29,17)
+      for(let j=1;j<7;j++)for(const k of [0,j,j+1])vertex(k,low,1.85,17)
+    }
   }
   if(sky&&sky.length!==Math.ceil(sample/2))throw Error('Rebuild sky visibility after changing shells')
-  return out
+  return out.subarray(0,at)
 }
 
 // Five texels per building, read by index in the façade shader.

@@ -31,10 +31,7 @@ layout(location=3) in vec2 finishSky;
 layout(location=4) in vec4 indexGrid;
 vec4 wallData(){return vec4(turn*3.14159265,finishSky.x,indexGrid.x/512.,indexGrid.y);}
 `
-// Each packed triangle has one material kind. Clip the other pass before
-// rasterization, leaving the depth prepass projection unchanged.
-function projected(walls?:boolean){
-  return attributes+`invariant gl_Position;
+export const project=attributes+`invariant gl_Position;
 out vec2 bays;
 uniform vec4 region;
 ${projection}
@@ -51,16 +48,11 @@ void main(){
   vec2 uv=vec2(p.x,(p.y-cityBase*p.z)/(1.-cityBase));
   gl_Position=vec4((uv-region.xy*p.z)*2./region.zw-p.z,p.z-2.*near.x,p.z);
   facade=wallData();
-  ${walls===undefined?'':`float k=facade.y;
-  bool wallKind=k<3.5||k==14.||k==11.;
-  if(wallKind!=${walls})gl_Position=vec4(2.,2.,2.,1.);`}
   bays=indexGrid.zw/256.;
   wallUV=texcoord;
   world=pos;
   skylight=finishSky.y/255.;
 }`
-}
-export const project=projected(),wallVertex=projected(true),solidVertex=projected(false)
 const common=`#version 300 es
 precision highp float;
 uniform vec4 camera,observer;
@@ -538,10 +530,17 @@ void main(){
       vec2 flag=uv/(k==33.?vec2(.61,.31):vec2(1.52));
       float joint=max(seam(flag.x,.012),seam(flag.y,.012));
       albedo=(k==33.?vec3(.27,.26,.245):vec3(.235,.23,.22))*(1.-.35*joint);
+      albedo*=.85+.26*hash(floor(flag));
       layer=2.;size=2.7;strength=.5;
     }else if(k==23.){
       // Worn asphalt: broad patches, then aggregate once it is close.
       albedo=vec3(.068,.068,.070)*(.80+.4*noise(uv*.21))*mix(1.,.82+.36*noise(uv*11.),1.-smoothstep(.02,.12,max(fuv.x,fuv.y)));layer=5.;size=6.;strength=.4;
+      // Tar seams and overlapping rectangular utility cuts in the street bed.
+      vec2 cut=uv/vec2(6.4,8.7);
+      vec2 gap=abs(fract(cut)-.5);
+      float repair=step(.66,hash(floor(cut)))*(1.-smoothstep(.14,.15,max(gap.x,gap.y*.65)));
+      albedo*=1.-.29*repair;
+      rough-=.19*repair;
     }else if(k==24.||k==34.||k==43.){
       albedo=vec3(.29,.283,.265)*(1.-.4*seam(uv.x/3.05,.006));layer=2.;size=2.7;
     }else if(k==25.){
@@ -572,6 +571,8 @@ void main(){
       layer=-1.;
     }else if(k==45.||k==48.){
       albedo=paint(tile);rough=k==48.?.22:.42;strength=.15;
+      // Marking paint shares the aggregate beneath it. Keep the mesh intact.
+      if(k==45.&&id==2.)albedo*=.54+.39*noise(uv*3.);
       if(k==48.&&y>11.05&&Ng.y<.7)albedo=vec3(.02,.024,.028);
       size=7.;
     }else if(k==46.){
@@ -579,7 +580,9 @@ void main(){
       albedo=vec3(.165,.205,.205)*(1.-.40*seam(uv.x/1.5,.025));
       layer=5.;size=8.;rough=.6;
     }else if(k==47.){
-      albedo=vec3(.165,.128,.092);size=3.;
+      albedo=vec3(.165,.128,.092);
+      if(tile==8.)albedo*=.92-.65*seam(y/.76,.045);
+      size=3.;
     }else if(k==50.){
       // Gilded pyramid of the Thurgood Marshall Courthouse.
       albedo=vec3(.83,.56,.18)*(.85+.2*noise(uv*.7));rough=.38;metal=.85;layer=7.;size=3.;strength=.3;
@@ -614,10 +617,13 @@ void main(){
   float path=length(world-observer.xyz);
   float density=exp(-max(0.,(y+observer.y)*.5)/860.);
   float forward=pow(max(0.,dot(V,light.L)),6.);
-  float depth=max(0.,path-390.)*mix(.00008,.00018,d)*density;
+  // A shallow maritime layer near the quay, with clearer air above it.
+  float marine=1.-smoothstep(5.,155.,y);
+  float depth=max(0.,path-270.)*mix(.000068,.000154,d)*density*(.86+.38*marine+.34*t);
   float haze=1.-exp(-depth*(1.+forward*(.32+.58*t)));
   float warm=exp(-abs(sun.x-3.)*.091);
   vec3 air=mix(vec3(.114,.141,.215)+vec3(.31,.199,.165)*t,vec3(.808,.861,.901),d);
+  air+=marine*(1.-d)*vec3(.042,.019,.006);
   air+=warm*mix(.28,1.,forward)*vec3(.23,.055,0.);
   color=vec4(mix(base,air,haze),1.);
 }`
@@ -712,8 +718,10 @@ vec3 river(vec2 direction,float down,float forward,float coastHeight){
   float incidence=observer.y/length(vec2(observer.y,distanceToEye));
   float fresnel=.022+.978*pow(1.-incidence,5.);
   float sparkle=fine+.038*(swell*broad+chop*detail);
-  vec3 deep=vec3(.025,.134,.184)+vec3(.61,.79,.91)*film.r;
-  vec3 surface=mix(deep,reflection,.27+.34*fresnel)+sparkle*.54;
+  // Reuse the advected current and swell for olive and slate channels.
+  vec3 deep=vec3(.028,.126,.148)+vec3(.53,.73,.79)*film.r;
+  deep+=vec3(.022,.026,-.037)*(swell+currents.x);
+  vec3 surface=mix(deep,reflection,.31+.36*fresnel)+sparkle*.54;
   vec3 dusk=vec3(.012,.031,.073)+sun.w*vec3(.063,.07,.139);
   dusk+=film.g*vec3(.24,.21,.19)+reflection*(.44+.28*fresnel);
   vec3 streak=max(vec3(0.),crisp-.22)*(.61+.32*swell);

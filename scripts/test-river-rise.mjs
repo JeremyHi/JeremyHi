@@ -4,18 +4,14 @@ import {detectWebgl, isDirectRun, withSite} from './browser.mjs'
 
 const travel={timeout:180000}
 
-async function openRiver(browser, base){
+async function openRiver(browser, base, deviceScaleFactor=1){
   const page=await browser.newPage()
-  await page.setViewport({width:390,height:844,isMobile:true,hasTouch:true})
+  await page.setViewport({width:390,height:844,deviceScaleFactor,isMobile:true,hasTouch:true})
   await setClock(page,'blue')
   await page.evaluateOnNewDocument(()=>{
     const gl=WebGL2RenderingContext.prototype
-    const image=gl.texImage2D,storage=gl.texStorage2D
+    const storage=gl.texStorage2D
     window.targets=[]
-    gl.texImage2D=function(...args){
-      if(args.length===9&&args[8]===null)window.targets.push(args[3]*args[4])
-      return image.apply(this,args)
-    }
     gl.texStorage2D=function(target,levels,format,w,h){
       if(levels>1)window.skySize=[w,h]
       return storage.apply(this,arguments)
@@ -24,6 +20,15 @@ async function openRiver(browser, base){
     const tick=gl.uniform1f,clocks=new Set()
     // A camera choice must not synchronously compile a new variant.
     const link=gl.linkProgram
+    window.contextLosses=0
+    window.depthTargets=[]
+    addEventListener('webglcontextlost',()=>window.contextLosses++,true)
+    const upload=gl.texImage2D
+    gl.texImage2D=function(target,level,format,w,h){
+      if(arguments.length===9&&arguments[8]===null)window.targets.push(w*h)
+      if(format===this.DEPTH_COMPONENT24)window.depthTargets.push(w*h)
+      return upload.apply(this,arguments)
+    }
     window.links=0
     gl.linkProgram=function(){
       window.links++
@@ -189,12 +194,29 @@ export async function testRiverResilience(browser,base){
 }
 
 export async function testRiverFree(browser,base){
-  const {page, selected}=await openRiver(browser, base)
+  const {page, selected}=await openRiver(browser, base, 3)
   try{
     await page.waitForSelector('#river-rise:not([hidden])')
     await openViewer(page)
     await page.tap('[data-view=free]')
     assert.equal(await selected(),'free')
+    // Hold and release a real touch, then drag from the scene itself.
+    const targets=()=>page.evaluate(()=>window.depthTargets)
+    const initial=await targets()
+    assert.ok(initial.at(-1)<=722000,'oversized free camera depth buffer')
+    const before=await page.evaluate(()=>window.altitude)
+    const pad=await page.$eval('[data-move=up]',button=>{
+      const r=button.getBoundingClientRect()
+      return [r.left+r.width/2,r.top+r.height/2]
+    })
+    await page.touchscreen.touchStart(...pad)
+    try{await page.waitForFunction(y=>window.altitude>y+.3,travel,before)}
+    finally{await page.touchscreen.touchEnd()}
+    await page.touchscreen.touchStart(180,230)
+    await page.touchscreen.touchMove(205,245)
+    await page.touchscreen.touchEnd()
+    assert.deepEqual(await targets(),initial,'touch reallocated the city depth buffer')
+    assert.equal(await page.evaluate(()=>window.contextLosses),0)
     // Every control stays on screen from phones to laptops.
     for(const [width,height] of [[1100,800],[768,1024],[844,390],[390,844]]){
       await page.setViewport({width,height,isMobile:true,hasTouch:true})

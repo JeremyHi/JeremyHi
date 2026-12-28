@@ -1,3 +1,4 @@
+import {touchPhone} from './phone.ts'
 // A phone rotated to landscape should keep the same maps and memory budget.
 export function phoneViewport(w:number,h:number,coarse:boolean){
   return w<=760||(coarse&&h<=760)
@@ -8,7 +9,7 @@ export function mobileLimits(tight:boolean){
     : {canvas:1200000,city:2400000,moving:720000,mesh:32*2**20,shops:24*2**20,loads:2}
 }
 export function phoneProfile(){
-  if(!phoneViewport(innerWidth,innerHeight,matchMedia('(pointer:coarse)').matches))return
+  if(!touchPhone()&&!phoneViewport(innerWidth,innerHeight,matchMedia('(pointer:coarse)').matches))return
   const memory=(navigator as Navigator & {deviceMemory?:number}).deviceMemory
   return mobileLimits((memory??8)<=4)
 }

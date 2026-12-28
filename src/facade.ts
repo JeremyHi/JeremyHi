@@ -322,7 +322,14 @@ vec3 elevation(Style s,vec2 grid,vec3 n,vec3 V,float along,float id,float tile,f
   vec3 N=normalize(n+(T*(relief.x*2.-1.)+up*(relief.y*2.-1.))*.75);
   vec3 albedo=s.wall*tone*tone*mix(1.,stain,s.curtain>.5?.10:.42);
   float patch_=noise(vec2(along*.05,y*.03)+id);
-  albedo*=.90+.20*patch_;
+  // Use existing façade samples for limestone repairs and dirty plinths.
+  float street=1.-smoothstep(3.,14.,y);
+  albedo*=(.84+.32*patch_)*(1.-street*(.10+.16*stain));
+  albedo*=mix(vec3(1.),vec3(1.04,.98,.89),street*(1.-s.curtain));
+  // Different glass batches on refitted floors and occasional replacement panes.
+  float retrofit=(floorTone-.5)*.16+(unique-.5)*.10;
+  s.glass*=vec3(.99+retrofit,.99+.30*retrofit,1.-.52*retrofit);
+  s.coat*=.91+.18*tenant;
   if(s.layer==0.&&s.curtain<.5&&s.fin==0.&&tile!=58.&&tile!=0.&&tile!=43.){
     // Ashlar courses, 1.22 by 0.61 metres.
     vec2 block=vec2(along/1.22+.5*mod(floor(y/.61),2.),y/.61),bw=max(fwidth(vec2(along/1.22,y/.61)),vec2(1e-4));
@@ -333,6 +340,9 @@ vec3 elevation(Style s,vec2 grid,vec3 n,vec3 V,float along,float id,float tile,f
     // Rain drags soot from the sills down the wall below.
     float below=fract(grid.y-lo.y);
     float streak=noise(vec2(along*5.,y*.35))*span(grid.x,lo.x,hi.x-lo.x,fw.x);
+    // Water collects at the two sill ends, leaving narrow vertical trails.
+    float edge=abs(abs(fract(grid.x)-.5)-.5*s.aperture.x);
+    streak+=.62*(1.-smoothstep(.01,.07,edge))*floorTone;
     albedo*=1.-.26*streak*smoothstep(.45,1.,below)*fine;
   }
   float metal=tile==58.?.92:tile==0.||tile==43.?.25:0.;
@@ -421,8 +431,9 @@ vec3 elevation(Style s,vec2 grid,vec3 n,vec3 V,float along,float id,float tile,f
   if(shop)drawn=0.;
   float local=(cell.y-lo.y)/(hi.y-lo.y),lw=fw.y/(hi.y-lo.y);
   float shade=smoothstep(1.-drawn-.5*lw,1.-drawn+.5*lw,local)*step(.06,drawn);
-  float weave=.93+.07*sin(cell.y*pitch.y*52.)*(1.-smoothstep(.02,.06,metres));
+  float weave=.89+.11*sin(cell.y*pitch.y*52.)*(1.-smoothstep(.02,.06,metres));
   vec3 fabric=mix(vec3(.50,.48,.43),vec3(.33,.33,.32),step(.7,heat))*weave;
+  fabric*=mix(vec3(.78,.84,.95),vec3(1.12,1.06,.94),tenant);
   inner=mix(inner,fabric*(skyIn*.62+lamp*power*.30),shade*.94);
   // Someone near the window, only where the lights are on.
   float who=hash(index+seed+37.);

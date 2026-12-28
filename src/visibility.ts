@@ -82,6 +82,39 @@ export function tiles(packed:ArrayBuffer,cell=128,groups?:number[],inPlace=false
   return {data,boxes,first,count,groups:groups?order.map(i=>labels[i]):undefined}
 }
 
+// Keep material ranges contiguous within the city and bridge buffers.
+// Only the first vertex needs testing: a triangle has one surface kind.
+export function materialTiles(packed:ArrayBuffer,inPlace=false){
+  const bytes=new Uint8Array(packed),n=bytes.length/(3*packedStride)
+  const groups=new Array<number>(n)
+  let split=0
+  for(let i=0;i<n;i++){
+    const kind=bytes[i*3*packedStride+22]
+    const wall=kind<4||kind===11||kind===14
+    groups[i]=wall?1:0
+    if(!wall)split+=3
+  }
+  return {...tiles(packed,128,groups,inPlace),split}
+}
+
+// Clip a sorted, visible set of vertex ranges to a material span. The
+// prepass still consumes the complete set and uses the same projection.
+export function sliceSelection(seen:Selection,lo:number,hi:number){
+  const {starts,counts}=seen
+  let i=0
+  while(i<starts.length&&starts[i]+counts[i]<=lo)i++
+  let j=i
+  while(j<starts.length&&starts[j]<hi)j++
+  if(i===j)return
+  const ends=starts[j-1]+counts[j-1]
+  const start=starts[i],first=counts[i],last=counts[j-1]
+  const left=Math.max(0,lo-start),right=Math.max(0,ends-hi)
+  starts[i]+=left;counts[i]-=left;counts[j-1]-=right
+  return {i,n:j-i,restore(){
+    starts[i]=start;counts[i]=first;counts[j-1]=last
+  }}
+}
+
 // The five sides of the view that harbor.ts projects, as inward planes. There
 // is no far side: haze hides distance, but towers show through it.
 export function frustum(view:number[],eye:number[],near:number,base=0,region:number[]=[0,0,1,1]):Sides{

@@ -419,6 +419,8 @@ export function riverView(refresh:()=>void,solid:()=>Solid|undefined){
   })
   return {
     get open(){return dialog.open},
+    // Keep the homepage backing store until the visitor actually departs.
+    get atPier(){return selected==='pier'&&!pose&&!flight&&elapsed>=duration&&zoom===0&&zoomTime===1},
     get paused(){return paused},
     get bridge(){return selected==='bridge'||selected==='free'||current.bridge>.01||!!flight},
     get moving(){return elapsed<duration||zoomTime<1||!!flight||active},
