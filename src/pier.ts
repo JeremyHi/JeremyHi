@@ -1,7 +1,7 @@
-import {island} from './island'
-import {district} from './district'
+import {island,islandShaders} from './island'
+import {district,districtShaders} from './district'
 import {pierEye,crop} from './river'
-import {vesselPass} from './vessel-pass'
+import {vesselPass,vesselShaders} from './vessel-pass'
 import type {Vehicle} from './traffic'
 import type {Crop} from './zoom'
 import {city,downtown} from './city'
@@ -11,19 +11,13 @@ import type {Selection,Sees} from './visibility'
 import {styleTable} from './shells'
 import type {CityModel} from './shells'
 import {axis,bridge,mid} from './bridge'
-import {railPass} from './rail-pass'
-import {carPass} from './car-pass'
+import {railPass,railShaders} from './rail-pass'
+import {carPass,carShaders} from './car-pass'
 import {solid} from './solid'
 import type {Train} from './trains'
-import {screen,project,shadow,building,sky,finish,planVertex,planFragment,probeFragment,probeSize,wideExtent,nearExtent} from './harbor'
+import {screen,project,shadow,wallVertex,solidVertex,walls,movingWalls,solids,sky,finish,planVertex,planFragment,probeFragment,probeSize,wideExtent,nearExtent} from './harbor'
 
-export function renderer(gl:WebGL2RenderingContext,model:CityModel,paint:number[]=[],invalidate=()=>{}){
-  const full=[0,0,1,1],reflection=[0,0,1,1]
-  let eye=pierEye,cityBase=0
-  // Solar map centres: the whole city, then the blocks nearest the lens.
-  const downtownFocus=[[-900,100,920],[-760,95,430]],bridgeFocus=[[-300,100,700],[560,60,620]]
-  let focus=downtownFocus,marches=30,near=[50,0]
-  let cw=0,ch=0,roomTime=0
+function shaderPrograms(gl:WebGL2RenderingContext){
   // Asking for a program's status waits for its compiler. Start every
   // program before asking about the first so the driver can overlap them.
   const started=new Map<string,WebGLProgram>()
@@ -40,6 +34,67 @@ export function renderer(gl:WebGL2RenderingContext,model:CityModel,paint:number[
     started.set(v+f,p)
     return p
   }
+  const depthOnly=`#version 300 es
+    precision highp float;
+    void main(){}`
+  // Queue the first camera move and its vehicles while the full wall
+  // program is linking. Reuse these handles when each pass is first needed.
+  const sources=[
+    [wallVertex,walls],[solidVertex,solids],[wallVertex,movingWalls],
+    [screen,sky],[screen,finish],[shadow,depthOnly],[project,depthOnly],
+    [planVertex,planFragment],[screen,probeFragment],
+    ...vesselShaders,railShaders,carShaders,districtShaders,islandShaders
+  ] as const
+  for(const [v,f] of sources)begin(v,f)
+  return {started,begin,depthOnly}
+}
+
+// Submit while scene data downloads. LINK_STATUS and uniform lookups can
+// synchronously wait several seconds for the first cold desktop driver link.
+export async function preparePrograms(gl:WebGL2RenderingContext,active:()=>boolean){
+  const programs=shaderPrograms(gl)
+  const parallel=gl.getExtension('KHR_parallel_shader_compile')
+  if(parallel){
+    gl.flush()
+    const pending=[...programs.started.values()]
+    while(pending.length){
+      await new Promise<void>(resolve=>setTimeout(resolve,16))
+      if(!active()||gl.isContextLost())throw Error('Lost skyline context')
+      while(pending.length&&gl.getProgramParameter(pending[0],parallel.COMPLETION_STATUS_KHR))pending.shift()
+    }
+  }
+  return programs
+}
+
+// Build CPU data independently of GL completion. Yield between large steps
+// so the opening page can still handle input on a cold visit.
+export async function prepareCity(model:CityModel,paint:number[]){
+  const yieldTask=()=>new Promise<void>(resolve=>setTimeout(resolve,0))
+  // One buffer holds the city and then the Manhattan Bridge, both sorted into
+  // tiles. Each pass draws only the tiles that reach its own view.
+  const landmarks=city(model),span=bridge()
+  await yieldTask()
+  const blocks=downtown(model)
+  await yieldTask()
+  const baseMap=solid([blocks],[landmarks,span]),visible=visibility(plan(blocks,stride,[model.ground.land,model.ground.deck]))
+  await yieldTask()
+  const town=tiles(pack([landmarks,blocks,paint])),crossing=tiles(pack([span]))
+  const cityCount=town.data.byteLength/packedStride
+  const mesh={boxes:new Float32Array([...town.boxes,...crossing.boxes]),
+    first:new Int32Array([...town.first,...crossing.first.map(v=>v+cityCount)]),count:new Int32Array([...town.count,...crossing.count])}
+  return {model,baseMap,visible,town,crossing,mesh,cityCount}
+}
+
+export function renderer(gl:WebGL2RenderingContext,programs:ReturnType<typeof shaderPrograms>,
+  geometry:Awaited<ReturnType<typeof prepareCity>>,invalidate=()=>{}){
+  const {model,baseMap,visible,town,crossing,mesh,cityCount}=geometry
+  const full=[0,0,1,1],reflection=[0,0,1,1]
+  let eye=pierEye,cityBase=0
+  // Solar map centres: the whole city, then the blocks nearest the lens.
+  const downtownFocus=[[-900,100,920],[-760,95,430]],bridgeFocus=[[-300,100,700],[560,60,620]]
+  let focus=downtownFocus,marches=30,near=[50,0]
+  let cw=0,ch=0,roomTime=0
+  const {started,begin,depthOnly}=programs
   function link(v:string,f:string){
     const p=started.get(v+f)??begin(v,f)
     started.delete(v+f)
@@ -79,25 +134,28 @@ export function renderer(gl:WebGL2RenderingContext,model:CityModel,paint:number[
       if(rooms)gl.uniform1f(rooms,roomTime)
     },{program:p})
   }
-  const depthOnly=`#version 300 es
-    precision highp float;
-    void main(){}`
-  for(const [v,f] of [[project,building],[screen,sky],[screen,finish],[shadow,depthOnly],[project,depthOnly],[planVertex,planFragment],[screen,probeFragment]])begin(v,f)
-  const air=program(screen,sky), towers=program(project,building), resolve=program(screen,finish)
+  const air=program(screen,sky), resolve=program(screen,finish)
   const cast=program(shadow,depthOnly),surface=program(project,depthOnly)
   const survey=link(planVertex,planFragment),probe=link(screen,probeFragment)
+  // All three variants are already linked when the first flight starts.
+  const towers=program(wallVertex,walls),movingTowers=program(wallVertex,movingWalls)
+  const structures=program(solidVertex,solids)
   const softSun=gl.getUniformLocation(towers.program,'softSun')
-  // Compile only when the viewer opens. Keep the full shader for stills,
-  // the portfolio and final refinement.
-  let movingTowers:typeof towers|undefined
-  const inFlight=()=>movingTowers??=program(project,building.replace('#define MIRROR','#define MIRROR\n#define FLIGHT'))
+  const softStructures=gl.getUniformLocation(structures.program,'softSun')
+  function shade(seen:Selection,view:number[],light:number[],seconds:number,region:number[],soft:boolean,moving=false){
+    structures(view,light,seconds,region)
+    gl.uniform1i(softStructures,+soft)
+    submit(seen)
+    if(moving)movingTowers(view,light,seconds,region)
+    else{
+      towers(view,light,seconds,region)
+      gl.uniform1i(softSun,+soft)
+    }
+    submit(seen)
+  }
   let inMotion=false
   let strips=0,strip=0
   const closeMap=gl.getUniformLocation(cast.program,'close')
-  // One buffer holds the city and then the Manhattan Bridge, both sorted into
-  // tiles. Each pass draws only the tiles that reach its own view.
-  const landmarks=city(model),blocks=downtown(model),span=bridge()
-  const baseMap=solid([blocks],[landmarks,span]),visible=visibility(plan(blocks,stride,[model.ground.land,model.ground.deck]))
   const shops=district(gl,link,visible,invalidate)
   const north=island(gl,link,visible,invalidate)
   const hit=(x:number,y:number,z:number,r=2.6)=>baseMap.hit(x,y,z,r)||north.hit(x,y,z,r)
@@ -105,10 +163,6 @@ export function renderer(gl:WebGL2RenderingContext,model:CityModel,paint:number[
     for(const r of [4,8,16,32,64])if(hit(x,y,z,r)||hit(x,y-r,z,2)||hit(x,y+r,z,2))return r/2
     return 64
   }}
-  const town=tiles(pack([landmarks,blocks,paint])),crossing=tiles(pack([span]))
-  const cityCount=town.data.byteLength/packedStride
-  const mesh={boxes:new Float32Array([...town.boxes,...crossing.boxes]),
-    first:new Int32Array([...town.first,...crossing.first.map(v=>v+cityCount)]),count:new Int32Array([...town.count,...crossing.count])}
   gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer())
   gl.bufferData(gl.ARRAY_BUFFER,town.data.byteLength+crossing.data.byteLength,gl.STATIC_DRAW)
   gl.bufferSubData(gl.ARRAY_BUFFER,0,town.data)
@@ -293,7 +347,7 @@ export function renderer(gl:WebGL2RenderingContext,model:CityModel,paint:number[
   let cars:Float32Array=new Float32Array(0),drawn=0
   function prepareTraffic(rail=false){
     traffic??=vesselPass(gl,link)
-    if(rail){railway??=railPass(gl,link);inFlight()}
+    if(rail)railway??=railPass(gl,link)
     street??=carPass(gl,program)
   }
   // Ten cars of 18.55 m either side of the reported position.
@@ -337,12 +391,7 @@ export function renderer(gl:WebGL2RenderingContext,model:CityModel,paint:number[
       north.draw(view,eye,near,light)
     }
     gl.depthFunc(gl.EQUAL)
-    if(inMotion&&region===full)inFlight()(view,light,seconds,region)
-    else{
-      towers(view,light,seconds,region)
-      gl.uniform1i(softSun,+(desktop&&region!==reflection&&(eye===pierEye||region!==full)))
-    }
-    submit(seen)
+    shade(seen,view,light,seconds,region,desktop&&region!==reflection&&(eye===pierEye||region!==full),inMotion&&region===full)
     if(region===full){
       // Only the clear depth still needs atmosphere. Restore the default
       // range before the next shadow, reflection or vehicle pass.
@@ -448,9 +497,7 @@ export function renderer(gl:WebGL2RenderingContext,model:CityModel,paint:number[
     gl.enable(gl.DEPTH_TEST)
     gl.depthMask(false)
     gl.depthFunc(gl.EQUAL)
-    towers(view,light,seconds)
-    gl.uniform1i(softSun,1)
-    submit(seen)
+    shade(seen,view,light,seconds,full,true)
     gl.depthMask(true)
     gl.depthFunc(gl.LESS)
     gl.disable(gl.DEPTH_TEST)

@@ -53,6 +53,10 @@ assert.ok(night.drivers.length<rush*.4,'traffic ignores the hour')
 const paint=sim.markings()
 assert.equal(paint.length%36,0)
 assert.ok(paint.every(Number.isFinite))
+for(let i=6;i<paint.length;i+=36){
+  assert.equal(paint[i],paint[i+12])
+  assert.equal(paint[i],paint[i+24])
+}
 
 // Only streets in view are simulated. Look at the blocks around Wall Street,
 // turn away to the north, then look back.

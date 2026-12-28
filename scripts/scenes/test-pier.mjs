@@ -67,6 +67,11 @@ const landmarks=city(model),near=downtown(model),span=bridge()
 for(const mesh of [landmarks,near,span]){
   assert.equal(mesh.length%(3*stride),0)
   assert.ok(mesh.every(Number.isFinite))
+  // Vertex clipping in the two material passes must agree for a whole triangle.
+  for(let i=6;i<mesh.length;i+=3*stride){
+    assert.equal(mesh[i],mesh[i+stride])
+    assert.equal(mesh[i],mesh[i+2*stride])
+  }
 }
 assert.deepEqual(city(model),landmarks)
 assert.deepEqual(downtown(model),near)

@@ -80,6 +80,8 @@ void main(){
   color=vec4(col,1.);
 }`
 
+export const railShaders=[vertex,fragment] as const
+
 export function railPass(gl:WebGL2RenderingContext,link:(vert:string,frag:string)=>WebGLProgram){
   const data:number[]=[]
   function body(x:number,length:number,width:number,base:number,top:number,part:number){

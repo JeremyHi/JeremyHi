@@ -31,7 +31,10 @@ layout(location=3) in vec2 finishSky;
 layout(location=4) in vec4 indexGrid;
 vec4 wallData(){return vec4(turn*3.14159265,finishSky.x,indexGrid.x/512.,indexGrid.y);}
 `
-export const project = attributes+`invariant gl_Position;
+// Each packed triangle has one material kind. Clip the other pass before
+// rasterization, leaving the depth prepass projection unchanged.
+function projected(walls?:boolean){
+  return attributes+`invariant gl_Position;
 out vec2 bays;
 uniform vec4 region;
 ${projection}
@@ -48,11 +51,16 @@ void main(){
   vec2 uv=vec2(p.x,(p.y-cityBase*p.z)/(1.-cityBase));
   gl_Position=vec4((uv-region.xy*p.z)*2./region.zw-p.z,p.z-2.*near.x,p.z);
   facade=wallData();
+  ${walls===undefined?'':`float k=facade.y;
+  bool wallKind=k<3.5||k==14.||k==11.;
+  if(wallKind!=${walls})gl_Position=vec4(2.,2.,2.,1.);`}
   bays=indexGrid.zw/256.;
   wallUV=texcoord;
   world=pos;
   skylight=finishSky.y/255.;
 }`
+}
+export const project=projected(),wallVertex=projected(true),solidVertex=projected(false)
 const common=`#version 300 es
 precision highp float;
 uniform vec4 camera,observer;
@@ -290,8 +298,10 @@ vec3 distantReflection(vec3 p,vec3 dir,vec3 sky){
 }
 `
 
-export const building=`#version 300 es
+function building(defines:string){
+  return `#version 300 es
 #define MIRROR
+${defines}
 `+common.replace('#version 300 es\n','')+solarProjection+atmosphere+horizonGrid+horizonLight+`
 uniform highp vec4 region;
 uniform highp sampler2DShadow occluders,sharp;
@@ -417,14 +427,14 @@ void main(){
   vec3 Ng=cross(gx,gy);
   Ng/=max(length(Ng),1e-9);
   if(dot(Ng,V)>0.)Ng=-Ng;
-  bool wallKind=k<3.5||k==14.||k==11.;
   vec3 n=k<3.5&&tile!=58.?vec3(sin(facade.x),0.,-cos(facade.x)):Ng;
   if(k<2.5&&tile==58.&&length(Ng.xz)>.5)n=normalize(vec3(Ng.x,Ng.y*.5,Ng.z));
   light.shadow=sun.x>0.&&dot(n,light.L)>0.?visibility(world,Ng):0.;
   vec3 T=abs(Ng.y)>.95?vec3(1.,0.,0.):normalize(vec3(-n.z,0.,n.x));
   float run=dot(world,T);
   vec3 col=vec3(0.),glow=vec3(0.);
-  if(wallKind){
+#ifdef WALLS
+  {
     if(k==11.)tile=42.;
     // Surveyed 111 Wall uses continuous aluminium strips between
     // floors. The plant band and crown have no occupiable rooms.
@@ -451,7 +461,9 @@ void main(){
     // Floodlit crowns of 70 Pine and the Woolworth Building.
     if(s.flood>.5)glow=s.wall*vec3(1.,.66,.33)*(1.-d)*(.02+.20*smoothstep(-.6,.8,dot(n.xz,vec2(.7,-.7))))*smoothstep(188.,236.,y);
     if(tile==34.&&d<1.)glow=vec3(.10,.16,.28)*(1.-d)*smoothstep(290.,418.,y);
-  }else{
+  }
+#else
+  {
     vec3 up=normalize(cross(T,Ng));
     if(up.y<0.)up=-up;
     vec2 uv=abs(Ng.y)>.7?world.xz:vec2(run,dot(world,up));
@@ -595,6 +607,7 @@ void main(){
       col=opaque(albedo*mix(vec3(1.),tone*tone,min(1.,strength))*mix(1.,stain,.35*strength),N,V,mix(rough,1.,relief.z*.5),metal,light,y);
     }
   }
+#endif
   vec3 base=display(col+glow);
   // Perspective along the sloping sightline. Attenuate less above
   // the humid street layer, more when looking into the low sun.
@@ -608,6 +621,9 @@ void main(){
   air+=warm*mix(.28,1.,forward)*vec3(.23,.055,0.);
   color=vec4(mix(base,air,haze),1.);
 }`
+}
+export const walls=building('#define WALLS'),movingWalls=building('#define WALLS\n#define FLIGHT'),solids=building('')
+
 // Resolve the direct and reflected projections at the water plane.
 export const finish=common+solarProjection+`
 uniform highp sampler2DShadow occluders;

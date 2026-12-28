@@ -8,7 +8,7 @@ import {reflections} from './reflections'
 import {navigation} from './navigation'
 import {zoomLayer} from './zoom'
 import {lighting} from './phase'
-import {renderer} from './pier'
+import {prepareCity,preparePrograms,renderer} from './pier'
 import {openingProgress} from './skyline-progress'
 import {sceneStory} from './scene-story'
 
@@ -259,7 +259,7 @@ async function prepare(next:number[]){
   textureLimit ||= gl.getParameter(gl.MAX_TEXTURE_SIZE)
   if(textureLimit<4096){render();return}
   if(!stage){
-    const current:Promise<ReturnType<typeof renderer>>=Promise.all(['city.json','streets.json'].map(name=>fetch('/assets/scenes/'+name,{priority:'low'}).then(r=>{
+    const data=Promise.all(['city.json','streets.json'].map(name=>fetch('/assets/scenes/'+name,{priority:'low'}).then(r=>{
       if(!r.ok)throw Error('Skyline model unavailable')
       return r.json()
     }))).then(([model,network])=>{
@@ -268,8 +268,13 @@ async function prepare(next:number[]){
         // The same density as before Brooklyn's streets were left out.
         streets=cars(network,innerWidth>760?500:340)
       }
+      return prepareCity(model,streets.markings())
+    })
+    const active=():boolean=>stage===current
+    const current:Promise<ReturnType<typeof renderer>>=Promise.all([data,preparePrograms(gl,active)]).then(([geometry,programs])=>{
+      if(!active()||gl.isContextLost())throw Error('Lost skyline context')
       let queued=false
-      const instance=renderer(gl,model,streets.markings(),()=>{
+      const instance=renderer(gl,programs,geometry,()=>{
         if(queued)return
         queued=true
         requestAnimationFrame(()=>{

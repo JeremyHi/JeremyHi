@@ -95,6 +95,8 @@ function paint(c:CanvasRenderingContext2D,name:string,bin:number){
   rect(0,62,512,2,'#151312')
 }
 
+export const districtShaders=[vertex,fragment] as const
+
 export function district(gl:WebGL2RenderingContext,link:(a:string,b:string)=>WebGLProgram,
   visible:ReturnType<typeof visibility>,invalidate:()=>void){
   let program:WebGLProgram|undefined
