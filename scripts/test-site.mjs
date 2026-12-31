@@ -24,6 +24,7 @@ async function checkLayout(browser, base, name, width, height) {
     assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'overflow at '+name+' '+path);
     const locals=await p.$$eval('[href],[src]',els=>els.map(e=>e.getAttribute('href')||e.getAttribute('src')).filter(x=>x?.startsWith('/')));
     for (const url of new Set(locals)) assert.ok((await fetch(base+url)).ok,'missing local path '+url);
+    if (path === "/contact/") assert.ok(await p.$('a[download][href="/Jeremy-Hi-Resume.pdf"]'))
     if(path==='/') {
       assert.equal(await p.$eval('#flight', e=>e.hidden),true)
       const trigger='#scene-open'
@@ -195,6 +196,9 @@ async function checkBlockedModules(browser, base) {
 }
 
 export async function testSite(browser, base) {
+  const resume = await fetch(base + "/Jeremy-Hi-Resume.pdf")
+  assert.equal(resume.status, 200)
+  assert.equal(Buffer.from(await resume.arrayBuffer()).subarray(0, 5).toString(), "%PDF-")
   const output = name => readFile(resolve(root, name), 'utf8');
   const sitemap = await output('sitemap.xml');
   const urls = Array.from(sitemap.matchAll(/<loc>(.*?)<\/loc>/g), m => m[1]);
@@ -256,6 +260,7 @@ export async function testSite(browser, base) {
     assert.equal(meta['og:image:height'],'630')
     for (const [href,copy] of anchors) {
       const pathname=new URL(href,origin).pathname
+      if (path === "/contact/" && href === "/Jeremy-Hi-Resume.pdf") continue
       assert(shares.has(pathname),href)
       assert.equal(href,copy?shares.get(pathname):pathname,href)
     }

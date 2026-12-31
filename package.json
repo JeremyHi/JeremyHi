@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "npm run build && npm run preview",
     "build": "vite build && npm run render",
-    "postrender": "node scripts/cache-scenes.mjs",
+    "postrender": "node scripts/cache-scenes.mjs && node scripts/resume.mjs",
     "preview": "vite preview --outDir _site --host 127.0.0.1 --port 4000",
     "typecheck": "tsc --noEmit",
     "test": "npm run test:geometry && node scripts/run-tests.mjs",
