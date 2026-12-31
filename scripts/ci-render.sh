@@ -9,4 +9,4 @@ if [ -f "$bin" ]; then
 else
   cargo run --locked --release --manifest-path _generator/Cargo.toml
 fi
-node scripts/cache-scenes.mjs
+npm run postrender

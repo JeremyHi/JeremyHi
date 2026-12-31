@@ -3,82 +3,81 @@ professional:
   phase: day
   caption: APIs and ledgers for global payments
   name: Mural Pay
-  category: Global payments
-  summary: I build APIs and ledgers for cross-border payments.
+  category: Payments for AI agents
+  summary: I lead the platform team building cross-border payments for people and AI agents.
   url: https://muralpay.com/
   featured_name: Mural Pay
   details:
-  - "As a lead engineer and manager at Mural Pay, I guide the team’s technical direction and write code alongside them. Together, we build the core APIs and developer infrastructure behind our payments platform and shape how customers use it."
-  - "Our work helped Mural grow beyond its Series A. We’re now building the financial infrastructure that lets AI agents make payments and the system of record that businesses use to track compliance."
+  - "As lead engineer and manager, I write code alongside my team. We build the APIs, ledgers and developer tools behind cross-border payments on stablecoin rails."
+  - "We’re adding support for payments initiated by AI agents and building the system of record businesses use to track compliance."
 products:
-- slug: propheseer
-  phase: blue
-  caption: One API for prediction markets
-  name: Propheseer
-  category: Prediction market API
-  summary: One API for comparing markets across Polymarket, Kalshi and Gemini.
-  url: https://propheseer.com/
-  featured_name: Propheseer
-  details:
-  - "I built Propheseer so developers can compare prediction markets without writing a separate integration for each exchange. One key gives access to more than 2,400 markets in a common format."
-  - "An Express.js backend serves REST requests and streams live prices over WebSockets. The Next.js app highlights price differences across platforms and offers tiered API plans."
 - slug: propheseer-marketing
   phase: day
   caption: Scheduling and analytics for X
   name: Propheseer marketing
-  category: analytics & automation
-  summary: A tool that uses engagement data to schedule posts and test changes.
+  category: Workflow automation
+  summary: A weekly feedback loop tests changes before they affect the next round of replies.
   url: https://x.com/getpropheseer
   details:
-  - "I built a system that identifies conversations about prediction markets on X and schedules replies. It logs the account, message template and engagement for each interaction."
-  - "A daily report feeds a weekly analysis of timing, copy and audience. The system tests proposed changes in a dry run before updating template weights and account priorities."
+  - "I built a workflow that finds conversations about prediction markets on X and schedules replies. For each reply, it logs the account, the message template and the engagement it received."
+  - "Daily reports feed a weekly review of timing, copy and audience. The system proposes changes and tests them in a dry run before updating template weights and account priorities."
+- slug: propheseer
+  phase: blue
+  caption: One API for prediction markets
+  name: Propheseer
+  category: Market data API
+  summary: One API for comparing prediction markets across three exchanges.
+  url: https://propheseer.com/
+  featured_name: Propheseer
+  details:
+  - "I brought more than 2,400 markets from Polymarket, Kalshi and Gemini into a common format. Developers could compare prices with one API key."
+  - "I used Express.js to serve market data over REST and stream live prices over WebSockets. A Next.js app showed price differences across exchanges."
 - slug: jhipro
   phase: day
   caption: Live crowd levels at VITAL Brooklyn
   name: jhipro.com
-  category: climbing gym occupancy
-  summary: Live and historical occupancy for VITAL Brooklyn.
+  category: Gym occupancy
+  summary: How busy is VITAL Brooklyn right now?
   url: https://jhipro.com/
   details:
-  - "I built a dashboard to help climbers decide when to visit the gym. It pairs current occupancy with patterns over the past week, month, quarter and year."
-  - "A Python backend supplies the data for interactive Plotly charts."
+  - "I built a dashboard that puts the current headcount next to historical patterns so I can decide whether to go now or climb later."
 previous:
 - slug: gemini
   phase: night
   caption: Event-driven identity verification
   name: Gemini
-  category: Identity verification
-  summary: I led the shift to event-driven identity verification.
+  category: Identity events
+  summary: I led the move to event-driven identity verification.
   url: https://gemini.com/
   featured_name: Gemini
   details:
-  - "As lead engineer and product manager for the redesign, I moved customer verification from a state-based system to an event-driven one. That let other services receive verification updates in real time."
-  - "On the identity team I also built data pipelines and compliance tools, migrated services and prepared the identity service for sudden spikes in exchange traffic."
+  - "As lead engineer and product manager, I moved identity verification from a state-based workflow to an event-driven one. Other services could receive changes in real time."
+  - "I built data pipelines and compliance tools, migrated services and prepared the identity service for sudden spikes in exchange traffic."
 - slug: edmunds
   phase: blue
   caption: Matching algorithms and automotive APIs
   name: Edmunds
-  category: automotive APIs
-  summary: Matching algorithms and a shared API platform for automotive services.
+  category: Automotive APIs
+  summary: A shared API platform for automotive services.
   url: https://edmunds.com/
   details:
-  - "I worked on matching and distance calculations and helped maintain the platform other engineers used to build and scale microservice APIs."
+  - "I worked on matching and distance calculations and helped maintain the platform engineers used to build and scale automotive microservices."
 - slug: cryptosym
   phase: night
   caption: Practicing trades with virtual funds
   name: CryptoSym
-  category: crypto trading simulator
-  summary: A simulator for practicing cryptocurrency trades with virtual funds.
+  category: Trading simulator
+  summary: I helped beginners practice trading with virtual funds.
   url: https://www.youtube.com/watch?v=kk6F14bAUmY
   details:
-  - "As CEO of CryptoSym, I helped beginners learn how an exchange works. They could practice a bank transfer in a guided tutorial and then trade in real time with a simulated balance of $1 to $100,000."
+  - "As CEO of CryptoSym, I helped beginners learn how exchanges work. They could walk through a bank transfer and trade in real time with a virtual balance of $1 to $100,000."
 - slug: bcg-dappathon
   phase: blue
   caption: A hotel payment prototype in 48 hours
   name: BCG Digital Ventures Dappathon
   card_name: BCG Dappathon
   category: 48-hour hackathon
-  summary: A hotel payment prototype built during a 48-hour hackathon.
+  summary: We prototyped anonymous hotel payments in 48 hours.
   url: https://pollen.bcgdv.com/spotlight-digital-ventures-first-dappathon
   details:
-  - "Our team was one of 20 at the first BCG Digital Ventures Dappathon. We designed a blockchain payment system so guests could pay for a hotel stay anonymously."
+  - "My team was one of 20 at the first BCG Digital Ventures Dappathon. We designed a blockchain payment system for guests who wanted to pay for a stay anonymously."
