@@ -1,9 +1,9 @@
 name: Validate site
 on:
   pull_request:
-    branches: [master]
+    branches: [master, main]
   push:
-    branches: [master]
+    branches: [master, main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -66,10 +66,10 @@ jobs:
           path: test-results/
           if-no-files-found: warn
       - name: Package validated site
-        if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+        if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && github.event_name != 'pull_request'
         run: tar -czf "$RUNNER_TEMP/site.tar.gz" -C _site .
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+        if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && github.event_name != 'pull_request'
         with:
           name: production-site
           overwrite: true
@@ -77,7 +77,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+        if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && github.event_name != 'pull_request'
         with:
           name: generator-bin
           overwrite: true
@@ -220,7 +220,7 @@ jobs:
 
   deploy:
     needs: build-and-preview
-    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && github.event_name != 'pull_request'
     environment:
       name: production
       url: https://jeremyhi.us/
@@ -238,7 +238,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/master" --jq .sha)" = "$GITHUB_SHA"
+          default_branch=$(gh api "repos/$GITHUB_REPOSITORY" --jq .default_branch)
+          test "$GITHUB_REF" = "refs/heads/$default_branch"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$default_branch" --jq .sha)" = "$GITHUB_SHA"
           umask 077
           key="$RUNNER_TEMP/identity"
           trap 'rm -f "$key"' EXIT
