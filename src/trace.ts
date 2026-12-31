@@ -26,6 +26,32 @@ function start(){
   addEventListener('error',e=>mark('JS error',{line:e.lineno,column:e.colno}))
   addEventListener('unhandledrejection',()=>mark('unhandled rejection'))
   mark('start',{width:innerWidth,height:innerHeight,dpr:devicePixelRatio,offsetMinutes:new Date().getTimezoneOffset()})
+  // Save the start before the compositor takes over. Avoid touch positions,
+  // page content and a storage write on every frame of the gesture.
+  const viewport=window.visualViewport
+  function snapshot(step:string){
+    const canvas=document.querySelector<HTMLCanvasElement>('#flight')
+    mark(step,{scale:viewport?.scale,width:viewport?.width,height:viewport?.height,
+      bufferWidth:canvas?.width,bufferHeight:canvas?.height,hidden:canvas?.hidden})
+  }
+  addEventListener('touchstart',e=>{
+    if(e.touches.length===2)snapshot('two fingers down')
+  },{passive:true,capture:true})
+  if(viewport){
+    let zoomed=viewport.scale>1.01,lastSample=-Infinity,timer=0
+    viewport.addEventListener('resize',()=>{
+      const next=viewport.scale>1.01
+      if(!zoomed&&!next)return
+      const now=performance.now()
+      if(next!==zoomed||now-lastSample>=250){
+        snapshot(!next?'zoom reset':zoomed?'zoom sample':'zoom started')
+        lastSample=now
+      }
+      zoomed=next
+      clearTimeout(timer)
+      if(next)timer=window.setTimeout(()=>snapshot('zoom settled'),200)
+    })
+  }
   let last=0
   function frame(gl:WebGL2RenderingContext,moving:boolean){
     const now=performance.now()

@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict'
-import {withSite, isDirectRun, detectWebgl} from './browser.mjs'
+import {withSite, isDirectRun} from './browser.mjs'
 import {watchDraws} from './test-motion.mjs'
 import {setClock} from './scenes/pier-clock.mjs'
 
 export async function testNavigation(browser, base) {
-  const webgl = await detectWebgl(browser)
   for (const mobile of [true, false]) {
     const page = await browser.newPage()
     const errors = [], models = [], documents = []
@@ -19,22 +18,20 @@ export async function testNavigation(browser, base) {
     if (!mobile) await page.emulateMediaFeatures([{name:'prefers-reduced-motion', value:'reduce'}])
     await page.goto(base + (mobile ? '/' : '/contact/'))
     await page.waitForSelector('#ny-time:not([hidden])')
-    if (mobile && webgl) {
+    if (mobile) {
       await page.waitForSelector('#flight:not([hidden])', {timeout:60000})
       await page.evaluate(() => document.querySelector('#water-toggle').click())
     }
     await page.evaluate(() => {
       window.canvas = document.querySelector('#flight')
-      window.context = window.canvas.hidden ? null : window.canvas.getContext('webgl2')
+      window.context = window.canvas.dataset.renderer==='river' ? window.canvas.getContext('2d') : null
     })
     // A persistent canvas can still move with the page or reframe on each
     // route. Freeze solar time and check both its bounds and geometry passes.
     const framing = () => page.evaluate(async () => {
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-      const layer = window.context ? window.canvas : document.body
-      const style = getComputedStyle(layer, window.context ? null : '::before')
-      const rect = window.canvas.getBoundingClientRect()
-      return [style.position, rect.x, rect.y, style.width, style.height, window.draws]
+      const style = getComputedStyle(document.body,'::before')
+      return [style.position, parseFloat(style.left), parseFloat(style.top), style.width, style.height, style.backgroundImage, window.draws]
     })
     const initial = await framing()
     assert.deepEqual(initial.slice(0, 3), ['fixed', 0, 0])
@@ -43,7 +40,7 @@ export async function testNavigation(browser, base) {
       await page.waitForFunction(path => location.pathname === path, {}, path)
       assert.ok(await page.evaluate(() => {
         const canvas = document.querySelector('#flight')
-        return canvas === window.canvas && (!window.context || (!canvas.hidden && canvas.getContext('webgl2') === window.context)) &&
+        return canvas === window.canvas && (!window.context || canvas.getContext('2d') === window.context) &&
           document.activeElement.id === 'main' && new URL(document.querySelector('link[rel=canonical]').href).pathname === location.pathname
       }), path)
       assert.deepEqual(await framing(), initial, path)
@@ -67,14 +64,14 @@ export async function testNavigation(browser, base) {
     assert.ok(await page.$('[data-copy-address]:not([hidden])'))
     await go('/')
     assert.ok(await page.$('#scene-open'))
-    if (mobile && webgl) assert.equal(await page.$eval('#water-toggle', e => e.textContent), 'Resume water')
+    if (mobile) assert.equal(await page.$eval('#water-toggle', e => e.textContent), 'Resume water')
     await go('/work/mural/')
     assert.ok(await page.$('#mural details[open]'))
     assert.ok(await page.$('meta[name=robots][content=noindex]'))
     await go('/')
     assert.equal(await page.$('meta[name=robots]'), null)
     assert.equal(documents.length, 1)
-    assert.equal(models.length, mobile && webgl ? 1 : 0)
+    assert.equal(models.length, 0)
     if (!mobile) {
       await page.setRequestInterception(true)
       page.on('request', request => {

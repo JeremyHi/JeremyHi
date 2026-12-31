@@ -11,8 +11,8 @@ try{
   const errors=[],requests=[]
   page.on('pageerror',e=>errors.push(e.message))
   page.on('request',r=>{if(/\/maps\/(detail|walls|windows)/.test(r.url()))requests.push(r.url())})
-  // Use a tablet-sized viewport for the detail pass. Phone zoom is covered in test-mobile-scroll.
-  await page.setViewport({width:900,height:844,deviceScaleFactor:1,isMobile:true,hasTouch:true})
+  // Use a fine-pointer viewport for the detail pass. Phone zoom is covered in test-mobile-scroll.
+  await page.setViewport({width:900,height:844,deviceScaleFactor:1,isMobile:true,hasTouch:false})
   await setClock(page,'day')
   await page.goto(process.env.PREVIEW_URL||'http://127.0.0.1:4000/')
   await page.waitForSelector('#flight:not([hidden])')

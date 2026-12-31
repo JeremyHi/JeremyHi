@@ -21,7 +21,8 @@ export async function watchDraws(page){
 
 export async function fixedView(page,touch){
   assert.equal(await page.$('#motion,dialog[open],#explore-skyline,.scene-drag,.scene-slot button'),null)
-  await page.waitForFunction(()=>window.draws>0)
+  if(touch)await page.waitForFunction(()=>window.waves>0)
+  else await page.waitForFunction(()=>window.draws>0)
   await page.waitForSelector('.sky-load[hidden]')
   const {x,y,draws,gap,coverage,waterline}=await page.evaluate(async()=>{
     await document.fonts.ready
@@ -29,7 +30,7 @@ export async function fixedView(page,touch){
     const r=document.querySelector('.scene-slot').getBoundingClientRect()
     const work=document.querySelector('.featured').getBoundingClientRect()
     const canvas=document.querySelector('#flight').getBoundingClientRect()
-    const shore=Math.round(canvas.height*Number(getComputedStyle(document.documentElement).getPropertyValue('--shore-ratio')))
+    const shore=document.querySelector('#flight').dataset.renderer==='river'?0:Math.round(canvas.height*Number(getComputedStyle(document.documentElement).getPropertyValue('--shore-ratio')))
     const gap=work.top-canvas.top-shore
     return {x:r.x+r.width/2,y:r.y+r.height/2,draws:window.draws,gap,coverage:canvas.bottom-innerHeight,waterline:shore+canvas.top}
   })
@@ -39,12 +40,32 @@ export async function fixedView(page,touch){
   const frame=()=>page.screenshot({captureBeyondViewport:false,encoding:'base64',clip:{x:x-135,y:waterline-130,width:270,height:126}})
   // Allow the compositor to present the latest lighting.
   await new Promise(resolve=>setTimeout(resolve,250))
+  const framing=()=>page.evaluate(()=>{
+    const still=getComputedStyle(document.body,'::before')
+    const river=document.querySelector('#flight').getBoundingClientRect()
+    return [still.position,still.backgroundImage,still.backgroundPosition,still.backgroundSize,
+      still.width,still.height,river.x,river.y,scrollX,scrollY,visualViewport.scale]
+  })
+  const before=await framing()
+  if(touch){
+    // Wait for the CSS still to decode at the device scale before comparing.
+    await page.evaluate(async()=>{
+      const image=new Image()
+      image.src=getComputedStyle(document.body,'::before').backgroundImage.slice(5,-2)
+      await image.decode()
+    })
+  }
   const original=await frame()
   const water=await clip(waterline+12)
   if(touch){
-    await page.touchscreen.tap(x,y)
-    await page.touchscreen.touchStart(x,y)
-    await page.touchscreen.touchMove(x+105,y)
+    // Hit the open sky above the river, away from links and browser edge gestures.
+    const tx=Math.round(x),ty=Math.round(waterline-72)
+    const target=await page.evaluate((x,y)=>document.elementFromPoint(x,y)?.closest('a,button')?.outerHTML,tx,ty)
+    assert.equal(target,undefined,'gesture would activate '+target)
+    console.log('touch point',tx,ty)
+    await page.touchscreen.tap(tx,ty)
+    await page.touchscreen.touchStart(tx,ty)
+    await page.touchscreen.touchMove(tx-85,ty)
     await page.touchscreen.touchEnd()
   }else{
     await page.mouse.click(x,y)
@@ -55,12 +76,17 @@ export async function fixedView(page,touch){
   }
   await new Promise(resolve=>setTimeout(resolve,300))
   assert.equal(await page.evaluate(()=>window.draws),draws,'input triggered a redraw')
+  if(touch){
+    console.log('after touch',page.url(),await page.evaluate(()=>[document.title,document.body.innerText.slice(0,70)]))
+    await page.screenshot({path:'test-results/touch-after.png'})
+  }
   const after=await frame()
+  assert.deepEqual(await framing(),before,'skyline framing moved')
   assert.notEqual(await clip(waterline+12),water,'water stayed still')
   // Chromium can re-dither the translucent gradients by one channel level
   // when compositing a tap. Compare the actual pixels in that case.
   if(original!==after){
-    const stable=await page.evaluate(async images=>{
+    const difference=await page.evaluate(async images=>{
       const [a,b]=await Promise.all(images.map(async data=>{
         const img=new Image()
         img.src='data:image/png;base64,'+data
@@ -69,12 +95,23 @@ export async function fixedView(page,touch){
         ctx.drawImage(img,0,0)
         return ctx.getImageData(0,0,img.width,img.height).data
       }))
-      return a.length===b.length&&a.every((v,i)=>Math.abs(v-b[i])<=1)
+      let max=0,sum=0,changed=0
+      for(let i=0;i<a.length;i++){
+        const delta=Math.abs(a[i]-b[i])
+        max=Math.max(max,delta)
+        sum+=delta
+        if(delta>4)changed++
+      }
+      return {sameSize:a.length===b.length,max,mean:sum/a.length,changed:changed/a.length}
     },[original,after])
-    assert.ok(stable,'skyline moved')
+    // CSS photos can be re-rasterized after a touch. Check the exact framing
+    // above as well as the magnitude and extent of any changed pixels.
+    console.log('skyline pixel delta',difference)
+    assert.ok(difference.sameSize&&difference.max<=1,'skyline moved')
   }
   assert.equal(await page.evaluate(()=>location.hash),'')
-  assert.equal(await page.evaluate(()=>document.querySelector('#flight').getContext('webgl2').getError()),0)
+  if(touch)assert.equal(draws,0)
+  else assert.equal(await page.evaluate(()=>document.querySelector('#flight').getContext('webgl2').getError()),0)
 }
 
 async function checkSelectedLight(page){
@@ -280,7 +317,16 @@ export async function testWorkMotion(browser,base,webgl=undefined) {
     },{},before)
     assert.equal(await page.evaluate(()=>scrollY),before.y)
   }
-  await page.setViewport({width:390,height:844,deviceScaleFactor:2,isMobile:true,hasTouch:true})
+  // Exercise real mobile navigation separately from a narrow WebGL window.
+  const phone=await context.newPage()
+  await phone.setViewport({width:390,height:844,deviceScaleFactor:2,isMobile:true,hasTouch:true})
+  await phone.goto(base+'/work/')
+  await phone.waitForSelector('#flight[data-renderer=river][hidden]')
+  assert.equal(await phone.$('.work-bevel canvas'),null)
+  await checkWorkLayout(phone)
+  await phone.close()
+  await page.setViewport({width:390,height:844,deviceScaleFactor:2})
+  await page.reload()
   if(webgl)await checkWorkLight(page)
   await checkWorkLayout(page)
   await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}])
@@ -313,7 +359,20 @@ export async function testWorkMotion(browser,base,webgl=undefined) {
 
 async function openTouchPage(browser, base, mode) {
   const page=await browser.newPage()
-  await watchDraws(page)
+  page.on('framenavigated',frame=>console.log('touch navigation',frame.url()))
+  await page.evaluateOnNewDocument(()=>{
+    window.waves=window.draws=0
+    const proto=CanvasRenderingContext2D.prototype,draw=proto.drawImage
+    proto.drawImage=function(...args){
+      if(this.canvas.id==='flight')window.waves++
+      return draw.apply(this,args)
+    }
+    const get=HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.getContext=function(type,...args){
+      if(type.includes('webgl'))window.draws++
+      return get.call(this,type,...args)
+    }
+  })
   await page.setViewport({width:390,height:844,isMobile:true,hasTouch:true,deviceScaleFactor:3})
   const reset=await setClock(page,mode)
   await page.goto(base+'/')
