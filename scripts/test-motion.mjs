@@ -58,9 +58,14 @@ export async function fixedView(page,touch){
   const original=await frame()
   const water=await clip(waterline+12)
   if(touch){
-    await page.touchscreen.tap(x,y)
-    await page.touchscreen.touchStart(x,y)
-    await page.touchscreen.touchMove(x+105,y)
+    // Hit the open sky above the river, away from links and browser edge gestures.
+    const tx=Math.round(x),ty=Math.round(waterline-72)
+    const target=await page.evaluate((x,y)=>document.elementFromPoint(x,y)?.closest('a,button')?.outerHTML,tx,ty)
+    assert.equal(target,undefined,'gesture would activate '+target)
+    console.log('touch point',tx,ty)
+    await page.touchscreen.tap(tx,ty)
+    await page.touchscreen.touchStart(tx,ty)
+    await page.touchscreen.touchMove(tx-85,ty)
     await page.touchscreen.touchEnd()
   }else{
     await page.mouse.click(x,y)
@@ -71,6 +76,10 @@ export async function fixedView(page,touch){
   }
   await new Promise(resolve=>setTimeout(resolve,300))
   assert.equal(await page.evaluate(()=>window.draws),draws,'input triggered a redraw')
+  if(touch){
+    console.log('after touch',page.url(),await page.evaluate(()=>[document.title,document.body.innerText.slice(0,70)]))
+    await page.screenshot({path:'test-results/touch-after.png'})
+  }
   const after=await frame()
   assert.deepEqual(await framing(),before,'skyline framing moved')
   assert.notEqual(await clip(waterline+12),water,'water stayed still')
@@ -98,8 +107,7 @@ export async function fixedView(page,touch){
     // CSS photos can be re-rasterized after a touch. Check the exact framing
     // above as well as the magnitude and extent of any changed pixels.
     console.log('skyline pixel delta',difference)
-    assert.ok(difference.sameSize&&(difference.max<=1||
-      (touch&&difference.mean<.5&&difference.changed<.001)),'skyline moved')
+    assert.ok(difference.sameSize&&difference.max<=1,'skyline moved')
   }
   assert.equal(await page.evaluate(()=>location.hash),'')
   if(touch)assert.equal(draws,0)
@@ -351,6 +359,7 @@ export async function testWorkMotion(browser,base,webgl=undefined) {
 
 async function openTouchPage(browser, base, mode) {
   const page=await browser.newPage()
+  page.on('framenavigated',frame=>console.log('touch navigation',frame.url()))
   await page.evaluateOnNewDocument(()=>{
     window.waves=window.draws=0
     const proto=CanvasRenderingContext2D.prototype,draw=proto.drawImage
