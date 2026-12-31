@@ -40,6 +40,21 @@ export async function fixedView(page,touch){
   const frame=()=>page.screenshot({captureBeyondViewport:false,encoding:'base64',clip:{x:x-135,y:waterline-130,width:270,height:126}})
   // Allow the compositor to present the latest lighting.
   await new Promise(resolve=>setTimeout(resolve,250))
+  const framing=()=>page.evaluate(()=>{
+    const still=getComputedStyle(document.body,'::before')
+    const river=document.querySelector('#flight').getBoundingClientRect()
+    return [still.position,still.backgroundImage,still.backgroundPosition,still.backgroundSize,
+      still.width,still.height,river.x,river.y,scrollX,scrollY,visualViewport.scale]
+  })
+  const before=await framing()
+  if(touch){
+    // Wait for the CSS still to decode at the device scale before comparing.
+    await page.evaluate(async()=>{
+      const image=new Image()
+      image.src=getComputedStyle(document.body,'::before').backgroundImage.slice(5,-2)
+      await image.decode()
+    })
+  }
   const original=await frame()
   const water=await clip(waterline+12)
   if(touch){
@@ -57,11 +72,12 @@ export async function fixedView(page,touch){
   await new Promise(resolve=>setTimeout(resolve,300))
   assert.equal(await page.evaluate(()=>window.draws),draws,'input triggered a redraw')
   const after=await frame()
+  assert.deepEqual(await framing(),before,'skyline framing moved')
   assert.notEqual(await clip(waterline+12),water,'water stayed still')
   // Chromium can re-dither the translucent gradients by one channel level
   // when compositing a tap. Compare the actual pixels in that case.
   if(original!==after){
-    const stable=await page.evaluate(async images=>{
+    const difference=await page.evaluate(async images=>{
       const [a,b]=await Promise.all(images.map(async data=>{
         const img=new Image()
         img.src='data:image/png;base64,'+data
@@ -70,9 +86,20 @@ export async function fixedView(page,touch){
         ctx.drawImage(img,0,0)
         return ctx.getImageData(0,0,img.width,img.height).data
       }))
-      return a.length===b.length&&a.every((v,i)=>Math.abs(v-b[i])<=1)
+      let max=0,sum=0,changed=0
+      for(let i=0;i<a.length;i++){
+        const delta=Math.abs(a[i]-b[i])
+        max=Math.max(max,delta)
+        sum+=delta
+        if(delta>4)changed++
+      }
+      return {sameSize:a.length===b.length,max,mean:sum/a.length,changed:changed/a.length}
     },[original,after])
-    assert.ok(stable,'skyline moved')
+    // CSS photos can be re-rasterized after a touch. Check the exact framing
+    // above as well as the magnitude and extent of any changed pixels.
+    console.log('skyline pixel delta',difference)
+    assert.ok(difference.sameSize&&(difference.max<=1||
+      (touch&&difference.mean<.5&&difference.changed<.001)),'skyline moved')
   }
   assert.equal(await page.evaluate(()=>location.hash),'')
   if(touch)assert.equal(draws,0)
@@ -282,7 +309,16 @@ export async function testWorkMotion(browser,base,webgl=undefined) {
     },{},before)
     assert.equal(await page.evaluate(()=>scrollY),before.y)
   }
-  await page.setViewport({width:390,height:844,deviceScaleFactor:2,isMobile:true,hasTouch:true})
+  // Exercise real mobile navigation separately from a narrow WebGL window.
+  const phone=await context.newPage()
+  await phone.setViewport({width:390,height:844,deviceScaleFactor:2,isMobile:true,hasTouch:true})
+  await phone.goto(base+'/work/')
+  await phone.waitForSelector('#flight[data-renderer=river][hidden]')
+  assert.equal(await phone.$('.work-bevel canvas'),null)
+  await checkWorkLayout(phone)
+  await phone.close()
+  await page.setViewport({width:390,height:844,deviceScaleFactor:2})
+  await page.reload()
   if(webgl)await checkWorkLight(page)
   await checkWorkLayout(page)
   await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}])
