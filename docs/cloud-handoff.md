@@ -12,7 +12,7 @@ The homepage and interior pages follow the sun over New York. These screenshots 
 | Home on desktop | [Day](preview/pier-home-1440-day.jpg) | [Twilight](preview/pier-home-1440-blue.jpg) | [Night](preview/pier-home-1440-night.jpg) |
 | Phone details | [Mural Pay](preview/pier-mural-390-day.jpg) | [Skyline story](preview/pier-story-390-blue.jpg) | [Mural Pay](preview/pier-mural-390-night.jpg) |
 
-The skyline viewer adds seven more stops and a free camera.
+The desktop skyline viewer adds seven more stops and a free camera. Phone-sized viewer screenshots below are historical references. For current phone behavior, follow the [mobile skyline checks](mobile-scroll.md).
 
 | Stop | Preview |
 | --- | --- |

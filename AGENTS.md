@@ -6,11 +6,15 @@ Before every merge, fetch the latest origin/master and rebase the task branch on
 
 This repository is Jeremy Hi’s Pier 1 portfolio. Follow the written design rules. Do not restyle the site by feel.
 
+## Skyline changes
+
+Preserve the [iPhone-tested mobile baseline](docs/mobile-scroll.md). Select the renderer before starting WebGL. Phones and touch-first tablets use solar stills, a bounded 2D river and native pinch zoom. Keep WebGL and Explore on eligible desktops and laptops. Test both paths after renderer changes and distinguish physical iPhone verification from emulation.
+
 ## Before any UI, layout, or CSS change
 
 1. Read [DESIGN.md](DESIGN.md) in full.
 2. Keep the current Pier 1 skyline identity. Do not switch the site to Apple HIG, Material, Fluent, Carbon, or another system look.
-3. Do not override the guardrails in `DESIGN.md`: WebGL skyline and shoreline alignment, chrome/glass project panels, custom per-project line icons, the day/night font switch, or existing `clamp()` / non-4px-grid spacing.
+3. Do not override the guardrails in `DESIGN.md`: desktop WebGL, mobile stills and shoreline alignment, chrome/glass project panels, custom per-project line icons, the day/night font switch, or existing `clamp()` / non-4px-grid spacing.
 
 Visual tokens live in `assets/css/style.css`. Scene attributes come from `src/phase.ts`. Templates live in `_layouts/`, `_includes/`, and the root `*.html` pages.
 

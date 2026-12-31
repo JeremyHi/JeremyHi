@@ -1,41 +1,41 @@
-# Mobile scrolling
+# Mobile skyline and pinch zoom
 
-The iPhone recording shows the mountain crop changing while the toolbar retracts around 13.1–13.5 seconds. At 13.2 seconds, the footer also bounces high enough to reveal unshaded scenery below it. The fix sizes the canvas and fallback with the large viewport, suspends drawing during touch scrolling and suppresses vertical overscroll on the touch homepage. Browsers that honor this last rule can also suppress pull-to-refresh there. Other pages retain their normal overscroll behavior.
+On December 31, 2026, the site owner confirmed on a physical iPhone that Chrome could pinch and scroll the production homepage without the previous tab crash after [PR #70](https://github.com/JeremyHi/JeremyHi/pull/70) shipped. This is the baseline for future skyline changes.
 
-## Repeat the comparison
+[PR #68](https://github.com/JeremyHi/JeremyHi/pull/68) disabled the extra zoom pass and paused animation during pinch. Chrome still failed on the device. The last recorded WebGL draw completed without an error, and no matching iOS termination report established the cause. Graphics memory pressure remains a hypothesis.
 
-Run from the repository root with the usual build dependencies and WebGL2-capable Chrome. Set `CHROME_BIN` if Chrome is outside its default location. The motion suite skips WebGL tests when WebGL2 is unavailable. Check that the results table appears.
+## Rendering decision
 
-The original CSS and flight bundle matched jeremyhi.us at the time of testing. To recreate that baseline without switching branches, copy the build and restore just those two assets from the original revision. Use a fresh directory each time.
+[flight.ts](../src/flight.ts) selects the renderer once, before initializing WebGL. Keep the selection stable through pinch, toolbar changes and rotation. A narrow laptop window and a phone can have identical CSS dimensions.
+
+- **Phones and touch-first tablets** use [phone-river.ts](../src/phone-river.ts). CSS displays the Pier 1 still for day, blue hour or night. Only the homepage animates the reflection below the waterline. The 2D canvas targets 15 fps and tops out at 640 × 240 pixels independently of device pixel ratio. Keep the shoreline aligned with the large viewport. Skip WebGL initialization, the city model, live traffic, detail overlays and Explore.
+- **Desktop and fine-pointer laptops** retain WebGL, traffic and zoom refinement. Explore stays available on eligible desktop viewports. Keep the existing still fallback for reduced motion, data saving and unavailable WebGL.
+- **All devices** retain native page zoom. Reduced motion and data saving leave the scene still. With JavaScript disabled, the daylight image remains visible.
+
+The fix changed what the browser renders. Rust still generates the site and TypeScript controls the browser scene. A language change alone would leave the same graphics allocations in place.
+
+## Regression checks
+
+From the repository root, install dependencies with `npm ci`, then run the following with the [build prerequisites](../README.md#development). Set `CHROME_BIN` if needed.
 
 ```sh
 npm run build
-before=$(mktemp -d)
-cp -R _site/. "$before/"
-for asset in assets/css/style.css assets/js/dist/flight.js
-do
-  git show "a8193b8:$asset" > "$before/$asset"
-done
-TEST_SITE_DIR="$before" npm test
+npm run test:mobile
+npm run test:touch
+node scripts/test-diagnostics.mjs
+npm run test:motion-home
+npm run test:work-motion
 ```
 
-The original should fail the canvas resize assertion after printing both themes. Run `npm test` without the override to check the fixed build.
+The mobile suite exercises all three light phases, repeated 2× and 4× zoom, toolbar scrolling and rotation. Expect no mobile WebGL context requests or city downloads. During continuous toolbar scrolling, the river should make zero draws and zero canvas dimension writes. The touch suite checks that the skyline stays fixed while the water moves. Check desktop WebGL separately, including Explore, with `npm run test:river`.
 
-## What the test measures
+## On a physical iPhone
 
-The test scrolls a 390 × 700 touch viewport down 60 CSS pixels and back in 12 steps. It simulates a browser toolbar by changing the reported inner height between 640 and 700 pixels while keeping the CSS viewport stable. It counts indexed WebGL draws during the two frames after each scroll step and canvas width and height attribute writes throughout the gesture. A separate toolbar change tests the paused scene. The suite also checks animation restart, landscape resizing while paused, vertical touch scrolling and horizontal scene exploration.
+1. Open the [homepage](https://jeremyhi.us/) in Chrome with motion enabled. Pinch into the towers, pan and return to normal scale. Repeat after scrolling to Selected work. Try a pinch immediately after loading, too.
+2. Check that the tab stays open, text remains zoomable and the skyline holds its crop as the toolbar moves. Water should pause while magnified and resume after zooming out unless manually paused.
+3. Rotate to landscape and back. Visit Work, return home and check the water toggle. Confirm that the NYC clock remains visible and Explore stays hidden.
+4. If the tab fails, open [diagnostics](https://jeremyhi.us/diagnostics/) in a regular tab, choose **Start a trace** and reproduce the issue. Reopen diagnostics in the same browser profile and choose **Save JSON**. Check the bundle, renderer and last saved gesture. A trace can end before the browser records an error.
 
-| Build | Scene | Draws | Dimension writes | Paused writes |
-| --- | --- | ---: | ---: | ---: |
-| a8193b8 | Light | 12 | 24 | 2 |
-| a8193b8 | Dark | 12 | 24 | 2 |
-| Fixed | Light | 0 | 0 | 0 |
-| Fixed | Dark | 0 | 0 | 0 |
+For a suspected OS termination, compare the local incident time with iPhone Analytics Data. A matching JetsamEvent must identify the affected process and reason. An unrelated background exit does not establish the cause. Keep raw traces and device reports out of the public repository.
 
-Counts can vary with frame timing on the original. These measurements show renderer work. They cannot establish frame rate or perceived smoothness on a phone. The test also checks the computed vertical overscroll setting on the root element. Reproducing the iOS rubber-band effect requires an actual device.
-
-## Check on an iPhone
-
-Compare the two builds in the same browser in portrait with motion enabled. Start with the address bar visible. Slowly swipe up from the scenery between the introduction and Selected work, then reverse direction. Repeat with a flick and try the longer Work page. Watch a stationary detail such as the mountain ridge or leaf edges as the toolbar hides and returns.
-
-The text should follow the finger and coast normally. Flick past the homepage footer and check for a bright strip below it. The background should hold its crop without flashing, stretching or jumping, then resume motion about 150 ms after scrolling stops. Repeat in both themes. Verify that horizontal drags still shift perspective, Pause survives a swipe, and rotation fills the new viewport.
+Record physical-device results separately from emulation. For the [release that resolved the issue](https://github.com/JeremyHi/JeremyHi/actions/runs/52909329359), Chromium completed five zoom cycles at 402 × 682 CSS pixels with a 402 × 191 river canvas. WebKit emulation confirmed the mobile path on iPhone and iPad profiles. Neither measurement represents total device memory.
