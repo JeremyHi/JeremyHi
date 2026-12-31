@@ -52,7 +52,11 @@ let light:number[]=[],gpu:ReturnType<typeof renderer>|undefined
 let ready=false,lastKey=''
 let activeView:number[]=[],paused=false
 let frame=0,lastFrame=0,seconds=0,resumeAt=0
-const refreshZoom=zoomLayer(canvas,()=>{
+// Let the phone compositor magnify the existing frame. A second city pass,
+// multisample buffers and a canvas copy can exhaust memory during a pinch.
+const phoneViewport=phone?window.visualViewport:null
+const magnified=()=>(phoneViewport?.scale??1)>1.01
+const refreshZoom=phone?()=>{}:zoomLayer(canvas,()=>{
   const engine=gpu
   if(!engine||!ready||staticMode||canvas.hidden||viewer?.open)return
   return {view:activeView,paint:(crop,target)=>engine.detail(activeView,light,seconds,crop,target)}
@@ -83,7 +87,7 @@ const budget=frameBudget()
 // A settled viewer draws at the display's own density when it can keep up.
 let dense=true
 function stopped(){
-  return viewer?.open?viewer.paused:paused
+  return viewer?.open?viewer.paused:paused||magnified()
 }
 function toggleViewer(){
   if(viewer?.open&&!entered){protect();settled()}
@@ -160,11 +164,17 @@ let deferredSun=0
 function refreshSun(){
   clearTimeout(deferredSun)
   const wait=resumeAt-performance.now()
+  if(ready&&!staticMode&&magnified()){showTime(new Date());return}
   if(!staticMode&&viewer?.open&&viewer.paused)return
   if(ready&&!staticMode&&wait>0){
     deferredSun=window.setTimeout(refreshSun,Math.ceil(wait))
   }else if(!document.hidden)update()
 }
+// Preserve the user's water preference and resume only at normal scale.
+phoneViewport?.addEventListener('resize',()=>{
+  resumeAt=performance.now()+380
+  schedule()
+})
 window.addEventListener('scroll',()=>{if(!viewer?.open)resumeAt=performance.now()+380},{passive:true})
 
 function bindScene(){

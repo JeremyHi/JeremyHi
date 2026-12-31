@@ -11,7 +11,8 @@ try{
   const errors=[],requests=[]
   page.on('pageerror',e=>errors.push(e.message))
   page.on('request',r=>{if(/\/maps\/(detail|walls|windows)/.test(r.url()))requests.push(r.url())})
-  await page.setViewport({width:390,height:844,deviceScaleFactor:1,isMobile:true,hasTouch:true})
+  // Use a tablet-sized viewport for the detail pass. Phone zoom is covered in test-mobile-scroll.
+  await page.setViewport({width:900,height:844,deviceScaleFactor:1,isMobile:true,hasTouch:true})
   await setClock(page,'day')
   await page.goto(process.env.PREVIEW_URL||'http://127.0.0.1:4000/')
   await page.waitForSelector('#flight:not([hidden])')
@@ -30,7 +31,7 @@ try{
   assert.equal(requests.length,0)
   await pinch(2,2)
   await page.waitForFunction(()=>visualViewport.scale>3.85&&
-    document.querySelector('.skyline-detail')?.clientWidth<102)
+    document.querySelector('.skyline-detail')?.clientWidth<235)
   const before=await metrics()
   assert.ok(before[0]>=3.8*before[2]&&before[3]!==left)
   await client.send('Input.dispatchMouseEvent',{type:'mouseWheel',x:45,y:100,deltaX:45,deltaY:0})
