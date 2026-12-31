@@ -181,7 +181,9 @@ The adapted river textures, skyline renders and link preview artwork are CC BY-S
 
 ### Native skyline zoom
 
-The browser handles gestures. After 150 ms at rest, `src/zoom.ts` intersects the visual viewport with the skyline above the shoreline. The renderer reprojects the existing mesh and sky into a bounded crop. A noninteractive layer retains the new pixels while the usual water pass uses the original city texture. Where supported, zoomed edges use four-sample antialiasing in tiles. Temporary color and depth buffers use up to 12 MiB on phones or 24 MiB on desktop, released after each zoom render. There is no second WebGL context. The overlay is capped at 3 million pixels on phones and 12.6 million on larger screens.
+The browser handles gestures. On phones, native zoom magnifies the existing frame and pauses animation until normal scale returns. No detail canvas or zoom buffers are allocated.
+
+On desktop, after 150 ms at rest, `src/zoom.ts` intersects the visual viewport with the skyline above the shoreline. The renderer reprojects the existing mesh and sky into a bounded crop. A noninteractive layer retains the new pixels while the usual water pass uses the original city texture. Where supported, zoomed edges use four-sample antialiasing in tiles. Temporary color and depth buffers use up to 24 MiB, released after each zoom render. There is no second WebGL context. The overlay is capped at 3 million pixels in narrow windows and 12.6 million on larger screens.
 
 Zooming out, hiding the page, losing context or switching to reduced motion releases the layer. Data saving and reduced motion retain the still.
 

@@ -41,6 +41,26 @@ async function scrollScene(browser, base, scene) {
     assert.equal(await page.evaluate(()=>!!history.state?.riverRise||document.querySelector('#river-view').open),false)
   }
   await checkHidden()
+  // Cross the old 150 ms detail timer at each scale. Native zoom must
+  // work without a second canvas, GL draws or a new drawing buffer.
+  const client=await page.createCDPSession()
+  const scale=pageScaleFactor=>client.send('Emulation.setPageScaleFactor',{pageScaleFactor})
+  const buffer=()=>page.$eval('#flight',c=>[c.width,c.height,c.getContext('webgl2').isContextLost()])
+  const original=await buffer()
+  assert.equal(original[2],false)
+  await scale(2)
+  await page.waitForFunction(()=>visualViewport.scale>1.9)
+  const frozen=await page.evaluate(()=>window.draws)
+  for(const factor of [2,4,2,4]){
+    await scale(factor)
+    await page.waitForFunction(n=>Math.abs(visualViewport.scale-n)<.05,{},factor)
+    await new Promise(resolve=>setTimeout(resolve,300))
+    assert.equal(await page.$('.skyline-detail'),null)
+    assert.equal(await page.evaluate(()=>window.draws),frozen)
+    assert.deepEqual(await buffer(),original)
+  }
+  await scale(1)
+  await page.waitForFunction(n=>visualViewport.scale===1&&window.draws>n,{},frozen)
   const initial=await page.evaluate(()=>({targets:window.targets,sky:window.skySize}))
   assert.deepEqual(initial.sky,[2048,1200])
   assert.ok(initial.targets.length&&Math.max(...initial.targets)<=2400000)
