@@ -121,7 +121,7 @@ The tests may keep something hidden but never drop something visible, and they n
 
 ### Street traffic
 
-Cars are simulated, unlike the ferries, aircraft and trains. `src/cars.ts` drives up to 500 of them (340 on phones) along real lanes from `assets/scenes/streets.json`, on the streets in view only. A street out of sight sleeps with its cars in place and carries on when it returns. The model covers car following, signals, yielding and cornering limits. Numbers follow the New York hour. `src/car-pass.ts` draws them with headlights, brake lights and shadows. `scripts/scenes/test-cars.mjs` checks speeds, acceleration, gridlock and overlaps over two simulated minutes. The [modelling notes](docs/skyline-sources.md#street-traffic) list the sources and assumptions.
+Cars are simulated, unlike the ferries, aircraft and trains. `src/cars.ts` drives up to 500 of them (340 in narrow desktop windows) along real lanes from `assets/scenes/streets.json`, on the streets in view only. A street out of sight sleeps with its cars in place and carries on when it returns. The model covers car following, signals, yielding and cornering limits. Numbers follow the New York hour. `src/car-pass.ts` draws them with headlights, brake lights and shadows. `scripts/scenes/test-cars.mjs` checks speeds, acceleration, gridlock and overlaps over two simulated minutes. The [modelling notes](docs/skyline-sources.md#street-traffic) list the sources and assumptions.
 
 ### Live traffic on the homepage
 
@@ -182,7 +182,9 @@ The adapted river textures, skyline renders and link preview artwork are CC BY-S
 
 ### Native skyline zoom
 
-The browser handles gestures. On phones, native zoom magnifies the existing frame and pauses animation until normal scale returns. No detail canvas or zoom buffers are allocated.
+Phones and touch-first tablets use the day, blue-hour or night WebP from CSS. The homepage animates the river at 15 fps using a 2D canvas capped at 640 × 240 and a small source crop. No WebGL context, city meshes or live traffic are needed. Native zoom pauses the animation, as do scrolling, hidden tabs and the story dialog. Reduced motion and data saving keep the still. Fine-pointer laptops use the desktop renderer.
+
+For opt-in diagnostics, visit /diagnostics/ in a regular browser tab. Start a trace, reproduce the gesture and reopen the same page to export JSON. It records two-finger contact, viewport scale, canvas dimensions and the active renderer locally. A missing final event cannot identify the OS termination reason.
 
 On desktop, after 150 ms at rest, `src/zoom.ts` intersects the visual viewport with the skyline above the shoreline. The renderer reprojects the existing mesh and sky into a bounded crop. A noninteractive layer retains the new pixels while the usual water pass uses the original city texture. Where supported, zoomed edges use four-sample antialiasing in tiles. Temporary color and depth buffers use up to 24 MiB, released after each zoom render. There is no second WebGL context. The overlay is capped at 3 million pixels in narrow windows and 12.6 million on larger screens.
 

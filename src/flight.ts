@@ -15,6 +15,12 @@ import {prepareCity,preparePrograms,renderer} from './pier'
 import {openingProgress} from './skyline-progress'
 import {sceneStory} from './scene-story'
 
+import {mobileScene,phoneRiver} from './phone-river'
+
+if(mobileScene())phoneRiver()
+else desktopScene()
+
+function desktopScene(){
 const canvas=document.querySelector<HTMLCanvasElement>('#flight')!
 const glass=reflections(canvas)
 const clock=document.querySelector<HTMLTimeElement>('#ny-time')!
@@ -424,4 +430,5 @@ if(staticMode)sync()
 else {
   showTime(new Date())
   requestAnimationFrame(()=>requestAnimationFrame(sync))
+}
 }

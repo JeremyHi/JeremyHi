@@ -1,6 +1,6 @@
 import {setClock} from './scenes/pier-clock.mjs'
 import assert from 'node:assert/strict'
-import { countBatches, detectWebgl, isDirectRun, withSite } from './browser.mjs'
+import { isDirectRun, withSite } from './browser.mjs'
 
 async function scrollScene(browser, base, scene) {
   const phone={width:390,height:700,isMobile:true,hasTouch:true,deviceScaleFactor:3}
@@ -8,26 +8,20 @@ async function scrollScene(browser, base, scene) {
   const page=await context.newPage()
   await page.setViewport(phone)
   await setClock(page,scene)
-  await countBatches(page)
+  const downloads=[]
+  page.on('request',r=>{if(/\/(city|streets|clouds|materials)\.|pier-traffic|island-worker/.test(r.url()))downloads.push(r.url())})
   await page.evaluateOnNewDocument(()=>{
-    const proto=WebGL2RenderingContext.prototype
-    const draw=proto.drawArrays
     window.draws=0
-    proto.drawArrays=function(...args){
-      window.draws++
+    window.webgl=0
+    const proto=HTMLCanvasElement.prototype,get=proto.getContext
+    proto.getContext=function(type,...args){
+      if(type.includes('webgl'))window.webgl++
+      return get.call(this,type,...args)
+    }
+    const ctx=CanvasRenderingContext2D.prototype,draw=ctx.drawImage
+    ctx.drawImage=function(...args){
+      if(this.canvas.id==='flight')window.draws++
       return draw.apply(this,args)
-    }
-  })
-  await page.evaluateOnNewDocument(()=>{
-    const gl=WebGL2RenderingContext.prototype,storage=gl.texStorage2D,image=gl.texImage2D
-    window.targets=[]
-    gl.texStorage2D=function(target,levels,format,w,h){
-      if(levels>1)window.skySize=[w,h]
-      return storage.apply(this,arguments)
-    }
-    gl.texImage2D=function(...args){
-      if(args.length===9&&args[8]===null)window.targets.push(args[3]*args[4])
-      return image.apply(this,args)
     }
   })
   await page.goto(base+'/')
@@ -45,9 +39,10 @@ async function scrollScene(browser, base, scene) {
   // work without a second canvas, GL draws or a new drawing buffer.
   const client=await page.createCDPSession()
   const scale=pageScaleFactor=>client.send('Emulation.setPageScaleFactor',{pageScaleFactor})
-  const buffer=()=>page.$eval('#flight',c=>[c.width,c.height,c.getContext('webgl2').isContextLost()])
+  const buffer=()=>page.$eval('#flight',c=>[c.width,c.height,c.dataset.renderer])
   const original=await buffer()
-  assert.equal(original[2],false)
+  assert.equal(original[2],'river')
+  assert.ok(original[0]<=640&&original[1]<=240)
   await scale(2)
   await page.waitForFunction(()=>visualViewport.scale>1.9)
   const frozen=await page.evaluate(()=>window.draws)
@@ -61,9 +56,6 @@ async function scrollScene(browser, base, scene) {
   }
   await scale(1)
   await page.waitForFunction(n=>visualViewport.scale===1&&window.draws>n,{},frozen)
-  const initial=await page.evaluate(()=>({targets:window.targets,sky:window.skySize}))
-  assert.deepEqual(initial.sky,[2048,1200])
-  assert.ok(initial.targets.length&&Math.max(...initial.targets)<=2400000)
   const result=await page.evaluate(async()=>{
     const canvas=document.querySelector('#flight')
     const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve))
@@ -99,19 +91,21 @@ async function scrollScene(browser, base, scene) {
   // The full skyline can be taller than the visible area in landscape.
   await page.waitForFunction(()=>{
     const canvas=document.querySelector('#flight')
-    return canvas.clientWidth===700 && Math.abs(canvas.width/canvas.height-canvas.clientWidth/canvas.clientHeight)<.002
+    return canvas.clientWidth===700 && canvas.width===640 && canvas.height<=240 && !canvas.hidden
   })
   for(const [width,height] of [[844,390],[1024,768]]){
     await page.setViewport({...phone,width,height})
     await page.waitForFunction(w=>innerWidth===w,{},width)
     await checkHidden()
   }
+  assert.deepEqual(downloads,[])
+  assert.equal(await page.evaluate(()=>window.webgl),0)
   await context.close()
   return {scene,...result}
 }
 
 export async function testMobileScroll(browser,base) {
-  const results=await Promise.all(['day','night'].map(scene=>scrollScene(browser,base,scene)))
+  const results=await Promise.all(['day','blue','night'].map(scene=>scrollScene(browser,base,scene)))
   console.table(results)
   for(const row of results){
     assert.ok(row.peak>=50,'page must actually scroll')
@@ -122,11 +116,6 @@ export async function testMobileScroll(browser,base) {
 }
 
 export async function testMobile(browser,base) {
-  const webgl=await detectWebgl(browser)
-  if(!webgl){
-    console.log('SKIP: mobile WebGL scroll checks; WebGL2 unavailable')
-    return
-  }
   await testMobileScroll(browser,base)
   console.log('PASS: mobile toolbar scrolling and landscape resize')
 }

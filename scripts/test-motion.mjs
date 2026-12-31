@@ -21,7 +21,8 @@ export async function watchDraws(page){
 
 export async function fixedView(page,touch){
   assert.equal(await page.$('#motion,dialog[open],#explore-skyline,.scene-drag,.scene-slot button'),null)
-  await page.waitForFunction(()=>window.draws>0)
+  if(touch)await page.waitForFunction(()=>window.waves>0)
+  else await page.waitForFunction(()=>window.draws>0)
   await page.waitForSelector('.sky-load[hidden]')
   const {x,y,draws,gap,coverage,waterline}=await page.evaluate(async()=>{
     await document.fonts.ready
@@ -29,7 +30,7 @@ export async function fixedView(page,touch){
     const r=document.querySelector('.scene-slot').getBoundingClientRect()
     const work=document.querySelector('.featured').getBoundingClientRect()
     const canvas=document.querySelector('#flight').getBoundingClientRect()
-    const shore=Math.round(canvas.height*Number(getComputedStyle(document.documentElement).getPropertyValue('--shore-ratio')))
+    const shore=document.querySelector('#flight').dataset.renderer==='river'?0:Math.round(canvas.height*Number(getComputedStyle(document.documentElement).getPropertyValue('--shore-ratio')))
     const gap=work.top-canvas.top-shore
     return {x:r.x+r.width/2,y:r.y+r.height/2,draws:window.draws,gap,coverage:canvas.bottom-innerHeight,waterline:shore+canvas.top}
   })
@@ -74,7 +75,8 @@ export async function fixedView(page,touch){
     assert.ok(stable,'skyline moved')
   }
   assert.equal(await page.evaluate(()=>location.hash),'')
-  assert.equal(await page.evaluate(()=>document.querySelector('#flight').getContext('webgl2').getError()),0)
+  if(touch)assert.equal(draws,0)
+  else assert.equal(await page.evaluate(()=>document.querySelector('#flight').getContext('webgl2').getError()),0)
 }
 
 async function checkSelectedLight(page){
@@ -313,7 +315,19 @@ export async function testWorkMotion(browser,base,webgl=undefined) {
 
 async function openTouchPage(browser, base, mode) {
   const page=await browser.newPage()
-  await watchDraws(page)
+  await page.evaluateOnNewDocument(()=>{
+    window.waves=window.draws=0
+    const proto=CanvasRenderingContext2D.prototype,draw=proto.drawImage
+    proto.drawImage=function(...args){
+      if(this.canvas.id==='flight')window.waves++
+      return draw.apply(this,args)
+    }
+    const get=HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.getContext=function(type,...args){
+      if(type.includes('webgl'))window.draws++
+      return get.call(this,type,...args)
+    }
+  })
   await page.setViewport({width:390,height:844,isMobile:true,hasTouch:true,deviceScaleFactor:3})
   const reset=await setClock(page,mode)
   await page.goto(base+'/')
