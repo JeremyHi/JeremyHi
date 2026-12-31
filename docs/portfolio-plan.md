@@ -47,4 +47,4 @@ A centered introduction leaves both sides open to the camera. Replace the initia
 
 Run npm run dev locally. Check both scenes, mobile crops, pause, OS reduced motion, keyboard, copied links, redirects and readability of expanded projects. See [3D scene design and measurements](scene-review.md) for the current renderer, source assets and limitations.
 
-After explicit signoff, regenerate social previews if desired, run typecheck, build and browser tests, then review a branch PR. A master push triggers IONOS publication. Compare release.txt to the merged SHA and verify all routes. See [deployment and rollback](deployment.md).
+After explicit signoff, regenerate social previews if desired, run typecheck, build and browser tests, then review a branch PR. A main push triggers IONOS publication. Compare release.txt to the merged SHA and verify all routes. See [deployment and rollback](deployment.md).

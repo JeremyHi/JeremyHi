@@ -1,6 +1,6 @@
 # Pier 1 design rules
 
-This file locks the current visual identity of [jeremyhi.us](https://jeremyhi.us). Treat it as the source of truth for UI, layout, and CSS work. Tokens, breakpoints, fonts, and dimensions below were taken from `master` (`assets/css/style.css`, templates, and the Pier 1 renderer). If a later code change disagrees with this document, update both together.
+This file locks the current visual identity of [jeremyhi.us](https://jeremyhi.us). Treat it as the source of truth for UI, layout, and CSS work. Tokens, breakpoints, fonts, and dimensions below were taken from the default branch (`assets/css/style.css`, templates, and the Pier 1 renderer). If a later code change disagrees with this document, update both together.
 
 Do not restyle the site toward Apple HIG, Material, Fluent, Carbon, or any other system look. Apple HIG layout ideas appear only in the [review checklist](#review-checklist).
 
