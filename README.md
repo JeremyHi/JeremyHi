@@ -54,9 +54,9 @@ Browser tests exercise the built site, internal links, project share metadata, i
 
 ## Pull requests and deployment
 
-Use a topic branch from `master`. Open a draft PR against `master`; attach test results and before/after screenshots, record the PR head and actual CI checkout SHA, complete an independent diff audit, and review the result before approval. Validation CI builds the site with Rust and Vite, checks that the committed browser bundles match, and runs the browser suites in parallel jobs, including river-rise shards. It never deploys pull requests.
+Use a topic branch from `main`. Open a draft PR against `main`; attach test results and before/after screenshots, record the PR head and actual CI checkout SHA, complete an independent diff audit, and review the result before approval. Validation CI builds the site with Rust and Vite, checks that the committed browser bundles match, and runs the browser suites in parallel jobs, including river-rise shards. It never deploys pull requests.
 
-After validation, pushes to master automatically publish the tested _site to IONOS. See [deployment and rollback](docs/deployment.md) for configuration, verification and recovery.
+After validation, pushes to main automatically publish the tested _site to IONOS. See [deployment and rollback](docs/deployment.md) for configuration, verification and recovery.
 
 Site code is MIT licensed. The legacy fonts, logo and scale script preserve URLs from jekyll-theme-minimal 0.2.0. See [theme terms](docs/minimal-LICENSE.txt) and [Noto Sans license](docs/noto-LICENSE.txt).
 

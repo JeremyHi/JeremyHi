@@ -1,8 +1,8 @@
 # Agent instructions
 
-PersonalSite is for JeremyHi/JeremyHi and jeremyhi.us. Start every task in a new Git worktree on its own branch from the latest master, unless a different base is requested. Leave other worktrees and their changes untouched.
+PersonalSite is for JeremyHi/JeremyHi and jeremyhi.us. Start every task in a new Git worktree on its own branch from the latest origin/main, unless a different base is requested. Leave other worktrees and their changes untouched.
 
-Before every merge, fetch the latest origin/master and rebase the task branch onto it. Resolve conflicts in the task worktree, rerun validation on the rebased head and verify that the PR matches it. If published history changed, use an explicit force-with-lease against the verified old branch tip. Check master again immediately before merging. If it advanced, repeat the rebase and validation.
+Before every merge, fetch the latest origin/main and rebase the task branch onto it. Resolve conflicts in the task worktree, rerun validation on the rebased head and verify that the PR matches it. If published history changed, use an explicit force-with-lease against the verified old branch tip. Check main again immediately before merging. If it advanced, repeat the rebase and validation.
 
 This repository is Jeremy Hi’s Pier 1 portfolio. Follow the written design rules. Do not restyle the site by feel.
 
@@ -53,4 +53,4 @@ For any change that can affect appearance, run this loop until the screenshots p
 
 ## Other commands
 
-See [README.md](README.md) for generator, OG image, and deployment details. Pull requests target `master`. Validation CI builds and tests; it does not deploy pull requests. After merge, `master` publishes to IONOS.
+See [README.md](README.md) for generator, OG image, and deployment details. Pull requests target `main`. Validation CI builds and tests; it does not deploy pull requests. After merge, `main` publishes to IONOS.

@@ -1,6 +1,6 @@
 # Publishing jeremyhi.us
 
-The Validate site workflow type-checks with TypeScript 7.1, bundles with Vite, generates static files with the locked Rust build, and runs browser tests and bundle checks in parallel jobs. Homepage motion and the river-rise shards run as separate jobs so software-WebGL camera flights are not a single serial tail. PRs only validate. A push to master or manual run on current master sends the tested site archive to IONOS after every validation job succeeds. After publish, production skyline checks and share-link checks run together against the live site. Check the deploy job and compare https://jeremyhi.us/release.txt with the full commit SHA. Check /work/, project share pages, /socials/, /contact/, /crypto/, sitemap.xml and the www redirect.
+The Validate site workflow type-checks with TypeScript 7.1, bundles with Vite, generates static files with the locked Rust build, and runs browser tests and bundle checks in parallel jobs. Homepage motion and the river-rise shards run as separate jobs so software-WebGL camera flights are not a single serial tail. PRs only validate. A push to main or manual run on current main sends the tested site archive to IONOS after every validation job succeeds. After publish, production skyline checks and share-link checks run together against the live site. Check the deploy job and compare https://jeremyhi.us/release.txt with the full commit SHA. Check /work/, project share pages, /socials/, /contact/, /crypto/, sitemap.xml and the www redirect.
 
 CI ships committed social cards and icons. Regenerate them with `npm run og:generate` and commit the updated assets and [share gallery](share-previews.md) before merging. After deployment run `node scripts/check-share-links.mjs` from the tested build.
 
@@ -8,7 +8,7 @@ CI ships committed social cards and icons. Regenerate them with `npm run og:gene
 
 Administer with `ssh ionos` and `sudo -n`. Caddy serves /srv/jeremyhi.us/current on ports 80 and 443 and checks the origin on loopback port 8087. Keep both web ports open for automatic TLS renewal. Check `journalctl -u caddy` and disk space after changes. Apply deploy/Caddyfile to /etc/caddy/Caddyfile after validation and reload Caddy. Install deploy/publish.py as root-owned /usr/local/bin/publish-jeremyhi (0755, Python 3.14, curl). Server configuration changes require this separate admin step.
 
-The non-sudo site-deploy account owns /srv/jeremyhi.us and its staging and releases directories. Include it in SSH AllowUsers. Install its dedicated public key with the prefix `restrict,command="/usr/local/bin/publish-jeremyhi"` in authorized_keys. In the master-only GitHub production environment set IONOS_HOST to the VPS address, IONOS_KNOWN_HOSTS to the verified SSH host entry and IONOS_DEPLOY_KEY to the matching private key. Rotate by testing a second restricted key before removing the old one.
+The non-sudo site-deploy account owns /srv/jeremyhi.us and its staging and releases directories. Include it in SSH AllowUsers. Install its dedicated public key with the prefix `restrict,command="/usr/local/bin/publish-jeremyhi"` in authorized_keys. In the main-only GitHub production environment set IONOS_HOST to the VPS address, IONOS_KNOWN_HOSTS to the verified SSH host entry and IONOS_DEPLOY_KEY to the matching private key. Rotate by testing a second restricted key before removing the old one.
 
 ## Pier 1 traffic relay
 
@@ -44,13 +44,13 @@ The publisher switches the current symlink atomically and restores the prior rel
 ssh ionos "sudo -n -u site-deploy env SSH_ORIGINAL_COMMAND='rollback SHA' /usr/local/bin/publish-jeremyhi"
 ```
 
-Verify release.txt, then revert the regression on master before the next deployment.
+Verify release.txt, then revert the regression on main before the next deployment.
 
 ## DNS and legacy links
 
 Namecheap serves the apex A record at `74.208.200.90` and the `www` CNAME at `jeremyhi.us`. Keep the mail and verification records intact. Caddy handles HTTPS and redirects www to the apex. Use the VPS releases above for rollback. Pointing DNS back to GitHub would no longer serve a copy of the site.
 
-GitHub controls `jeremyhi.github.io`. Keep Pages enabled with the root of [pages-redirect](https://github.com/JeremyHi/JeremyHi/tree/pages-redirect) as its source, the custom domain `jeremyhi.us`, and HTTPS enforced. That branch contains only CNAME, .nojekyll and two fallback HTML documents. Keep it independent of master. GitHub issues the HTTP 301 before serving files, including for paths absent from that branch.
+GitHub controls `jeremyhi.github.io`. Keep Pages enabled with the root of [pages-redirect](https://github.com/JeremyHi/JeremyHi/tree/pages-redirect) as its source, the custom domain `jeremyhi.us`, and HTTPS enforced. That branch contains only CNAME, .nojekyll and two fallback HTML documents. Keep it independent of main. GitHub issues the HTTP 301 before serving files, including for paths absent from that branch.
 
 After changing hosting settings, check the response without following redirects.
 
