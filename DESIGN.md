@@ -14,7 +14,7 @@ Core principles:
 - **Keep the waterline.** Foreground content is placed around `--shore-ratio` / `--waterline`. Selected work sits on the river; the hero sits in the sky.
 - **Quiet chrome.** Hairline rules, custom line icons, and glass panels. No generic card kits, icon fonts, or stock component libraries.
 - **Readable over photography.** Hero and selected-work type use contrast, text-shadow, and dark scrims so links stay readable as they cross lighter sky.
-- **Progressive enhancement.** HTML and CSS work without JavaScript. The daylight still is the no-JS fallback. Reduced motion, data saving, and missing WebGL 2 keep a time-matched still.
+- **Progressive enhancement.** HTML and CSS work without JavaScript. The daylight still is the no-JS fallback. Reduced motion and data saving keep a time-matched still. Desktop browsers without WebGL 2 use the same fallback.
 - **Existing rhythm.** Spacing uses the current `clamp()`, viewport units, and mixed pixel values. Do not rebuild the layout on a 4px grid.
 
 Reference stills: [cloud-handoff.md](docs/cloud-handoff.md#current-review) and `docs/preview/`.
@@ -142,7 +142,7 @@ Work uses a two-column `.work-grid` with `gap: 24px`. Independent products occup
 | `max-width: 540px` | Phone stills, narrower `--still-width`, tighter skyline-story panorama |
 | `width > 760px` | Desktop Work product column (`grid-area: 1 / 2 / span 2`) |
 
-`760px` is the layout and renderer split (`src/pier.ts` and `src/flight.ts` use it to size shadow maps, traffic and render targets). Review at ~768px as a tablet stand-in, and also check `760px` and `761px` when changing that split.
+`src/phone-river.ts` selects the mobile path by device and input capabilities. `760px` is the layout breakpoint and a desktop WebGL sizing threshold (`src/pier.ts` and `src/flight.ts` use it to size shadow maps, traffic and render targets). Review at ~768px as a tablet stand-in, and also check `760px` and `761px` when changing that split.
 
 ### Height breakpoints
 
@@ -165,7 +165,7 @@ These variables keep the still, the WebGL canvas, the river gradient, and Select
 - `--scene-space` — homepage spacer: `max(280px, calc(var(--waterline) - 217px))`; at `max-width: 760px`, `max(220px, calc(var(--waterline) - 199px))`.
 - `.scene-slot` — `flex: 1 0 var(--scene-space)` on the home page; Work uses `--work-gap: clamp(64px, 15svh, 160px)` (`clamp(38px, 11svh, 104px)` on small screens).
 
-Fallback stills are baked with the shoreline halfway down the image (`scripts/scenes/pier-stills.mjs`). Canvas and stills use `100lvh` so mobile browser chrome does not crop the horizon. Motion tests require at least `55px` between the towers and Selected work.
+Fallback stills are baked with the shoreline halfway down the image (`scripts/scenes/pier-stills.mjs`). The desktop canvas and CSS stills use `100lvh` so mobile browser chrome does not crop the horizon. Motion tests require at least `55px` between the towers and Selected work.
 
 Do not change `--shore-ratio`, still crop, or canvas sizing without rechecking day, blue hour, and night on desktop and phone.
 
@@ -173,9 +173,9 @@ Do not change `--shore-ratio`, still crop, or canvas sizing without rechecking d
 
 **Home.** Centered hero, open skyline, then Selected work over the river: Mural Pay, Propheseer, Gemini. Each featured row uses the matching custom line icon from `_includes/project-icon.html`. Footer holds Pause water (when the live scene is ready), Socials, and Crypto addresses. The homepage scene note opens “Behind the skyline”. When live rendering is available on a desktop viewport (at least 761px with a fine primary pointer and hover, or keyboard-only access), place “Explore the Skyline” directly under the [NYC clock](docs/preview/skyline-clock-1440-day.jpg) in the upper right. The two lines share one touch target.
 
-**Mobile skyline.** Phones and touch-first tablets use the same time-matched Pier 1 stills as the fallback. The homepage animates only the water below the CSS waterline with a 2D canvas capped at 640 × 240. Preserve native zoom. Desktop and fine-pointer laptops retain WebGL.
+**Mobile skyline.** Phones and touch-first tablets use the same time-matched Pier 1 stills as the fallback. The homepage animates only the water below the CSS waterline with a 2D canvas capped at 640 × 240. Preserve native zoom. Desktop and fine-pointer laptops retain WebGL. See the [physical iPhone confirmation and regression checks](docs/mobile-scroll.md).
 
-**Skyline viewer.** Keep the NYC clock and homepage skyline on phones, with the viewer disabled. Close the viewer when the viewport or pointer no longer qualifies. Open at Pier 1 and wait for a selection. Keep every destination, zoom, Pause and Close reachable above mobile browser controls. The destinations are Pier 1, River rise, Pier 11, Manhattan Bridge, Wall Street, Seaport, Overlook and Free roam. On narrow screens they share one row that scrolls sideways, fades where more follow and centres the selection. Underline the selected destination. In the bridge view, show the MTA estimate or availability above the controls.
+**Skyline viewer.** Keep the NYC clock and homepage skyline on phones, with the viewer disabled. Close the viewer when the viewport or pointer no longer qualifies. Open at Pier 1 and wait for a selection. Keep every destination, zoom, Pause and Close reachable within the available viewport. The destinations are Pier 1, River rise, Pier 11, Manhattan Bridge, Wall Street, Seaport, Overlook and Free roam. On narrow screens they share one row that scrolls sideways, fades where more follow and centres the selection. Underline the selected destination. In the bridge view, show the MTA estimate or availability above the controls.
 
 Free roam adds a round movement pad and one line of guidance at the lower right. Show the pad only in Free roam. Every drag, pinch or double-tap needs a button that does the same job, at least 44px in size. The camera must never enter a building.
 
@@ -208,7 +208,7 @@ Keep these behaviors intact:
   - `.reflections` are hidden
 - Reflections also require `forced-colors: none` and `(not (prefers-reduced-transparency: reduce))`.
 - **No JavaScript / blocked modules.** Daylight still, native disclosures, and the `<details>` skyline story remain usable. Do not hide content behind a script gate.
-- **`prefers-reduced-motion`, data saving, or no WebGL 2.** Still image for the current phase. JavaScript-disabled browsers keep the daylight still.
+- **`prefers-reduced-motion`, data saving, or unavailable desktop WebGL 2.** Still image for the current phase. JavaScript-disabled browsers keep the daylight still.
 
 `src/reflections.ts` uses the same quiet query: reduced motion, forced colors, or reduced transparency.
 

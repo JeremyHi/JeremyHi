@@ -64,6 +64,8 @@ Site code is MIT licensed. The legacy fonts, logo and scale script preserve URLs
 
 Open the local preview at `/`. The portfolio camera stays fixed until a visitor selects a destination in the skyline viewer. A small inline build of `src/opening.ts` uses the renderer’s solar clock before CSS selects a still. Without JavaScript the daylight still remains available. Every 15 seconds while the page is visible, SunCalc evaluates the solar position at Pier 1 from the current UTC instant. The clock uses `America/New_York`, including daylight saving time. Saved appearance preferences and URL parameters have no effect. The test clock in `scripts/scenes/pier-clock.mjs` supplies UTC instants to Puppeteer and stays out of the site bundle.
 
+For phones and touch-first tablets, see the [mobile rendering decision and iPhone regression checks](docs/mobile-scroll.md). The following rendering and loading details apply to the desktop WebGL scene.
+
 - **City model.** `assets/scenes/city.json` holds Manhattan only: 1,143 building shells (966 original and 177 additional footprints), the ground, piers, the elevated FDR Drive and inventoried trees. `scripts/scenes/city_model.py` bakes it offline from public data. `src/shells.ts` turns the shells into walls and roofs, `src/waterfront.ts` builds the ground, and `src/city.ts` adds hand-modelled landmarks including 55 Water Street, One World Trade Center, 8 Spruce Street, Pier 11 and the Brooklyn Bridge. `src/mesh.ts` packs the result into 32 bytes per vertex. See [sources and modelling notes](docs/skyline-sources.md) and the [district pilot](docs/district.md) for coverage, streamed storefronts and regeneration.
 - **Rendering.** `src/pier.ts` runs the passes. `src/harbor.ts` holds the sky, building and river shaders. `src/facade.ts` draws windows, rooms, frames and wall finishes from measured bays and storeys, so they stay sharp at any zoom. Glass reflects the actual neighbouring buildings. Two shadow maps follow the sun: one covers the city, a finer one covers the blocks nearest the camera.
 - **Only what is in view.** `src/visibility.ts` sorts the city into map tiles and decides, for each camera, which ones to draw. See [visibility](#visibility).
@@ -74,11 +76,11 @@ Open the local preview at `/`. The portfolio camera stays fixed until a visitor 
 
 See the [main island preview](docs/island.md) for the neighborhood stops, 640 m cells, data sources and limitations.
 
-Open **Explore the Skyline** under the NYC clock on the homepage. The native dialog opens at **Pier 1** with the camera still.
+On eligible desktops, open **Explore the Skyline** under the NYC clock on the homepage. The native dialog opens at **Pier 1** with the camera still.
 
 **Free roam** hands over the camera from wherever it is. So does dragging the scene or pressing a movement key.
 
-| | Desktop | Touch |
+| | Mouse and keyboard | Touch input on an eligible desktop |
 | --- | --- | --- |
 | Look | Drag, or click a point to face it | Drag, or tap a point to face it |
 | Move | WASD or arrow keys, wheel for forward and back | Hold the on-screen arrows, or use two fingers |
