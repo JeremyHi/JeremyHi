@@ -1,0 +1,309 @@
+{
+  "version": 1,
+  "repository": "JeremyHi/JeremyHi",
+  "description": "Risk-tiered agent PR review policy for jeremyhi.us. Always load this file from the base branch (main), never from the PR head. mode=shadow means decisions are logged only; nothing is approved.",
+  "mode": "shadow",
+  "base_branch": "main",
+  "policy_path": ".github/agent-review-policy.json",
+  "load_policy_from": "base_branch",
+  "tier_order": [
+    "T0",
+    "T1",
+    "T2",
+    "T3"
+  ],
+  "auto_approve_eligible_tiers": [
+    "T0",
+    "T1"
+  ],
+  "tiers": {
+    "T0": {
+      "label": "Trivial",
+      "approval": "Approver App alone, only after shadow mode graduates",
+      "rules": [
+        {
+          "id": "t0-docs-markdown",
+          "pattern": "docs/**/*.md"
+        },
+        {
+          "id": "t0-docs-root-markdown",
+          "pattern": "docs/*.md"
+        },
+        {
+          "id": "t0-docs-license-text",
+          "pattern": "docs/*LICENSE.txt"
+        },
+        {
+          "id": "t0-readme",
+          "pattern": "README.md"
+        },
+        {
+          "id": "t0-license",
+          "pattern": "LICENSE"
+        },
+        {
+          "id": "t0-plan-notes",
+          "pattern": "CONTACT-AND-OG-PLAN.md"
+        },
+        {
+          "id": "t0-og-mockup-notes",
+          "pattern": "og-mockups/*.md"
+        }
+      ]
+    },
+    "T1": {
+      "label": "Low risk",
+      "approval": "Approver App alone, only after shadow mode graduates, and only when the reviewer confirms no assertion or guard was weakened",
+      "rules": [
+        {
+          "id": "t1-script-tests",
+          "pattern": "scripts/test-*.mjs"
+        },
+        {
+          "id": "t1-scene-tests",
+          "pattern": "scripts/scenes/test-*.mjs"
+        },
+        {
+          "id": "t1-benchmark-helpers",
+          "pattern": "scripts/benchmark/**"
+        }
+      ]
+    },
+    "T2": {
+      "label": "Normal site code",
+      "approval": "Approver App plus one human, or human-only until calibrated",
+      "rules": [
+        {
+          "id": "t2-typescript-scenes",
+          "pattern": "src/**"
+        },
+        {
+          "id": "t2-styles",
+          "pattern": "assets/css/**"
+        },
+        {
+          "id": "t2-committed-bundles",
+          "pattern": "assets/js/**"
+        },
+        {
+          "id": "t2-scene-assets",
+          "pattern": "assets/scenes/**"
+        },
+        {
+          "id": "t2-images-fonts-icons",
+          "pattern": "assets/img/**"
+        },
+        {
+          "id": "t2-fonts",
+          "pattern": "assets/fonts/**"
+        },
+        {
+          "id": "t2-favicons",
+          "pattern": "assets/favicon/**"
+        },
+        {
+          "id": "t2-og-images",
+          "pattern": "assets/og/**"
+        },
+        {
+          "id": "t2-root-favicon",
+          "pattern": "favicon.ico"
+        },
+        {
+          "id": "t2-manifest",
+          "pattern": "site.webmanifest"
+        },
+        {
+          "id": "t2-pages",
+          "pattern": "*.html"
+        },
+        {
+          "id": "t2-layouts",
+          "pattern": "_layouts/**"
+        },
+        {
+          "id": "t2-includes",
+          "pattern": "_includes/**"
+        },
+        {
+          "id": "t2-project-data",
+          "pattern": "_data/**"
+        },
+        {
+          "id": "t2-metadata",
+          "pattern": "_metadata/**"
+        },
+        {
+          "id": "t2-design-rules",
+          "pattern": "DESIGN.md"
+        },
+        {
+          "id": "t2-docs-review-pages",
+          "pattern": "docs/**/*.html"
+        },
+        {
+          "id": "t2-docs-images",
+          "pattern": "docs/**/*.jpg"
+        },
+        {
+          "id": "t2-build-and-review-scripts",
+          "pattern": "scripts/**"
+        },
+        {
+          "id": "t2-gitignore",
+          "pattern": ".gitignore"
+        }
+      ]
+    },
+    "T3": {
+      "label": "High risk, always human",
+      "approval": "Human code owner required; agent approval never sufficient",
+      "rules": [
+        {
+          "id": "t3-github-config",
+          "pattern": ".github/**"
+        },
+        {
+          "id": "t3-policy-file",
+          "pattern": ".github/agent-review-policy.json"
+        },
+        {
+          "id": "t3-deploy",
+          "pattern": "deploy/**"
+        },
+        {
+          "id": "t3-rust-generator",
+          "pattern": "_generator/**"
+        },
+        {
+          "id": "t3-rust-dir-if-added",
+          "pattern": "rust/**"
+        },
+        {
+          "id": "t3-package-json",
+          "pattern": "package.json"
+        },
+        {
+          "id": "t3-package-lock",
+          "pattern": "package-lock.json"
+        },
+        {
+          "id": "t3-cargo-manifests",
+          "pattern": "**/Cargo.toml"
+        },
+        {
+          "id": "t3-cargo-locks",
+          "pattern": "**/Cargo.lock"
+        },
+        {
+          "id": "t3-node-version",
+          "pattern": ".node-version"
+        },
+        {
+          "id": "t3-typescript-config",
+          "pattern": "tsconfig.json"
+        },
+        {
+          "id": "t3-vite-config",
+          "pattern": "vite.config.js"
+        },
+        {
+          "id": "t3-jekyll-config",
+          "pattern": "_config.yml"
+        },
+        {
+          "id": "t3-agent-instructions",
+          "pattern": "AGENTS.md"
+        },
+        {
+          "id": "t3-agent-instructions-claude",
+          "pattern": "CLAUDE.md"
+        },
+        {
+          "id": "t3-agent-configs",
+          "pattern": "**/.cursor/**"
+        },
+        {
+          "id": "t3-agent-skills",
+          "pattern": "**/.agents/**"
+        },
+        {
+          "id": "t3-codeowners",
+          "pattern": "**/CODEOWNERS"
+        },
+        {
+          "id": "t3-agent-review-evaluator",
+          "pattern": "scripts/agent-review/**"
+        }
+      ]
+    }
+  },
+  "unmapped": {
+    "default_tier": "T2",
+    "escalate": true,
+    "note": "Any changed path that matches no rule is treated as at least T2 and escalated to a human."
+  },
+  "required_checks": {
+    "workflow": ".github/workflows/ci.yml",
+    "workflow_name": "Validate site",
+    "note": "Job check-run names observed on main (78c879a). deploy and verify-production run only on pushes to the default branch, not on pull requests, so they are not PR gates. Classic branch protection on main is currently off, so these are the PR validation jobs rather than GitHub-enforced required contexts.",
+    "pull_request": [
+      "build",
+      "test-pages",
+      "test-motion",
+      "test-river (rise)",
+      "test-river (landing)",
+      "test-river (return)",
+      "test-river (rail)",
+      "test-river (history)",
+      "test-river (resilience)",
+      "test-river (roam)",
+      "test-river (home)",
+      "test-work-motion",
+      "test-mobile",
+      "test-touch",
+      "test-touch-day",
+      "build-and-preview"
+    ],
+    "post_merge_only": [
+      "deploy",
+      "verify-production"
+    ],
+    "passing_conclusions": [
+      "success"
+    ]
+  },
+  "limits": {
+    "max_files_changed": 25,
+    "max_lines_changed": 400
+  },
+  "reviewer": {
+    "min_confidence": 0.8,
+    "blocking_severities": [
+      "blocking",
+      "high",
+      "critical"
+    ]
+  },
+  "hard_escalations": [
+    "policy_missing_or_invalid",
+    "policy_not_loaded_from_base_branch",
+    "required_check_failed",
+    "required_check_missing",
+    "required_check_skipped",
+    "required_check_not_successful",
+    "protected_path_t3",
+    "unmapped_path",
+    "oversized_diff",
+    "diff_size_unknown",
+    "fork_pr",
+    "untrusted_author",
+    "reviewer_blocking_finding",
+    "reviewer_low_confidence",
+    "reviewer_incomplete",
+    "reviewer_disagreement",
+    "suspected_prompt_injection",
+    "stale_approval_new_commits",
+    "no_changed_files"
+  ]
+}
