@@ -1,0 +1,80 @@
+name: Agent policy shadow
+
+# Observe-only. This workflow never approves, comments, or blocks Validate site.
+# It runs on pull_request, never pull_request_target, so it has no access to
+# repository secrets and runs with the pull request's own read-only token.
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-policy-shadow-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  shadow-decision:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .node-version
+
+      - name: Compute shadow policy decision
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          THIS_REPO: ${{ github.repository }}
+          AUTHOR_ASSOCIATION: ${{ github.event.pull_request.author_association }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin "$BASE_REF"
+
+          # The policy is always read from the base branch, never from the PR head,
+          # so a PR cannot loosen the rules that judge it.
+          policy_args=(--base-ref "origin/$BASE_REF")
+          bootstrap_note=""
+          if ! git cat-file -e "origin/$BASE_REF:.github/agent-review-policy.json" 2>/dev/null; then
+            # Initial PR only: the policy does not exist on the base branch yet.
+            # Fall back to the PR's copy for observation, and mark it as a fallback
+            # so the decision is forced to require a human.
+            policy_args=(--policy-file .github/agent-review-policy.json --policy-fallback)
+            bootstrap_note="Policy is not on \`$BASE_REF\` yet. Used the pull request copy for this bootstrap run; the decision is forced to require a human."
+          fi
+
+          is_fork=false
+          if [ "$HEAD_REPO" != "$THIS_REPO" ]; then is_fork=true; fi
+
+          author_trusted=false
+          case "$AUTHOR_ASSOCIATION" in
+            OWNER|MEMBER|COLLABORATOR) author_trusted=true ;;
+          esac
+
+          # This job has contents: read only and usually starts before Validate site
+          # finishes, so CI results are normally unavailable here. Missing results
+          # fail closed (required_check_missing). The hosted reviewer service, which
+          # runs after CI completes, supplies --checks-json with the real results.
+          node scripts/agent-review/evaluate-policy.mjs "${policy_args[@]}" \
+            --diff-base "origin/$BASE_REF" \
+            --is-fork "$is_fork" \
+            --author-trusted "$author_trusted" > shadow-decision.json
+
+          {
+            echo "## Agent policy shadow decision"
+            echo
+            echo "Observe-only. Nothing was approved, and this check does not gate merging."
+            echo
+            if [ -n "$bootstrap_note" ]; then echo "> $bootstrap_note"; echo; fi
+            echo '~~~json'
+            cat shadow-decision.json
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
