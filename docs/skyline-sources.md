@@ -9,7 +9,8 @@ What the Pier 1 model is built from, which published practice it follows, and wh
 | Building shapes and heights | [NYC 3-D Building Model](https://data.cityofnewyork.us/d/tnru-abg2), community districts 1 and 3 | Most of the 966 buildings, with setbacks and roof forms |
 | Remaining buildings | [NYC Building Footprints](https://data.cityofnewyork.us/d/5zhs-2jue) and [OpenStreetMap](https://www.openstreetmap.org/copyright) building parts | The rest, mostly newer towers |
 | Streets, piers, parks, elevated decks | NYC planimetric database on [NYC Open Data](https://opendata.cityofnewyork.us/) | Ground, quays, the FDR Drive viaduct |
-| Trees | NYC Forestry Tree Points | 1,313 trees, sized by trunk diameter |
+| Trees | NYC Forestry Tree Points | About 2,000 downtown trees, sized by trunk diameter and classed by species |
+| Green roofs | NYC OTI Buildings with Green Roofs, joined by BIN | Low planting beds on matched downtown roofs |
 | Lanes, turns, signals, speed limits | OpenStreetMap, checked against the [NYC Street Centerline](https://data.cityofnewyork.us/d/inkn-q76z) | Car traffic and road markings |
 
 One-way directions agree with the city centreline on 829 of 833 compared segments. The city file still lists 25 mph downtown. The model uses OpenStreetMap's limits because the [20 mph zone south of Canal Street](https://tribecacitizen.com/2026/06/17/icymi-the-speed-limit-is-now-20-mph/) has since taken effect. OpenStreetMap's height for 30 Hudson Street is wrong, so the bake uses the [published height](https://en.wikipedia.org/wiki/List_of_tallest_buildings_in_Jersey_City).
@@ -54,6 +55,8 @@ Dragging, pinching and double-tapping all have buttons that do the same job, as 
 
 - Façades follow the building's era, material and known landmarks. Window counts, ground-floor shops and interiors are not copies of the real ones.
 - The ground is flat. Real streets rise about 10 metres inland, so ramps and bridge approaches are simplified.
-- Boats, trees and cars are generic models.
+- Boats and cars are generic models. Downtown trees use Forestry positions and a compact species class; crowns are representative silhouettes, not scanned canopies.
+- Green-roof beds follow the 2018 TNC/DEP building list. The source marks that a roof is planted; bed size and planting are restrained estimates, and a listed height well below the tower top is treated as a setback.
+- Brooklyn Bridge Park is run outside NYC Parks Forestry, which holds one tree there. The downtown model is Manhattan only and the Brooklyn bank is open water, so that park is not filled with illustrative trees.
 - Only Manhattan is modelled. Brooklyn, Governors Island and New Jersey are open water, and both bridges end in their Brooklyn anchorages.
 - Only NYC Ferry publishes live boat positions. The Staten Island Ferry and private boats are missing.

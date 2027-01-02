@@ -122,7 +122,10 @@ for(let i=6;i<landmarks.length;i+=stride*3)counts.set(landmarks[i],(counts.get(l
 assert.ok(counts.get(17)>1000,'missing soffits')
 assert.ok(counts.get(44)>40000,'missing inventoried trees')
 for(const kind of [22,23,24,25,26,27,28,32,43,45,46,47,49])assert.ok(counts.get(kind)>1,'missing waterfront kind '+kind)
-assert.ok(ground.bents.length>80&&ground.trees.length>1200&&ground.shore>200)
+assert.ok(ground.bents.length>80&&ground.trees.length>1700&&ground.shore>200)
+assert.ok(ground.trees.every(t=>t.length===4&&t[3]>=0&&t[3]<=5),'tree species class')
+assert.ok((ground.greenRoofs||[]).length>=40,'missing BIN-matched green roofs')
+assert.ok((ground.greenRoofs||[]).every(([bin])=>shells.some(s=>s[0]===bin)),'green roof BIN')
 
 // Both suspension bridges follow the city's surveyed outlines.
 assert.equal(railHeight(224),railHeight(-224))
