@@ -156,6 +156,7 @@ The bakes run offline and their output is committed. Use Python 3 with `shapely=
 python scripts/scenes/city_model.py path/to/downloads
 python scripts/scenes/streets.py osm-roads.json cscl.json jersey.json coast.json
 node --experimental-strip-types scripts/scenes/manhattan.mjs
+python scripts/scenes/flora.py path/to/downloads
 node --experimental-strip-types scripts/scenes/bake-sky.mjs
 ```
 

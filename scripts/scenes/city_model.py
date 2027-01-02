@@ -10,6 +10,13 @@ DATA_DIR holds saved responses. Nothing here runs in the browser or in CI.
   forestry (.json)
       NYC Open Data 5zhs-2jue, 64uk-42ks, gpmc-yuvp, i36f-5ih7, y6ja-fw4f,
       pjs3-c3z5, 6hbv-tek4, r9cu-9r7b and hn5i-inap around the scene
+  parks-properties.json (optional)
+      NYC Parks Properties enfh-gkve, used to keep inventoried trees in
+      The Battery, City Hall Park, Columbus Park, Washington Market Park,
+      Bowling Green, Battery Park City and Duane Park
+  green-roofs.json (optional)
+      NYC OTI NYC_Buildings_with_Green_Roofs FeatureServer, joined by BIN.
+      HEIGHTROOF is feet; Asset_Area is square feet.
   osm.json
       Overpass `out tags geom` for building and building:part. (c) OpenStreetMap
       contributors, ODbL. Used for towers finished after the 2014 survey.
@@ -384,6 +391,120 @@ def metres(value):
     return float(match[1])*(.3048 if match[2] else 1) if match else None
 
 
+# Species class stored as the fourth tree field. Crowns in waterfront.ts
+# follow these silhouettes: 0 broadleaf/planetree, 1 honeylocust, 2 conifer,
+# 3 ginkgo, 4 oak, 5 pear/zelkova.
+MAJOR_PARKS = {
+    'The Battery', 'City Hall Park', 'Columbus Park', 'Washington Market Park',
+    'Bowling Green', 'Battery Park City', 'Duane Park',
+}
+
+
+def species_class(name):
+    s = (name or '').lower()
+    if any(k in s for k in ('pinus', 'juniper', 'picea', 'thuja', 'taxus', 'cedrus', 'abies')):
+        return 2
+    if 'ginkgo' in s:
+        return 3
+    if 'gleditsia' in s:
+        return 1
+    if 'quercus' in s:
+        return 4
+    if 'pyrus' in s or 'zelkova' in s:
+        return 5
+    return 0
+
+
+def park_polygons(rows):
+    """Named downtown park outlines in local metres, Manhattan only."""
+    areas = []
+    for row in rows or []:
+        name = row.get('signname') or ''
+        if name not in MAJOR_PARKS:
+            continue
+        if name == 'Columbus Park' and row.get('borough') not in (None, 'M', 'Manhattan'):
+            continue
+        geom = row.get('multipolygon')
+        if not geom:
+            continue
+        areas.append(shape(geom))
+    return union_all(areas) if areas else None
+
+
+def green_roof_rows(raw):
+    if isinstance(raw, dict) and 'features' in raw:
+        return [f.get('attributes') or f for f in raw['features']]
+    return list(raw or [])
+
+
+def join_green_roofs(rows, shells):
+    """Match OTI green-roof buildings to baked shells by BIN.
+
+    HEIGHTROOF is feet above grade. When that height sits well below the
+    shell roof the planting belongs on a setback, so the stored roof is
+    the converted survey height rather than the tower top.
+    """
+    roofs = {int(s[0]): s[3] for s in shells}
+    joined = {}
+    for row in green_roof_rows(rows):
+        try:
+            bin_id = int(row.get('BIN') or 0)
+        except (TypeError, ValueError):
+            continue
+        if bin_id not in roofs:
+            continue
+        height_ft = float(row.get('HEIGHTROOF') or 0)
+        planted = round(height_ft*FOOT*10) if height_ft else roofs[bin_id]
+        # Prefer the surveyed shell roof when the two measures agree.
+        if abs(planted-roofs[bin_id]) <= 80:
+            planted = roofs[bin_id]
+        area = float(row.get('Asset_Area') or 0)
+        area_class = 0 if area < 1500 else 1 if area < 5000 else 2
+        prev = joined.get(bin_id)
+        if not prev or area_class > prev[1]:
+            joined[bin_id] = [bin_id, area_class, planted]
+    return [joined[k] for k in sorted(joined)]
+
+
+def select_trees(rows, river, near, parks=None, limit=2000):
+    """Keep Forestry points, preferring shorefront and major downtown parks."""
+    trees = []
+    for r in rows:
+        if r.get('tpstructure') != 'Full' or r.get('tpcondition') in ('Dead', 'Critical'):
+            continue
+        lon, lat = map(float, re.findall(r'-?[\d.]+', r.get('geometry') or '')[:2] or (0, 0))
+        if not lon:
+            loc = r.get('location') or {}
+            coords = loc.get('coordinates') if isinstance(loc, dict) else None
+            if not coords:
+                continue
+            lon, lat = map(float, coords[:2])
+        x, z = local(lon, lat)
+        dbh = float(r.get('dbh') or 0)
+        if not 3 <= dbh < 60 or not near.contains(Point(x, z)):
+            continue
+        away = river.distance(Point(x, z))
+        park = bool(parks and parks.contains(Point(x, z)))
+        trees.append([round(x*10), round(z*10), round(dbh), species_class(r.get('genusspecies', '')),
+                      round(away), park, dbh])
+    shore = sorted((t for t in trees if t[4] < 110), key=lambda t: t[4])[:480]
+    taken = {(t[0], t[1]) for t in shore}
+    parks_kept = [t for t in trees if t[5] and (t[0], t[1]) not in taken]
+    taken.update((t[0], t[1]) for t in parks_kept)
+    front = [t for t in trees if t[4] < 150 and (t[0], t[1]) not in taken]
+    taken.update((t[0], t[1]) for t in front)
+    rest = sorted((t for t in trees if (t[0], t[1]) not in taken and (
+        t[4] < 520 and t[6] > 9 or t[0] > -2500 and t[1] < 3300 and t[6] > 15 or t[6] > 19
+    )), key=lambda t: -t[6]*(3 if t[4] < 420 else 1))
+    kept = shore+parks_kept+front
+    if len(kept) < limit:
+        kept += rest[:limit-len(kept)]
+    else:
+        kept = kept[:limit]
+        shore = [t for t in kept if t[4] < 110]
+    return [t[:4] for t in kept], len(shore)
+
+
 def main():
     model = surveyed()
     footprints = {int(r['bin']): r for r in load('footprints') if r.get('bin', '').isdigit()}
@@ -530,30 +651,21 @@ def main():
             if line.length > 5:
                 m = line.interpolate(.5, normalized=True)
                 bents.append([round(m.x*10), round(m.y*10), round(line.length*10), round(math.atan2(dz, dx)*1000)])
-    trees = []
     river = LineString([(-1150, -20), (-880, 140), (-452, 520), (-214, 690), (-71, 780), (252, 840), (900, 930)])
-    for r in load('forestry'):
-        if r.get('tpstructure') != 'Full' or r.get('tpcondition') in ('Dead', 'Critical'):
-            continue
-        lon, lat = map(float, re.findall(r'-?[\d.]+', r['geometry'])[:2])
-        x, z = local(lon, lat)
-        dbh = float(r.get('dbh') or 0)
-        if not 3 <= dbh < 60 or not near.contains(Point(x, z)):
-            continue
-        away = river.distance(Point(x, z))
-        species = r.get('genusspecies', '')
-        tone = 1 if 'Ginkgo' in species or 'Gleditsia' in species else 2 if 'Pinus' in species or 'Juniperus' in species else 0
-        if away < 150 or (away < 520 and dbh > 9) or (x > -250 and z < 330 and dbh > 15) or dbh > 19:
-            trees.append([round(x*10), round(z*10), round(dbh), tone, round(away)])
-    # Every tree along the river, then the largest of the rest.
-    shore = sorted((t for t in trees if t[4] < 110), key=lambda t: t[4])[:420]
-    rest = sorted((t for t in trees if t[4] >= 110), key=lambda t: -t[2]*(3 if t[4] < 420 else 1))[:1300]
-    trees = shore+rest
+    park_file = data/'parks-properties.json'
+    parks = park_polygons(json.loads(park_file.read_text()) if park_file.exists() else [])
+    # Planimetric open space fills unnamed downtown lawns when park names are absent.
+    if parks is None:
+        parks = green
+    trees, shore = select_trees(load('forestry'), river, near, parks)
+    roof_file = data/'green-roofs.json'
+    green_roofs = join_green_roofs(json.loads(roof_file.read_text()), out) if roof_file.exists() else []
     ground = dict(land=flatten(land.intersection(near.buffer(400)), 40), roads=flatten(roads.intersection(near), 160),
                   green=flatten(green.intersection(near), 40), deck=flatten(deck, 12), raised=flatten(raised.intersection(near), 40),
                   quay=outline(land.intersection(near.buffer(400)), 40), berths=outline(deck, 12), parapet=outline(raised.intersection(near), 40),
-                  bents=bents, trees=[t[:4] for t in trees], shore=len(shore))
+                  bents=bents, trees=trees, shore=shore, greenRoofs=green_roofs)
     print({k: len(v[1])//3 if k in ('land', 'roads', 'green', 'deck', 'raised') else v if k == 'shore' else len(v) for k, v in ground.items()}, file=sys.stderr)
+    print(len(trees), 'trees', shore, 'shore', len(green_roofs), 'green roofs', file=sys.stderr)
     text = json.dumps(dict(shells=out, styles=styles, ground=ground), separators=(',', ':'))
     Path('assets/scenes/city.json').write_text(text)
     import gzip

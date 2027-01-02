@@ -104,28 +104,27 @@ export function waterfront(vertices:number[],block:Block,ground:Ground){
       left-=length
     }
   }
-  // Foliage as opaque leaf clusters around several boughs, so the depth
-  // prepass and shadow maps need no alpha test. Trunk diameters set height.
-  ground.trees.forEach(([X,Z,dbh,tone],i)=>{
-    const x=X/10,z=Z/10,id=random()*100,near=i<ground.shore
-    const height=Math.min(21,4.6+dbh*.46),spread=Math.min(6.4,1.5+dbh*.17),conifer=tone===2
-    block(x,z,2.3,.16+dbh*.02,.16+dbh*.02,height-spread*.7,random(),47,id,0)
-    const boughs=Array.from({length:near?7:3},(_,j)=>{
-      const a=random()*6.283,r=conifer?0:spread*.5*Math.sqrt(random())
-      return [x+r*Math.cos(a),conifer?3+j*height*.14:height-spread*(.1+.95*random()),z+r*Math.sin(a),
-        conifer?spread*(.7-.08*j):spread*(near?.42+.26*random():.62+.2*random())]
-    })
-    const cards=near?170:26,scale=near?1:2.7
+  // Opaque 2–3 tier crowns follow the Forestry species class. Cards stay
+  // triangles so the depth prepass and shadow maps need no alpha test.
+  ground.trees.forEach(([X,Z,dbh,species],i)=>{
+    const x=X/10,z=Z/10,id=random()*100,near=i<ground.shore,kind=species|0
+    const conifer=kind===2,column=kind===3,open=kind===1,oak=kind===4,small=kind===5
+    const height=Math.min(21,4.6+dbh*.46)*(column?1.1:small?.84:1)
+    const spread=Math.min(6.4,1.5+dbh*.17)*(column?.52:conifer?.58:open?1.14:oak?1.06:small?.76:1)
+    const tone=conifer?2:kind===1||kind===3?1:0
+    block(x,z,2.3,.16+dbh*.02,.16+dbh*.02,height-spread*(conifer?.32:column?.42:.68),random(),47,id,0)
+    const tiers=near||conifer||column?3:2,cards=near?(conifer?84:column?90:102):conifer?16:20,scale=near?1:2.55
     for(let k=0;k<cards;k++){
-      const [X,Y,Z,r]=boughs[k%boughs.length]
-      const a=random()*6.283,h=random()*2-1,q=Math.sqrt(1-h*h)*r*(.62+.36*random())
-      const c=[X+q*Math.cos(a),Math.max(3.2,Y+h*r*.82),Z+q*Math.sin(a)]
-      const w=(.24+.28*random())*scale,b=random()*6.283,tilt=random()*1.4-.7
-      const u=[Math.cos(b)*w,tilt*w*.6,Math.sin(b)*w],v=[-Math.sin(b)*w*tilt,w*.85,Math.cos(b)*w*tilt]
-      // Inner and lower leaves see less of the sky.
-      const light=Math.max(.3,Math.min(1,.62+.42*h))
+      const t=k%tiers,u=tiers<2?0:t/(tiers-1)
+      const rad=spread*(conifer?1-.3*t:column?.7+.06*t:open?.52+.5*u:oak?.68+.32*Math.sin(Math.PI*(.2+.6*u)):small?.9-.18*t:1-.2*t)
+      const Y=conifer?3.2+t*height*.2:column?height*(.4+.16*t):height-spread*(.12+.42*(1-u))
+      const a=random()*6.283,h=random()*2-1,q=Math.sqrt(1-h*h)*rad*(.28+.7*random())
+      const c=[x+q*Math.cos(a),Math.max(3.2,Y+h*rad*(column?.55:.78)),z+q*Math.sin(a)]
+      const w=(.24+.28*random())*scale*(column?.82:conifer?.7:1),b=random()*6.283,tilt=random()*1.4-.7
+      const ux=Math.cos(b)*w,uy=tilt*w*.6,uz=Math.sin(b)*w,vx=-Math.sin(b)*w*tilt,vy=w*.85,vz=Math.cos(b)*w*tilt
+      const light=Math.max(.3,Math.min(1,.58+.18*u+.36*h+(oak?.04:0)-(conifer?.06:0)))
       for(const [m,n] of [[-1,-.45],[.9,-.7],[.05,1.05]])
-        vertices.push(c[0]+m*u[0]+n*v[0],c[1]+m*u[1]+n*v[1],c[2]+m*u[2]+n*v[2],m,n,b,44,id,tone,light,0,0)
+        vertices.push(c[0]+m*ux+n*vx,c[1]+m*uy+n*vy,c[2]+m*uz+n*vz,m,n,b,44,id,tone,light,0,0)
     }
   })
   // Downtown Manhattan Heliport terminal and windsock on Pier 6.
