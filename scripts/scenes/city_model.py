@@ -183,21 +183,29 @@ def style(bin_id, year, height, lot, osm, landmark):
         if colour and not re.fullmatch(r'#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?', colour) and colour.lower() not in CSS:
             colour = None
         if kind == 'glass' or (year >= 1985 and height > 60 and not kind and not home):
-            arch, wall, glass, bay = 'C', colour or ['#4c5960', '#5e666a', '#3a4348', '#6d7a80'][bin_id % 4], '8ea3ae', 1.5
+            arch = 'C'
+            wall = colour or ['#4c5960', '#5e666a', '#3a4348', '#6d7a80', '#4a5550', '#5a534c'][int(spread(4.2)*6)]
+            glass = ['8ea3ae', '7f9aa6', '86a39a', '9aa8ae', '8a8478'][int(spread(9.4)*5)]
+            bay = 1.42+spread(6.1)*.22
         elif year >= 1955 and height > 45 and not home:
-            arch, wall, glass, bay = 'G', colour or ['#a5a298', '#8f8b83', '#b3ada0', '#77736c'][bin_id % 4], '74808a', 1.6
+            arch = 'G'
+            wall = colour or ['#a5a298', '#8f8b83', '#b3ada0', '#77736c', '#9a9184', '#8b8680'][int(spread(4.2)*6)]
+            glass = ['74808a', '6e7c84', '7a8684', '708090'][int(spread(9.4)*4)]
+            bay = 1.48+spread(6.1)*.28
         else:
             if 'brown' in material:
                 wall = '#80665a'
             elif 'cast' in material or 'marble' in material:
                 wall = '#dcd6c4'
             elif any(m in material for m in ('limestone', 'granite', 'terra', 'stone')):
-                wall = '#cbc1aa'
+                wall = ['#cbc1aa', '#d2c8b2', '#c4b89a', '#bfb49a'][int(spread(8.1)*4)]
             elif 'brick' in material or kind == 'brick' or height < 40:
-                wall = ['#8f6353', '#9b7260', '#86604f', '#b3977a', '#a78672'][int(spread(12.9)*5)]
+                wall = ['#8f6353', '#9b7260', '#86604f', '#b3977a', '#a78672', '#9a6a52'][int(spread(12.9)*6)]
             else:
-                wall = ['#b9a68a', '#c6b99e', '#a8886a', '#b39b80'][int(spread(12.9)*4)]
-            arch, glass, bay = 'P', '7e878a', 2.3+spread(7.7)*.7
+                wall = ['#b9a68a', '#c6b99e', '#a8886a', '#b39b80', '#c2b49a', '#a89078'][int(spread(12.9)*6)]
+            glass = ['7e878a', '768288', '848078', '7a8680', '808890'][int(spread(9.4)*5)]
+            bay = 2.3+spread(7.7)*.7
+            arch = 'P'
             wall = colour or wall
     w, h, recess, coat, fin, lived, curtain = ARCH[arch]
     if arch == 'P' and bin_id not in KNOWN:
@@ -214,9 +222,65 @@ def style(bin_id, year, height, lot, osm, landmark):
         # The brick scan carries its own colour. Keep the tint restrained.
         grey = sum(rgb)/3
         rgb = [round(grey+(c-grey)*.62, 3) for c in rgb]
-    return [*rgb, *tint(glass), round(w, 3), round(h, 3), float(extra.get('recess', recess)),
-            float(extra.get('coat', coat)), fin, int(extra.get('home', lived if bin_id in KNOWN else max(lived, int(home)))), curtain,
-            scan, metres, round(float(bay), 2), roof, int(extra.get('flood', 0))]
+    home_flag = int(extra.get('home', lived if bin_id in KNOWN else max(lived, int(home))))
+    return finish(bin_id, year, [*rgb, *tint(glass), round(w, 3), round(h, 3), float(extra.get('recess', recess)),
+            float(extra.get('coat', coat)), fin, home_flag, curtain,
+            scan, metres, round(float(bay), 2), roof, int(extra.get('flood', 0))], bin_id in KNOWN)
+
+
+def finish(bin_id, year, style, known=False):
+    """Restrained era and use variation so neighbouring mid-rises do not share one grid."""
+    s = list(style)
+    spread = lambda salt: (math.sin(bin_id*salt)*43758.5453) % 1
+    clamp = lambda v, lo, hi: max(lo, min(hi, v))
+    home, curtain, scan = s[11], s[12], s[13]
+    # Keep researched landmark colour, but still break identical glass and bay repeats.
+    if curtain:
+        glass = [(.62, .74, .82), (.58, .72, .70), (.70, .76, .80), (.66, .62, .54), (.64, .73, .78)]
+        mix = .28 if known else .46
+        s[6] = round(clamp(s[6]+(spread(3.1)-.5)*(.03 if known else .05), .90, .985), 3)
+        s[7] = round(clamp(s[7]+(spread(5.7)-.5)*(.05 if known else .09), .68, .84), 3)
+        s[15] = round(clamp(s[15]+(spread(7.7)-.5)*(.10 if known else .20), 1.38, 1.70), 2)
+        s[10] = round(clamp(s[10]+(spread(2.4)-.5)*.04, .04, .22), 3)
+    elif scan == 3 or (year >= 1955 and not home and s[6] > .68):
+        glass = [(.64, .70, .74), (.60, .68, .74), (.68, .72, .74), (.62, .66, .70)]
+        mix = .30 if known else .50
+        s[6] = round(clamp(s[6]+(spread(3.1)-.5)*(.06 if known else .12), .66, .86), 3)
+        s[7] = round(clamp(s[7]+(spread(5.7)-.5)*(.06 if known else .12), .54, .74), 3)
+        s[15] = round(clamp(s[15]+(spread(7.7)-.5)*(.12 if known else .26), 1.42, 1.88), 2)
+    else:
+        glass = [(.70, .74, .76), (.66, .70, .72), (.72, .73, .70), (.64, .69, .73), (.74, .76, .74)]
+        if home:
+            glass = [(.70, .76, .78), (.68, .74, .73), (.74, .77, .76), (.66, .72, .75)]
+        mix = .22 if known else .48
+        if known:
+            s[6] = round(clamp(s[6]+(spread(3.1)-.5)*.05, .38, .62), 3)
+            s[7] = round(clamp(s[7]+(spread(5.7)-.5)*.05, .48, .66), 3)
+            s[15] = round(clamp(s[15]+(spread(7.7)-.5)*.16, 2.15, 3.20), 2)
+        else:
+            s[6] = round(clamp(.40+.16*spread(3.1), .38, .58), 3)
+            s[7] = round(clamp(.50+.12*spread(5.7), .48, .64), 3)
+            s[15] = round(clamp(s[15]+(spread(7.7)-.5)*.34, 2.15, 3.15), 2)
+        if not curtain and scan in (0, 1):
+            warm = (spread(12.9)-.5)*(.06 if known else .11)
+            s[0] = round(clamp(s[0]*(1+warm), 0, 1), 3)
+            s[1] = round(clamp(s[1]*(1+warm*.35), 0, 1), 3)
+            s[2] = round(clamp(s[2]*(1-warm*.45), 0, 1), 3)
+            family = [(1.08, 1.04, .96), (1.05, .98, .90), (.94, .94, .93), (1.09, .97, .88),
+                      (.97, .99, 1.02), (1.02, 1.00, .95)][int(spread(8.1)*6)]
+            strength = .55 if known else 1
+            s[0] = round(clamp(s[0]*(1+(family[0]-1)*strength), 0, 1), 3)
+            s[1] = round(clamp(s[1]*(1+(family[1]-1)*strength), 0, 1), 3)
+            s[2] = round(clamp(s[2]*(1+(family[2]-1)*strength), 0, 1), 3)
+            s[8] = round(clamp(s[8]+(spread(6.6)-.5)*(.06 if known else .12), .12, .92), 3)
+    g = glass[int(spread(9.4)*len(glass))]
+    generic = abs(s[3]-.717)+abs(s[4]-.769)+abs(s[5]-.786) < .02
+    mix = .82 if generic and not known else mix
+    jitter = lambda salt: (spread(salt)-.5)*.03
+    s[3] = round(clamp(s[3]*(1-mix)+g[0]*mix+jitter(1.7), 0, 1), 3)
+    s[4] = round(clamp(s[4]*(1-mix)+g[1]*mix+jitter(2.9), 0, 1), 3)
+    s[5] = round(clamp(s[5]*(1-mix)+g[2]*mix+jitter(4.3), 0, 1), 3)
+    return s
 
 
 def triangles(rings):
