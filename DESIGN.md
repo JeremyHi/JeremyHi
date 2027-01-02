@@ -88,7 +88,7 @@ Night sky shade: `linear-gradient(#02163877, #02153796 32%, transparent 49%)`. N
 
 Selected work, the footer, and Work project groups use their own light-on-dark treatment in every scene:
 
-- Featured / footer scrim: `#041426a8` (landing bands `#041426ad`)
+- Featured / footer scrim: `#041426a8` (landing bands `#041426ad`, full viewport width)
 - Work groups and Work footer tokens: `--ink: white`, `--text: #e1edfc`, `--accent: #badeff`, `--muted: #bfd2e6`, `--line: #ffffff40`
 - Work group fill: layered highlights over `#071a32cc` / `#071b34cc`
 - Skyline story dialog: `#f7fbff` by day, `#091d33` at night

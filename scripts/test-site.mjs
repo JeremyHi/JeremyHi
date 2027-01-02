@@ -85,6 +85,35 @@ async function checkLayout(browser, base, name, width, height) {
   await context.close();
 }
 
+async function checkLandingBleed(browser, base, width, height) {
+  const context=await browser.createBrowserContext();
+  const p=await context.newPage();
+  await p.setViewport({width,height});
+  await p.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}]);
+  await p.goto(base+'/',{waitUntil:'networkidle0'});
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'overflow at landing '+width);
+  const bleed=await p.evaluate(()=>{
+    const landing=document.querySelector('.landing').getBoundingClientRect();
+    return ['.featured','.base'].map(selector=>{
+      const el=document.querySelector(selector);
+      const box=el.getBoundingClientRect();
+      const before=getComputedStyle(el,'::before');
+      return {
+        selector,
+        left:box.left+parseFloat(before.left),
+        right:box.right-parseFloat(before.right),
+        landingLeft:landing.left,
+        landingRight:landing.right
+      };
+    });
+  });
+  for (const band of bleed) {
+    assert.ok(band.left<=band.landingLeft+0.5, band.selector+' scrim left edge at '+width);
+    assert.ok(band.right>=band.landingRight-0.5, band.selector+' scrim right edge at '+width);
+  }
+  await context.close();
+}
+
 async function checkInteraction(browser, base, shares) {
   // Exercise the normal-motion path separately from the reduced-motion matrix.
   // Stub clipboard writes to avoid modifying a developer's system clipboard.
@@ -292,6 +321,8 @@ export async function testSite(browser, base) {
   await Promise.all([
     checkLayout(browser, base, 'desktop', 1440, 1000),
     checkLayout(browser, base, 'mobile', 390, 844),
+    checkLandingBleed(browser, base, 1920, 1080),
+    checkLandingBleed(browser, base, 2560, 1080),
     checkInteraction(browser, base, shares),
     checkNoJs(browser, base, shares),
     checkBlockedModules(browser, base)
