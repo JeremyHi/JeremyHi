@@ -611,6 +611,10 @@ vec3 atmosphere(float x,float a,float v,float radius,out float cloud){
   col=mix(col,edge,min(.98,exp(-v*mix(6.5,4.2,t))*(.43+.75*g)));
   float gold=exp(-abs(sun.x)*.128);
   col+=gold*g*vec3(.24,.075,.012)*exp(-v*3.);
+  // Blue hour keeps a thin warm band on the horizon. The zenith stays cool
+  // so hero type remains in open sky.
+  float dusk=t*(1.-d);
+  col+=dusk*exp(-v*5.6)*vec3(.092,.038,.010)*(.52+.48*g);
   float lowSun=exp(-abs(sun.x-2.)*.124)*sqrt(g);
   col=mix(col,vec3(1.,.596,.312),lowSun*exp(-a*4.2)*.84);
   col+=sqrt(sunlight())*(.012/(.008+radius));
@@ -1106,20 +1110,24 @@ void main(){
   }
 #endif
   vec3 base=display(col+glow);
-  // Perspective along the sloping sightline. Attenuate less above
-  // the humid street layer, more when looking into the low sun.
+  // Aerial perspective: keep the near quay crisp, then grade distant
+  // towers into the live horizon sky. Height thins the humid layer.
   float path=length(world-observer.xyz);
-  float density=exp(-max(0.,(y+observer.y)*.5)/860.);
+  float density=exp(-max(0.,(y+observer.y)*.5)/780.);
   float forward=pow(max(0.,dot(V,light.L)),6.);
   // A shallow maritime layer near the quay, with clearer air above it.
   float marine=1.-smoothstep(5.,155.,y);
-  float depth=max(0.,path-270.)*mix(.000068,.000154,d)*density*(.86+.38*marine+.34*t);
+  float depth=max(0.,path-250.)*mix(.000134,.000178,d)*density*(.90+.46*marine+.42*t);
   float haze=1.-exp(-depth*(1.+forward*(.32+.58*t)));
+  haze*=smoothstep(260.,680.,path);
   float warm=exp(-abs(sun.x-3.)*.091);
   vec3 air=mix(vec3(.114,.141,.215)+vec3(.31,.199,.165)*t,vec3(.808,.861,.901),d);
   air+=marine*(1.-d)*vec3(.042,.019,.006);
   air+=warm*mix(.28,1.,forward)*vec3(.23,.055,0.);
-  color=vec4(mix(base,air,haze),1.);
+  float hx=atan(V.z,-V.x),cloud;
+  vec3 live=atmosphere(hx,0.,0.,separation(hx,0.),cloud);
+  air=mix(air,live,.44+.18*t+.16*(1.-d));
+  color=vec4(mix(base,air,min(haze,.62)),1.);
 }`}var et=$e(`#define WALLS`),tt=$e(`#define WALLS
 #define FLIGHT`),nt=$e(``),rt=Be+Ge+`
 uniform highp sampler2DShadow occluders;
@@ -1205,6 +1213,20 @@ vec3 river(vec2 direction,float down,float forward,float coastHeight){
   diffuse=mix(diffuse,.88,.75*smoothstep(9.,40.,observer.y));
   crisp=mix(crisp,soft,.55*smoothstep(9.,40.,observer.y));
   vec3 reflection=mix(crisp,soft,diffuse);
+  // Blue hour and night: wave slope stretches window lights into vertical
+  // shimmer. Unresolved chop widens the smear so columns do not stay blocky.
+  float lamps=1.-sun.z;
+  if(lamps>.02){
+    float unresolved=smoothstep(.16,2.6,footprint);
+    float stretch=(.0084+.018*scatter+.013*unresolved)*lamps*(.70+.62*abs(slope.y)+.30*abs(chop));
+    vec2 rise=vec2(offset.x*.12,stretch);
+    float smearLod=1.35+scatter+1.1*unresolved;
+    vec3 up=textureLod(mirroredCity,ray+rise,smearLod).rgb;
+    vec3 down=textureLod(mirroredCity,ray-rise*vec2(.32,1.42),smearLod).rgb;
+    vec3 smear=mix((up+down+crisp)/3.,max(crisp,max(up,down)),.66);
+    reflection=mix(reflection,smear,.56*lamps);
+    crisp=mix(crisp,max(crisp,smear),.42*lamps);
+  }
   float incidence=observer.y/length(vec2(observer.y,distanceToEye));
   float fresnel=.022+.978*pow(1.-incidence,5.);
   float sparkle=fine+.038*(swell*broad+chop*detail);
