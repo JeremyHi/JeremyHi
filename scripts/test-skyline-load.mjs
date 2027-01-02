@@ -30,16 +30,28 @@ try{
     await p.setCacheEnabled(false)
     await p.emulateNetworkConditions({download:1800000,upload:500000,latency:70})
     await setClock(p,mode)
+    const downloads=[]
+    p.on('request',r=>{if(/\/(city|streets|clouds|materials)\.|pier-traffic|island-worker/.test(r.url()))downloads.push(r.url())})
     await p.goto(url,{waitUntil:'domcontentloaded'})
-    await p.waitForFunction(()=>document.querySelector('progress').value>=32)
-    const mid=await p.$eval('progress',bar=>bar.value)
-    assert.ok(mid<100,'expected partial transfer')
-    await p.waitForSelector('.sky-load',{visible:true})
-    await p.screenshot({path:'test-results/loading-'+width+'.png'})
-    await p.waitForSelector('.sky-load[hidden]')
-    assert.equal(await p.$eval('progress',bar=>bar.value),100)
-    assert.ok(await p.$('#flight:not([hidden])'))
-    console.log('PASS',width,'first load',mid,'to 100%')
+    if(width<760){
+      // Phones keep the still and 2D river. The desktop progress pill never starts.
+      await p.waitForSelector('#flight[data-renderer=river]:not([hidden])')
+      assert.ok(await p.$('.sky-load[hidden]'))
+      assert.equal(downloads.length,0)
+      assert.ok(await p.$eval('#flight',c=>c.width<=640&&c.height<=240&&!!c.getContext('2d')))
+      await p.screenshot({path:'test-results/loading-'+width+'.png'})
+      console.log('PASS',width,'mobile still and river without model requests')
+    }else{
+      await p.waitForFunction(()=>document.querySelector('progress').value>=32)
+      const mid=await p.$eval('progress',bar=>bar.value)
+      assert.ok(mid<100,'expected partial transfer')
+      await p.waitForSelector('.sky-load',{visible:true})
+      await p.screenshot({path:'test-results/loading-'+width+'.png'})
+      await p.waitForSelector('.sky-load[hidden]')
+      assert.equal(await p.$eval('progress',bar=>bar.value),100)
+      assert.ok(await p.$('#flight:not([hidden])'))
+      console.log('PASS',width,'first load',mid,'to 100%')
+    }
     await p.close()
   }
   const failed=await browser.newPage()

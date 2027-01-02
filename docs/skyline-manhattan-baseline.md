@@ -115,6 +115,25 @@ Hero type stayed in open sky, and the waterline stayed aligned, in every capture
 
 Later PRs should recapture the same six homepage views and the 3× crops before claiming a visual change. Mobile stills change only if PR 4 rebakes them to match a desktop upgrade.
 
+## Final results vs baseline
+
+Recorded 2 January 2027 after PRs 2–4 on `main` (`d24ad3e`) plus the rebaked stills. `src/phone-river.ts` is unchanged: phones still choose the still + 2D river before WebGL, with a canvas at most 640 × 240, no city downloads, and pauses on pinch, zoom, scroll and a hidden tab.
+
+| File | Baseline (`6871509`) | After PR 2 | After PR 3 | After PR 4 | Limit |
+| --- | ---: | ---: | ---: | ---: | --- |
+| `assets/js/dist/flight.js` | 222,168 | 222,459 | 223,581 | 223,581 | ≤ 230,360 |
+| `assets/scenes/city.json` | 3,152,395 | 3,154,383 | 3,154,383 | 3,154,383 | ≤ 3,310,014 |
+| `assets/scenes/pier-day.webp` | 649,192 | 649,192 | 649,192 | 662,394 | close to baseline |
+| `assets/scenes/pier-blue.webp` | 721,252 | 721,252 | 721,252 | 687,384 | close to baseline |
+| `assets/scenes/pier-night.webp` | 578,622 | 578,622 | 578,622 | 573,966 | close to baseline |
+| `assets/scenes/pier-day-phone.webp` | 338,144 | 338,144 | 338,144 | 364,380 | close to baseline |
+| `assets/scenes/pier-blue-phone.webp` | 442,628 | 442,628 | 442,628 | 434,046 | close to baseline |
+| `assets/scenes/pier-night-phone.webp` | 386,008 | 386,008 | 386,008 | 397,196 | close to baseline |
+
+`flight.js` grew by 1,413 bytes. `city.json` grew by 1,988 bytes (+0.06%). Gzip 9 / Brotli 11 for the final bundle are 89,487 / 76,468. Still pixel dimensions stay 2880 × 2448 desktop and 1170 × 3444 phone. Day files grew with the extra façade and roof detail; blue-hour files shrank. Share-card JPEGs were regenerated from the new stills.
+
+PR 4 rebaked the six stills with `scripts/scenes/pier-stills.mjs` from the live Pier 1 renderer, including the PR 2 façades and roofscape and the PR 3 horizon haze and water streaks. Desktop fallback stills and the mobile CSS stills therefore match the upgraded scene. The bake keeps the GPU visitor path and the historical CSS × DPR poster size so a software rasterizer or the desktop-path phone budget cannot shrink the images.
+
 ## Capture files
 
 | View | Day | Blue hour | Night |

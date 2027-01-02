@@ -175,7 +175,7 @@ node /path/to/pier-sky.mjs /path/to/kloofendal_48d_partly_cloudy_puresky.jpg /pa
 
 After building, run the preview. These scripts accept `PREVIEW_URL` and `CHROME_BIN`.
 
-- `node scripts/scenes/pier-stills.mjs` generates the six responsive fallback stills with Chrome and cwebp. Build again to fingerprint them. Keep the shoreline halfway down each image to match CSS.
+- `node scripts/scenes/pier-stills.mjs` generates the six responsive fallback stills with Chrome and cwebp. Build again to fingerprint them. Keep the shoreline halfway down each image to match CSS. The bake records the GPU visitor path at the historical poster size, including on a software rasterizer.
 - `node scripts/test-skyline-load.mjs` exercises progress on throttled connections and simulates a failed texture request.
 - `node scripts/test-pier-time.mjs` checks time zones, twilight, obsolete overrides and daylight saving transitions.
 - `node scripts/measure-scenes.mjs` measures cold scene transfers, initial draw submission and separate city and river submissions over one second.
