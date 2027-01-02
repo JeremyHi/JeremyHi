@@ -330,7 +330,7 @@ details[open]:not(.closing) .toggle::after { transform:rotate(0); }
 }
 .base::before,.work-page .page-footer::before{inset:0 -14px}
 .landing .featured::before,.landing .base::before{
-  inset:0 -10vw;border-radius:0;background:#041426ad;
+  inset:0 calc((100% - 100vw) / 2);border-radius:0;background:#041426ad;
 }
 .landing .featured::before{
   top:-55px;background:linear-gradient(transparent,#041426ad 65px);
